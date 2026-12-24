@@ -220,3 +220,72 @@ test('conta já reivindicada neste sync não é reutilizada para outra conta do 
   });
   assert.equal(match, null);
 });
+
+// --- Cobertura complementar (Fase 1, item 11): proteções anunciadas no PR #6
+// que ainda não tinham teste, e a segunda reconexão em cadeia.
+
+test('final de cartão sozinho (sem titular nem mesmo produto) não é fundido', () => {
+  const reconnectedPa = { ...OLD_CARD_PA, id: 'pluggy-cartao-novo', name: 'Outro Produto' };
+  const match = findSameUserOpenFinanceAccountMatch([existingCard()], {
+    pluggyAccount: reconnectedPa,
+    accountType: 'credit',
+    incomingFingerprints: incomingFingerprints(reconnectedPa, { identityDoc: null })
+  });
+  assert.equal(match, null);
+});
+
+test('reconexão sem agência informada na chegada casa pelo número da conta', () => {
+  const reconnectedPa = {
+    ...OLD_CHECKING_PA,
+    id: 'pluggy-conta-nova',
+    branchNumber: undefined,
+    bankData: undefined
+  };
+  const match = findSameUserOpenFinanceAccountMatch([existingChecking()], {
+    pluggyAccount: reconnectedPa,
+    accountType: 'checking',
+    incomingFingerprints: incomingFingerprints(reconnectedPa)
+  });
+  assert.equal(match.ambiguous, false);
+  assert.equal(match.account.id, 'acc-of-antiga01');
+});
+
+test('segunda reconexão em cadeia: fingerprints em união ainda casam com terceiro id', () => {
+  const secondPa = { ...OLD_CHECKING_PA, id: 'pluggy-conta-segunda' };
+  const afterFirstReconnect = existingChecking({
+    itemId: 'item-segundo',
+    pluggyAccountId: secondPa.id,
+    accountFingerprints: [
+      ...new Set([...storedFingerprints(OLD_CHECKING_PA), ...storedFingerprints(secondPa)])
+    ]
+  });
+  const thirdPa = { ...OLD_CHECKING_PA, id: 'pluggy-conta-terceira' };
+  const match = findSameUserOpenFinanceAccountMatch([afterFirstReconnect], {
+    pluggyAccount: thirdPa,
+    accountType: 'checking',
+    incomingFingerprints: incomingFingerprints(thirdPa)
+  });
+  assert.equal(match.ambiguous, false);
+  assert.equal(match.account.id, 'acc-of-antiga01');
+  assert.ok(match.matchedBy.includes('bankacct'));
+});
+
+test('conta demo e chegada sem fingerprints nunca casam', () => {
+  const reconnectedPa = { ...OLD_CHECKING_PA, id: 'pluggy-conta-nova' };
+  assert.equal(
+    findSameUserOpenFinanceAccountMatch([existingChecking({ isDemo: true })], {
+      pluggyAccount: reconnectedPa,
+      accountType: 'checking',
+      incomingFingerprints: incomingFingerprints(reconnectedPa)
+    }),
+    null
+  );
+  assert.equal(
+    findSameUserOpenFinanceAccountMatch([existingChecking()], {
+      pluggyAccount: reconnectedPa,
+      accountType: 'checking',
+      incomingFingerprints: []
+    }),
+    null
+  );
+});
