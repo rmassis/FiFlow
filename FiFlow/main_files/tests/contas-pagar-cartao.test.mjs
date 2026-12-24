@@ -190,3 +190,98 @@ test('resíduo 2 (raiz): compra no cartão não vira conta prevista, mesmo com o
   const predicted = S.detectRecurringBillsForecast(model, { activePeriod: '2026-12' }, REF);
   assert.ok(!predicted.some((p) => /hostinger|stp/i.test(p.descricao)));
 });
+
+// Resíduo 3 (24/12/2026): após o PR #13, as mesmas 5 compras (R$ 390,82)
+// persistiam em Atrasadas no app real, com vencimento exibido rolante
+// (23/12). Cenário fiel às variações que quebravam o casamento frágil do
+// PR #13: item sem conta vinculada válida/categoria comum, conta duplicada
+// não classificada como cartão, operationType do Pluggy ("CREDIT_CARD"),
+// comerciante divergente no extrato ("AMZN MKTP"), vencimento rolante no
+// fim do mês em conta mensal e item sem vencimento persistido.
+function residuo3Store() {
+  return {
+    accounts: [
+      // Conta duplicada do Inter ainda NÃO classificada como cartão
+      { id: 'acc-inter-dup', name: 'Inter', bank: 'Inter', type: 'checking' },
+      { id: 'acc-sant-cc', name: 'Cartão Santander', bank: 'Santander', type: 'credit', tipo: 'cartao' },
+      { id: 'acc-inter', name: 'Conta Inter', bank: 'Inter', type: 'checking' }
+    ],
+    transactions: [
+      // Compras já lançadas (entram na fatura), grafia real de extrato
+      { id: 'tx-decolar', accountId: 'acc-inter-dup', date: '2026-12-01', period: '2026-12', amount: 91.97, description: 'DECOLAR VIAGENS', cat: 'Viagens', status: 'Liquidado', operationType: 'CREDIT_CARD', billId: 'bill-inter-12' },
+      { id: 'tx-amazon', accountId: 'acc-inter-dup', date: '2026-12-02', period: '2026-12', amount: 56.45, description: 'AMZN MKTP BR', cat: 'Compras', status: 'Liquidado', operationType: 'CREDIT_CARD', billId: 'bill-inter-12' },
+      { id: 'tx-hostinger', accountId: 'acc-inter-dup', date: '2026-12-03', period: '2026-12', amount: 62.31, description: 'HOSTINGER INTL', cat: 'Assinaturas Digitais', status: 'Liquidado', operationType: 'CREDIT_CARD' },
+      { id: 'tx-lanchonete', accountId: 'acc-sant-cc', date: '2026-12-04', period: '2026-12', amount: 12.10, description: 'LANCHONETE JARDINS', cat: 'Alimentação', status: 'Liquidado' },
+      { id: 'tx-stp', accountId: 'acc-inter-dup', date: '2026-12-04', period: '2026-12', amount: 167.99, description: 'STP*PAY SERVICOS', cat: 'Serviços', status: 'Liquidado', operationType: 'CREDIT_CARD', billId: 'bill-inter-12' },
+      { id: 'tx-escola', accountId: 'acc-inter', date: '2026-12-05', period: '2026-12', amount: -500, description: 'Escola Municipal', cat: 'Educação', status: 'Liquidado' }
+    ],
+    contasPagar: [
+      // As 5 duplicadas: contaId órfão/vazio ou duplicado, categoria comum,
+      // mensal com vencimento rolante (23/12) ou sem vencimento persistido
+      { id: 'cp-decolar', descricao: 'DECOLAR.COM', valor: 91.97, vencimento: '2026-12-23', recorrencia: 'mensal', categoriaId: 'Viagens', contaId: 'acc-removida', status: 'aberta' },
+      { id: 'cp-amazon', descricao: 'AMAZON', valor: 56.45, vencimento: '2026-12-23', recorrencia: 'mensal', categoriaId: 'Compras', contaId: '', status: 'aberta' },
+      { id: 'cp-hostinger', descricao: 'HOSTINGER', valor: 62.31, vencimento: '2026-12-23', recorrencia: 'mensal', categoriaId: 'Assinaturas Digitais', contaId: 'acc-inter-dup', status: 'aberta' },
+      { id: 'cp-lanchonete', descricao: 'LANCHONETE JARDINS 1', valor: 12.10, recorrencia: 'unica', categoriaId: 'Alimentação', contaId: '', status: 'atrasada' },
+      { id: 'cp-stp', descricao: 'STP PAY', valor: 167.99, vencimento: '2026-12-23', recorrencia: 'unica', categoriaId: 'Serviços', contaId: 'acc-inter-dup', status: 'aberta' },
+      // Contas reais preservadas
+      { id: 'cp-escola', descricao: 'Escola', valor: 500, vencimento: '2026-12-05', recorrencia: 'mensal', categoriaId: 'Educação', contaId: 'acc-inter', status: 'aberta', pagamentosPorData: { '2026-12-05': 'paga' } },
+      { id: 'cp-energia', descricao: 'Fatura de energia Equatorial', valor: 91.97, vencimento: '2026-12-15', recorrencia: 'unica', categoriaId: 'Moradia', contaId: 'acc-inter', status: 'aberta' },
+      { id: 'cp-aluguel', descricao: 'Aluguel', valor: 1500, vencimento: '2026-12-28', recorrencia: 'unica', categoriaId: 'Moradia', contaId: 'acc-inter', status: 'aberta' },
+      { id: 'cp-fatura-futura', descricao: 'Fatura Inter', valor: 320, vencimento: '2027-01-10', recorrencia: 'unica', categoriaId: 'Cartão de Crédito', contaId: 'acc-inter-dup', status: 'aberta' },
+      { id: 'cp-fatura-vencida', descricao: 'Fatura Nubank', valor: 300, vencimento: '2026-12-10', recorrencia: 'unica', categoriaId: 'Cartão de Crédito', contaId: '', status: 'aberta' },
+      { id: 'cp-sem-lancamento', descricao: 'Seguro do carro', valor: 210, vencimento: '2026-12-08', recorrencia: 'unica', categoriaId: 'Seguros', contaId: 'acc-sant-cc', status: 'aberta' }
+    ]
+  };
+}
+
+test('resíduo 3: as 5 compras somem mesmo sem vínculo/categoria de cartão e com vencimento rolante', () => {
+  const model = S.buildNormalizedModel(residuo3Store(), REF);
+  const occ = S.getContasPagarOcorrencias(model, { periodo: '2026-12' }, REF);
+  const descricoes = occ.map((o) => o.descricao);
+  for (const dup of ['DECOLAR.COM', 'AMAZON', 'HOSTINGER', 'LANCHONETE JARDINS 1', 'STP PAY']) {
+    assert.ok(!descricoes.includes(dup), `${dup} não deveria aparecer em dez/2026`);
+  }
+  for (const real of ['Escola', 'Fatura de energia Equatorial', 'Aluguel', 'Fatura Nubank', 'Seguro do carro']) {
+    assert.ok(descricoes.includes(real), `${real} deveria continuar`);
+  }
+  // Mensal: o lembrete do mês futuro (sem compra lançada) permanece
+  const jan = S.getContasPagarOcorrencias(model, { periodo: '2027-01' }, REF);
+  assert.ok(jan.some((o) => o.descricao === 'HOSTINGER' && o.vencimento === '2027-01-23'));
+  assert.ok(jan.some((o) => o.descricao === 'Fatura Inter' && o.status === 'aberta'));
+
+  const kpis = S.selectContasPagarKPIs(model, '2026-12', REF);
+  // Atrasadas = energia 91,97 (mesmo valor da Decolar, comerciante diverso)
+  // + fatura vencida sem pagamento 300 + seguro sem lançamento 210
+  assert.equal(kpis.atrasadas, 601.97);
+  assert.equal(kpis.overdueCount, 3);
+  const pagasLista = occ.filter((o) => o.status === 'paga').reduce((s, o) => s + o.valor, 0);
+  assert.equal(kpis.pago, pagasLista);
+  assert.equal(kpis.pago, 500);
+});
+
+test('resíduo 3: vínculo direto com a transação e valor total parcelado também reconciliam', () => {
+  const store = residuo3Store();
+  store.transactions = [
+    { id: 'tx-parc', accountId: 'acc-sant-cc', date: '2026-12-06', period: '2026-12', amount: 100, description: 'LOJA XYZ PARC 01/03', cat: 'Compras', status: 'Liquidado', installmentNumber: 1, totalInstallments: 3 },
+    { id: 'tx-link', accountId: 'acc-sant-cc', date: '2026-11-20', period: '2026-11', amount: 77.70, description: 'COBRANCA DIVERSA', cat: 'Outros', status: 'Liquidado' }
+  ];
+  store.contasPagar = [
+    { id: 'cp-parc', descricao: 'LOJA XYZ', valor: 300, vencimento: '2026-12-06', recorrencia: 'unica', categoriaId: 'Compras', contaId: '', status: 'aberta' },
+    { id: 'cp-link', descricao: 'Assinatura anual', valor: 77.70, vencimento: '2026-12-20', recorrencia: 'unica', categoriaId: 'Assinaturas Digitais', contaId: '', status: 'aberta', transactionId: 'tx-link' }
+  ];
+  const model = S.buildNormalizedModel(store, REF);
+  const occ = S.getContasPagarOcorrencias(model, { periodo: '2026-12' }, REF);
+  assert.equal(occ.length, 0);
+});
+
+test('resíduo 3 (raiz): compra de cartão via billId/CREDIT_CARD não vira conta prevista', () => {
+  const store = residuo3Store();
+  store.contasPagar = [];
+  store.transactions = [
+    { id: 'b1', accountId: 'acc-inter-dup', date: '2026-11-03', period: '2026-11', amount: 62.31, description: 'HOSTINGER INTL', cat: 'Assinaturas Digitais', status: 'Liquidado', operationType: 'CREDIT_CARD', billId: 'bill-11' },
+    { id: 'b2', accountId: 'acc-inter-dup', date: '2026-12-03', period: '2026-12', amount: 62.31, description: 'HOSTINGER INTL', cat: 'Assinaturas Digitais', status: 'Liquidado', operationType: 'CREDIT_CARD', billId: 'bill-12' }
+  ];
+  const model = S.buildNormalizedModel(store, REF);
+  const predicted = S.detectRecurringBillsForecast(model, { activePeriod: '2026-12' }, REF);
+  assert.ok(!predicted.some((p) => /hostinger/i.test(p.descricao)));
+});
