@@ -20,7 +20,7 @@ function baseStore(extra = {}) {
       { id: 'd2', contaId: 'acc-neg', data: '2026-12-08', period: '2026-12', amount: -200, descricao: 'DAS MEI', cat: 'DAS / MEI / Simples Nacional', status: 'efetivado' }
     ],
     contasPagar: [
-      { id: 'cp1', descricao: 'Aluguel', valor: 1000, vencimento: '2026-12-20', categoriaId: 'Aluguel', contaId: 'acc-casa', status: 'aberta' },
+      { id: 'cp1', descricao: 'Aluguel', valor: 1001, vencimento: '2026-12-20', categoriaId: 'Aluguel', contaId: 'acc-casa', status: 'aberta' },
       { id: 'cp2', descricao: 'DAS', valor: 82.05, vencimento: '2026-12-20', categoriaId: 'DAS / MEI / Simples Nacional', contaId: '', status: 'aberta' }
     ],
     orcamentos: [
@@ -202,6 +202,6 @@ test('Hoje: ação primeiro (atrasadas, vencendo, identificação, negócio sem 
   assert.deepEqual(actions.map((a) => a.kind), [
     'contas-atrasadas', 'contas-vencendo', 'identificacao', 'negocio-sem-contas'
   ]);
-  assert.equal(actions[0].total, 1000);
+  assert.equal(actions[0].total, 1001);
   assert.equal(actions[1].total, 82.05);
 });

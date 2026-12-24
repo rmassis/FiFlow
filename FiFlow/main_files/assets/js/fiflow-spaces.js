@@ -251,7 +251,7 @@
       else if (tx.tipo === 'despesa') s.despesa = round2(s.despesa + (Number(tx.valor) || 0));
     }
 
-    for (const item of model?.contasPagar || []) {
+    for (const item of model?.contasPagarCanonicas || model?.contasPagar || []) {
       if (item.status === 'paga') continue;
       const { spaceId } = getBillSpace(item, store, accountsById);
       const s = summaries[spaceId];
@@ -291,7 +291,7 @@
         }
         return getTxSpace(tx, store, accountsById).spaceId === target;
       }),
-      contasPagar: (model?.contasPagar || []).filter((item) => getBillSpace(item, store, accountsById).spaceId === target),
+      contasPagar: (model?.contasPagarCanonicas || model?.contasPagar || []).filter((item) => getBillSpace(item, store, accountsById).spaceId === target),
       orcamentos: (model?.orcamentos || []).filter((item) => getBudgetSpace(item, store).spaceId === target)
     };
   }
@@ -304,7 +304,7 @@
     const todayIso = options.todayIso || model?.today?.iso || '';
     const accountsById = accountsByIdFrom(model);
     const actions = [];
-    const bills = (model?.contasPagar || []).filter((b) => b.status !== 'paga');
+    const bills = (model?.contasPagarCanonicas || model?.contasPagar || []).filter((b) => b.status !== 'paga');
     const overdue = bills.filter((b) => b.status === 'atrasada');
     if (overdue.length > 0) {
       actions.push({

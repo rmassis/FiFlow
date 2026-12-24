@@ -611,9 +611,11 @@
 
     // 1. Contas a pagar no período de 7 dias via FiFlowSelectors
     const selectors = global.FiFlowSelectors || (typeof require !== 'undefined' ? require('./fiflow-selectors.js') : null);
-    if (selectors && typeof selectors.getContasPagarOcorrencias === 'function') {
+    let canonicalBills = null;
+    if (selectors && typeof selectors.selectContasPagarCanonicas === 'function') {
       try {
-        const allCp = selectors.getContasPagarOcorrencias(model, { monthsAhead: 2 }, options.referenceDate);
+        canonicalBills = selectors.selectContasPagarCanonicas(model, options.referenceDate);
+        const allCp = canonicalBills;
         for (const cp of allCp) {
           if (cp.vencimento >= today.iso && cp.vencimento <= horizonIso && cp.status !== 'paga') {
             upcomingCommitments.push({
@@ -629,8 +631,9 @@
       }
     }
 
-    // 1B. Varredura direta em model.contasPagar (garante cobertura de mocks e itens únicos)
-    for (const cp of model.contasPagar || []) {
+    // 1B. Fallback sem seletor canônico apenas (mocks): com a fonte única
+    // disponível, varrer o bruto ressuscitaria projeção antiga reconciliada.
+    for (const cp of canonicalBills ? [] : (model.contasPagar || [])) {
       const v = String(cp.vencimento || '').slice(0, 10);
       if (v >= today.iso && v <= horizonIso && cp.status !== 'paga') {
         const val = Number(cp.valor) || 0;
