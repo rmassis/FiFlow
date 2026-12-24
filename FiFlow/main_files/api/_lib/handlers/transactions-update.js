@@ -4,6 +4,7 @@
 import { getAuthenticatedUser, getUserStore, supabaseRequest } from '..//supabase.js';
 import { persistFullUserDataToSupabase, syncUserCategories } from '..//db-persistence.js';
 import { VALID_CATEGORIES } from '..//categorizer.js';
+import categorizationEngine from '../../../assets/js/fiflow-categorization-engine.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -54,6 +55,9 @@ export default async function handler(req, res) {
     targetTx.cat = targetCat;
     targetTx.userEditedCat = true;
     targetTx.categorySource = 'manual';
+    targetTx.categoryLayer = 'manual';
+    targetTx.categoryConfidence = 1;
+    targetTx.categoryJustification = 'Categoria definida manualmente pelo usuário.';
     targetTx.updatedAt = new Date().toISOString();
 
     let updatedCount = 1;
@@ -64,7 +68,8 @@ export default async function handler(req, res) {
       // Determina padrão de texto para correspondência
       const rawDesc = String(targetTx.description || '').trim();
       // Remove parênteses como "(Parcela 12 de 12)" e caracteres extras
-      const cleanDesc = customPattern || rawDesc.replace(/\s*\(Parcela\s*\d+\s*de\s*\d+\)/i, '').replace(/[\(\)\[\]]/g, '').trim();
+      const learned = categorizationEngine.learnFromCorrection(targetTx, targetCat);
+      const cleanDesc = customPattern || learned?.pattern || rawDesc;
       const pattern = cleanDesc.length >= 3 ? cleanDesc : rawDesc;
 
       if (pattern) {
@@ -86,6 +91,7 @@ export default async function handler(req, res) {
             pattern,
             cat: targetCat,
             isRegex: false,
+            origin: 'manual_correction',
             isTransfer: targetCat.toLowerCase().includes('transferência') || targetCat.toLowerCase().includes('fatura'),
             created_at: new Date().toISOString()
           });
@@ -97,10 +103,12 @@ export default async function handler(req, res) {
         for (let i = 0; i < txs.length; i++) {
           if (i === targetIdx) continue;
           const d = String(txs[i].description || '').toLowerCase();
-          if (d.includes(normPattern)) {
+          if (d.includes(normPattern) && txs[i].userEditedCat !== true) {
             txs[i].cat = targetCat;
-            txs[i].userEditedCat = true;
             txs[i].categorySource = 'rule';
+            txs[i].categoryLayer = 'rule';
+            txs[i].categoryConfidence = 0.99;
+            txs[i].categoryJustification = 'Regra aprendida de correção do usuário.';
             txs[i].updatedAt = new Date().toISOString();
             updatedCount++;
           }

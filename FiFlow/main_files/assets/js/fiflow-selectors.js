@@ -3424,60 +3424,39 @@
   }
 
   function resolveCategorySourceCode(tx) {
-    const raw = String(tx?.categorySource || '').trim().toLowerCase();
-    if (raw === 'manual' || raw === 'rule' || raw === 'ai' || raw === 'bank' || raw === 'auto') {
-      return raw;
-    }
     if (tx?.userEditedCat === true) return 'manual';
+    const raw = String(tx?.categoryLayer || tx?.categorySource || '').trim().toLowerCase();
+    if (['manual','rule','history','dictionary','keyword','ai','bank','auto','identification'].includes(raw)) return raw;
     if (tx?.ruleAppliedId) return 'rule';
     return 'auto';
   }
 
   function resolveCategorySourceMeta(tx) {
     const code = resolveCategorySourceCode(tx);
-    if (code === 'manual') {
-      return {
-        code: 'manual',
-        label: 'Manual',
-        badgeClass: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50',
-        tooltip: 'Categoria definida ou ajustada manualmente por você.'
-      };
-    }
-    if (code === 'rule') {
-      return {
-        code: 'rule',
-        label: 'Regra',
-        badgeClass: 'bg-success-50 text-success-300 dark:bg-success-300/10',
-        tooltip: 'Categoria aplicada automaticamente por uma regra sua.'
-      };
-    }
-    if (code === 'ai') {
-      return {
-        code: 'ai',
-        label: 'IA',
-        badgeClass: 'bg-purple/10 text-purple',
-        tooltip: 'Categoria sugerida ou aplicada pelo Copiloto IA.'
-      };
-    }
-    if (code === 'bank') {
-      return {
-        code: 'bank',
-        label: 'Banco',
-        badgeClass: 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300',
-        tooltip: 'Categoria importada da instituição via Open Finance.'
-      };
-    }
+    const meta = {
+      manual: ['Manual', 'Categoria definida ou ajustada manualmente por você.'],
+      rule: ['Regra', 'Categoria aplicada por uma regra sua.'],
+      history: ['Histórico', 'Categoria repetida do seu histórico para este estabelecimento.'],
+      dictionary: ['Dicionário', 'Estabelecimento conhecido do dicionário FiFlow.'],
+      keyword: ['Palavra-chave', 'Sinal reconhecido na descrição do lançamento.'],
+      ai: ['IA', 'Categoria sugerida ou aplicada pelo Copiloto IA.'],
+      bank: ['Banco', 'Categoria importada da instituição via Open Finance.'],
+      identification: ['Identificar', 'Sem evidência suficiente; precisa da sua identificação.'],
+      auto: ['Auto', 'Classificação automática antiga, sem camada registrada.']
+    }[code];
     return {
-      code: 'auto',
-      label: 'Auto',
-      badgeClass: 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300',
-      tooltip: 'Classificação automática padrão do motor FiFlow.'
+      code,
+      label: meta[0],
+      badgeClass: code === 'ai' ? 'bg-purple/10 text-purple' : 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50',
+      tooltip: tx?.categoryJustification || meta[1],
+      confidence: tx?.categoryConfidence ?? null,
+      justification: tx?.categoryJustification || meta[1]
     };
   }
 
   function selectCategorySourceStats(state, referenceDate) {
     const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
-    const stats = { total: 0, manual: 0, rule: 0, ai: 0, bank: 0, auto: 0 };
+    const stats = { total: 0, manual: 0, rule: 0, history: 0, dictionary: 0, keyword: 0, ai: 0, bank: 0, auto: 0, identification: 0 };
     for (const tx of model.lancamentos || []) {
       if (!tx || tx.status !== 'efetivado') continue;
       stats.total += 1;
@@ -4356,6 +4335,7 @@
     computeProfileCompleteness,
     filterUserDocuments,
     buildIrpfAnnualSummaryRows,
+    resolveCategorySourceCode,
     resolveCategorySourceMeta,
     selectCategorySourceStats,
     resolveDataTrustState,
