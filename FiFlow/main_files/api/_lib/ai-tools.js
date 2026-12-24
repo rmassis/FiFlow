@@ -50,8 +50,7 @@ const EXPENSE_GROUP_LAZER = new Set([
   'Hospedagem',
   'Entretenimento',
   'Cinema / Teatro / Shows',
-  'Jogos e Hobbies',
-  'Bebidas'
+  'Jogos e Hobbies'
 ]);
 
 const CATEGORY_SYNONYMS = {
