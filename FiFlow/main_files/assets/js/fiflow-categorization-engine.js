@@ -44,7 +44,7 @@
   // Sinais comerciais casam no INÍCIO de um token (ou, para radicais longos,
   // dentro de nome colado). Substring curta dentro de outra palavra não é
   // sinal: "PET" dentro de outra palavra, "RACAO" no fim de "REMUNERACAO".
-  const BUSINESS_SIGNAL_STEMS = ['PIZZA','RESTAURANT','REST','BUFFET','LANCHONETE','PADARIA','PAES','FARMA','DROGA','MERCADO','ATACAD','ATACA','SUPERMERC','LOJA','SHOP','STORE','COMERCIO','DISTRIBUIDORA','POSTO','HOTEL','ESCOLA','CLINICA','HOSPITAL','SALAO','BARBEARIA','NAIL','JOALHER','JOALHEIR','RELOJO','PET','ACADE','CURSO','SOFTWARE','SUBSCRIPTION','ASSINATURA','UBER','IFOOD','PEDAGIO','CONCEBRA','JARAGUA','SALARIO','REEMBOLSO'];
+  const BUSINESS_SIGNAL_STEMS = ['PIZZA','RESTAURANT','REST','BUFFET','LANCHONETE','PADARIA','FARMA','DROGA','MERCADO','ATACAD','ATACA','SUPERMERC','LOJA','SHOP','STORE','COMERCIO','DISTRIBUIDORA','POSTO','HOTEL','ESCOLA','CLINICA','HOSPITAL','SALAO','BARBEARIA','NAIL','JOALHER','JOALHEIR','RELOJO','PET','ACADE','CURSO','SOFTWARE','SUBSCRIPTION','ASSINATURA','UBER','IFOOD','PEDAGIO','CONCEBRA','JARAGUA','SALARIO','REEMBOLSO'];
 
   function normalizeDescription(rawDescription) {
     const original = String(rawDescription || '').trim();
@@ -125,7 +125,7 @@
     { r: /PIZZARIA|PIZZA/, cat: 'Pizzaria', confidence: 0.92, evidence: "contém 'pizza'" },
     { r: /JOALHER|JOALHEIR|RELOJOARIA|OURIVES/, cat: 'Joalheria e Relógios', confidence: 0.92, evidence: "contém 'joalher'" },
     { r: /DROGASHOP|DROGARIA|DROGA|FARMAC|FARMA/, cat: 'Farmácia', confidence: 0.9, evidence: "contém sinal de farmácia" },
-    { r: /PADARIA|PANIFICADORA|\bPAES\b|PAES$/, cat: 'Padaria', confidence: 0.9, evidence: "contém sinal de padaria" },
+    { r: /PADARIA|PANIFICADORA|PAES E DOCES|PAES & DOCES|CASA DE PAES/, cat: 'Padaria', confidence: 0.9, evidence: "contém sinal de padaria" },
     { r: /ATACAREJO|ATACADAO|ATACADO|ATACA$/, cat: 'Atacado / Atacarejo', confidence: 0.9, evidence: "contém 'atacado/atacarejo'" },
     { r: /RESTAURANTE|RESTAURAN|CHURRASCARIA|BUFFET|LANCHONETE|CANTINA|BISTRO/, cat: 'Restaurante', confidence: 0.9, evidence: 'contém sinal de restaurante' },
     { r: /IFOOD|RAPPI|DELIVERY/, cat: 'Delivery de Comida', confidence: 0.9, evidence: 'delivery conhecido' },
