@@ -164,7 +164,7 @@ test('resíduo 2: compras individuais no cartão somem de Atrasadas/KPIs; contas
   assert.equal(kpis.pago, 500);
 });
 
-test('resíduo 2: conta mensal vinculada ao cartão — mês já lançado some, mês futuro fica', () => {
+test('resíduo 2: conta mensal vinculada ao cartão — mês já lançado some e projeção não vira conta', () => {
   const store = residuo2Store();
   store.contasPagar = [
     { id: 'cp-hostinger', descricao: 'HOSTINGER', valor: 62.31, vencimento: '2026-12-03', recorrencia: 'mensal', categoriaId: 'Assinaturas Digitais', contaId: 'acc-inter-cc', status: 'aberta' }
@@ -173,7 +173,10 @@ test('resíduo 2: conta mensal vinculada ao cartão — mês já lançado some, 
   const occ = S.getContasPagarOcorrencias(model, { monthsAhead: 12 }, REF);
   const vencimentos = occ.map((o) => o.vencimento);
   assert.ok(!vencimentos.includes('2026-12-03'));
-  assert.ok(vencimentos.includes('2027-01-03'));
+  // Conclusão da Fase 1: projeção de compra já lançada, sem evidência de
+  // obrigação real futura, não entra na lista/KPIs (antes ficava como
+  // lembrete do mês futuro e depois virava "atrasada" pelo calendário).
+  assert.ok(!vencimentos.includes('2027-01-03'));
 });
 
 test('resíduo 2 (raiz): compra no cartão não vira conta prevista, mesmo com operationType CARTAO', () => {
@@ -244,9 +247,10 @@ test('resíduo 3: as 5 compras somem mesmo sem vínculo/categoria de cartão e c
   for (const real of ['Escola', 'Fatura de energia Equatorial', 'Aluguel', 'Fatura Nubank', 'Seguro do carro']) {
     assert.ok(descricoes.includes(real), `${real} deveria continuar`);
   }
-  // Mensal: o lembrete do mês futuro (sem compra lançada) permanece
+  // Mensal: projeção de compra lançada sem obrigação real não permanece
+  // nem como lembrete futuro; fatura (obrigação real) continua projetando.
   const jan = S.getContasPagarOcorrencias(model, { periodo: '2027-01' }, REF);
-  assert.ok(jan.some((o) => o.descricao === 'HOSTINGER' && o.vencimento === '2027-01-23'));
+  assert.ok(!jan.some((o) => o.descricao === 'HOSTINGER'));
   assert.ok(jan.some((o) => o.descricao === 'Fatura Inter' && o.status === 'aberta'));
 
   const kpis = S.selectContasPagarKPIs(model, '2026-12', REF);
@@ -330,4 +334,89 @@ test('resíduo 4: as 5 compras somem com tx órfã, débito ou tipo credit_card;
     categoriaId: 'Compras', contaId: '', status: 'aberta', operationType: 'CREDIT_CARD' })) };
   const occ = S.getContasPagarOcorrencias(S.buildNormalizedModel(store, REF), { periodo: '2026-12' }, REF);
   assert.equal(occ.length, 0);
+});
+
+// Conclusão da Fase 1 (24/12/2026) — causa raiz final das 5 linhas
+// (R$ 390,82): itens persistidos com recorrência Mensal e vencimento-base
+// em nov/2026 (status interno "paga" em 4 deles). A lista expandia a
+// recorrência e projetava dez/2026 como "Atrasada" só pelo calendário,
+// sem lançamento de dez correspondente. Projeção de compra/despesa já
+// lançada, sem evidência de obrigação real futura, não entra em
+// Atrasadas/KPIs; recorrência real (aluguel/escola/energia/internet)
+// continua projetando. Nada é apagado do store.
+function fase1ProjecaoStore(comLancamentoOrigem = true) {
+  const cinco = [
+    ['DECOLAR', 91.97, '2026-11-03', 'Viagem e Turismo', 'paga'],
+    ['AMAZONMKTPLC*LOIBRASIL', 56.45, '2026-11-05', 'Compras', 'paga'],
+    ['DM hostingercomb', 62.31, '2026-11-07', 'Tech / IA / Software', 'paga'],
+    ['LANCHONETE E CONVEN', 12.10, '2026-11-09', 'Alimentação', 'aberta'],
+    ['STP*riseguide.com', 167.99, '2026-11-11', 'Serviços', 'paga']
+  ];
+  const reais = [
+    ['Aluguel', 1500, '2026-11-05', 'Moradia'],
+    ['Escola', 500, '2026-11-05', 'Educação'],
+    ['Fatura de energia Equatorial', 180.40, '2026-11-15', 'Moradia'],
+    ['Internet fibra', 99.99, '2026-11-10', 'Serviços']
+  ];
+  return {
+    accounts: [{ id: 'acc-inter', name: 'Conta Inter', bank: 'Inter', type: 'checking' }],
+    transactions: [
+      // Origem já lançada em nov/2026; nenhum lançamento em dez/2026.
+      ...(comLancamentoOrigem
+        ? cinco.map((c, i) => ({ id: `tx-origem-${i}`, contaId: 'acc-inter', data: c[2], period: '2026-11', amount: -c[1], descricao: c[0], cat: c[3], status: 'efetivado' }))
+        : []),
+      ...reais.map((c, i) => ({ id: `tx-real-${i}`, contaId: 'acc-inter', data: c[2], period: '2026-11', amount: -c[1], descricao: c[0], cat: c[3], status: 'efetivado' }))
+    ],
+    contasPagar: [
+      ...cinco.map((c, i) => ({ id: `cp-fase1-${i}`, descricao: c[0], valor: c[1], vencimento: c[2], recorrencia: 'mensal', categoriaId: c[3], contaId: 'acc-inter', status: c[4] })),
+      ...reais.map((c, i) => ({ id: `cp-real-${i}`, descricao: c[0], valor: c[1], vencimento: c[2], recorrencia: 'mensal', categoriaId: c[3], contaId: 'acc-inter', status: 'paga' }))
+    ]
+  };
+}
+
+test('fase 1: projeção mensal das 5 compras some de dez/2026 e dos KPIs; contas reais projetam', () => {
+  for (const comOrigem of [true, false]) {
+    const store = fase1ProjecaoStore(comOrigem);
+    const model = S.buildNormalizedModel(store, REF);
+    const nomesCinco = ['DECOLAR', 'AMAZONMKTPLC*LOIBRASIL', 'DM hostingercomb', 'LANCHONETE E CONVEN', 'STP*riseguide.com'];
+
+    // Dez/2026: nenhuma das 5 (nem atrasada, nem aberta); reais atrasadas ficam.
+    const dez = S.getContasPagarOcorrencias(model, { periodo: '2026-12' }, REF);
+    for (const nome of nomesCinco) {
+      assert.ok(!dez.some((o) => o.descricao === nome), `${nome} não deveria projetar para dez/2026`);
+    }
+    for (const nome of ['Aluguel', 'Escola', 'Fatura de energia Equatorial', 'Internet fibra']) {
+      assert.ok(dez.some((o) => o.descricao === nome && o.status === 'atrasada'), `${nome} deveria continuar atrasada em dez/2026`);
+    }
+    const kpisDez = S.selectContasPagarKPIs(model, '2026-12', REF);
+    // Atrasadas = só as reais: 1500 + 500 + 180,40 + 99,99 (sem os R$ 390,82)
+    assert.equal(kpisDez.atrasadas, 2280.39);
+    assert.equal(kpisDez.aPagarNoMes, 2280.39);
+    assert.equal(kpisDez.overdueCount, 4);
+
+    // Jan/2027: projeção futura das 5 também não entra; reais abertas ficam.
+    const jan = S.getContasPagarOcorrencias(model, { periodo: '2027-01' }, REF);
+    for (const nome of nomesCinco) {
+      assert.ok(!jan.some((o) => o.descricao === nome), `${nome} não deveria projetar para jan/2027`);
+    }
+    assert.equal(jan.filter((o) => o.status === 'aberta').length, 4);
+    assert.equal(S.selectContasPagarKPIs(model, '2027-01', REF).aPagarNoMes, 2280.39);
+
+    // Nov/2026 (mês-base): registro persistido preservado — as 4 pagas
+    // continuam na leitura e no KPI Pago; nada foi apagado do store.
+    const nov = S.getContasPagarOcorrencias(model, { periodo: '2026-11' }, REF);
+    assert.equal(nov.filter((o) => nomesCinco.includes(o.descricao) && o.status === 'paga').length, 4);
+    assert.equal(store.contasPagar.length, 9);
+  }
+});
+
+test('fase 1: ocorrência projetada confirmada explicitamente pelo usuário continua visível', () => {
+  const store = fase1ProjecaoStore(true);
+  // Usuário confirmou a ocorrência de dez/2026 da Decolar (pagamentosPorData):
+  // confirmação explícita é evidência de obrigação e preserva a linha.
+  store.contasPagar[0].pagamentosPorData = { '2026-11-03': 'paga', '2026-12-03': 'aberta' };
+  const model = S.buildNormalizedModel(store, REF);
+  const dez = S.getContasPagarOcorrencias(model, { periodo: '2026-12' }, REF);
+  assert.ok(dez.some((o) => o.descricao === 'DECOLAR' && o.status === 'atrasada'));
+  assert.ok(!dez.some((o) => o.descricao === 'STP*riseguide.com'));
 });
