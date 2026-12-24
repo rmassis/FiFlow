@@ -11,7 +11,7 @@ $(function () {
     }
   });
   //drawer
-  $(".drawer-btn, #fiflow-mobile-menu-trigger, .fiflow-mobile-menu-trigger").on("click", (e) => {
+  $(".drawer-btn, #fiflow-mobile-menu-trigger").on("click", (e) => {
     e.preventDefault();
     const checkClassExits = $(".layout-wrapper");
     if (checkClassExits.hasClass("active")) {
@@ -27,14 +27,9 @@ $(function () {
   // Marca item ativo na barra inferior mobile
   try {
     const pageName = (window.location.pathname.split("/").pop() || "index.html").toLowerCase();
-    const currentSpace = (new URLSearchParams(window.location.search).get("espaco") || "casa").toLowerCase();
     document.querySelectorAll("#fiflow-mobile-bottom-nav a[data-nav-page]").forEach((link) => {
       const target = (link.getAttribute("data-nav-page") || "").toLowerCase();
-      const linkSpace = new URL(link.href, window.location.href).searchParams.get("espaco");
-      const active = target === pageName && (!linkSpace || linkSpace.toLowerCase() === currentSpace);
-      link.classList.toggle("is-active", active);
-      if (active) link.setAttribute("aria-current", "page");
-      else link.removeAttribute("aria-current");
+      link.classList.toggle("is-active", target === pageName);
     });
   } catch {}
   //drawer key access

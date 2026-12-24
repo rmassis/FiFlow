@@ -32,7 +32,6 @@ import {
   getAnnualCapForPlan,
   settleMaturedReferrals
 } from './_lib/referral-engine.js';
-import spacesEngine from '../assets/js/fiflow-spaces.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -103,41 +102,6 @@ export default async function handler(req, res) {
             autoInvertedCreditSigns: prepared.autoInvertedCreditSigns
           },
           allowance: ofxAllowance
-        });
-      }
-
-      // Fase 3 Casa + Negócio: atribuição de espaço e ponte de retirada.
-      // Leitura fresca + mutação pura no servidor (nunca sobrescreve a
-      // store inteira com a cópia da aba) e persistência completa, no
-      // mesmo padrão de delete-manual-account. Nenhuma migração: os
-      // campos vivem no JSON da store; sem atribuição, tudo é Casa.
-      if (req.body?.action === 'spaces-update') {
-        const rawCurrent = await getUserStore(user.id, true).catch(() => null);
-        if (!rawCurrent) {
-          return res.status(404).json({ error: 'Base do usuário não encontrada.' });
-        }
-        const currentStore = normalizeStoreShape(rawCurrent, user.id);
-        let applied;
-        try {
-          applied = spacesEngine.applySpacesUpdate(currentStore, req.body, new Date().toISOString());
-        } catch (err) {
-          return res.status(400).json({ error: err.message, code: err.code || 'ENTRADA_INVALIDA' });
-        }
-        applied.store.meta = {
-          ...(applied.store.meta || {}),
-          source: applied.store.meta?.source || 'FiFlow Cloud',
-          lastCloudSavedAt: new Date().toISOString()
-        };
-        const result = await persistFullUserDataToSupabase(user, applied.store);
-        if (!result.ok) {
-          return res.status(500).json({ error: 'Falha ao salvar espaços no Supabase.' });
-        }
-        return res.status(200).json({
-          success: true,
-          changed: applied.changed,
-          spaces: applied.store.spaces,
-          totalAccounts: result.accountsCount,
-          totalTransactions: result.transactionsCount
         });
       }
 
