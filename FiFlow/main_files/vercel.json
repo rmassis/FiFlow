@@ -146,6 +146,26 @@
       "source": "/categorias.html",
       "destination": "/categories.html",
       "permanent": false
+    },
+    {
+      "source": "/negocio.html",
+      "destination": "/empresa.html",
+      "permanent": false
+    },
+    {
+      "source": "/casa.html",
+      "destination": "/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/hoje.html",
+      "destination": "/index.html",
+      "permanent": false
+    },
+    {
+      "source": "/mais.html",
+      "destination": "/index.html",
+      "permanent": false
     }
   ]
 }

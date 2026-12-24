@@ -8814,7 +8814,7 @@ ${userName}`;
         goalsTbody.innerHTML = `
           <tr>
             <td colspan="6" class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-              Nenhuma meta ainda. Clique em "+ Nova meta" para guardar para um objetivo da Casa ou do Negócio.
+              Nenhuma meta ainda. Clique em "+ Nova meta" para guardar para um objetivo da Casa ou da Empresa.
             </td>
           </tr>`;
       } else {

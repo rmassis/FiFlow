@@ -148,7 +148,7 @@ test('settings: área de plano, onboarding honesto, segurança legível e mascar
   // onboarding mínimo sem fingir persistência nova
   assert.match(settings, /Primeiros passos/);
   assert.match(settings, /Nada aqui finge salvar uma escolha nova/);
-  assert.match(settings, /href="espaco\.html"/);
+  assert.match(settings, /href="empresa\.html"/);
   assert.match(settings, /href="my-wallet\.html"/);
   assert.match(settings, /href="index\.html"/);
   // segurança em linguagem humana, ids preservados
