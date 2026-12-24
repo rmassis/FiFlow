@@ -519,6 +519,7 @@ export default async function handler(req, res) {
         email: resolvedEmail,
         fullName: resolvedFullName,
         avatarUrl: resolvedAvatar,
+        authProvider: user.app_metadata?.provider || null,
         isLocalSession: Boolean(user.isLocalSession)
       },
       _connections: Array.isArray(connections) ? connections : [],

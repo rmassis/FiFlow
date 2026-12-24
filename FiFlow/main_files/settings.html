@@ -179,7 +179,7 @@
                           <div class="flex flex-col gap-2">
                             <label for="profile-phone" class="text-base font-medium text-bgray-600 dark:text-bgray-50">Telefone
                               (Opcional)</label>
-                            <input type="text" id="profile-phone" placeholder="(00) 00000-0000"
+                            <input type="tel" id="profile-phone" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="tel" maxlength="15"
                               class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
                               name="phone" />
                           </div>
@@ -220,7 +220,7 @@
                           <div class="flex flex-col gap-2">
                             <label for="profile-postcode" class="text-base font-medium text-bgray-600 dark:text-bgray-50">Código
                               Postal (CEP)</label>
-                            <input type="text" id="profile-postcode" placeholder="00000-000"
+                            <input type="text" id="profile-postcode" placeholder="00000-000" inputmode="numeric" autocomplete="postal-code" maxlength="9"
                               class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
                               name="postcode" />
                           </div>
@@ -1025,6 +1025,9 @@
                     <p class="text-sm font-medium text-bgray-500 dark:text-bgray-50">
                       Atualize sua senha de acesso regularmente para proteger sua conta.
                     </p>
+                    <p id="fiflowPasswordProviderHint" class="mt-2 rounded-lg bg-bgray-50 p-3 text-sm text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">
+                      Se você entra com o Google, pode não ter uma senha do FiFlow: deixe "Senha atual" em branco e defina uma nova senha apenas se quiser também entrar com e-mail e senha. Quem já tem senha do FiFlow deve informar a atual.
+                    </p>
                     <form id="fiflowChangePasswordForm" action="" class="mt-6">
                       <div class="relative mb-6 flex flex-col">
                         <label for="sec-old-password"
@@ -1173,7 +1176,7 @@
                     <div class="mb-4 flex flex-col gap-3 border-b border-bgray-200 pb-4 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Sessões e dispositivos ativos</h4>
-                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Dispositivos conectados recentemente à sua conta.</p>
+                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Dispositivos conectados recentemente à sua conta. Registros repetidos do mesmo dispositivo aparecem agrupados numa linha só (cada navegador/perfil gera um registro); nada é apagado sem você clicar em Encerrar.</p>
                       </div>
                       <button type="button" id="fiflowRevokeOtherSessionsBtn"
                         class="rounded-lg border border-bgray-300 px-4 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
@@ -1439,7 +1442,7 @@
       <div class="mb-4 flex items-start justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
         <div>
           <h3 class="text-lg font-bold text-error-300">Excluir minha conta</h3>
-          <p class="mt-0.5 text-xs text-bgray-500 dark:text-bgray-50">Esta ação é definitiva e revoga todas as conexões.</p>
+          <p class="mt-0.5 text-xs text-bgray-500 dark:text-bgray-50">Esta ação é definitiva: revoga todas as conexões Open Finance, apaga seus dados e lançamentos do FiFlow e não tem desfazer.</p>
         </div>
         <button type="button" id="fiflowDeleteAccountClose"
           class="flex h-8 w-8 items-center justify-center rounded-lg bg-bgray-100 text-base font-bold text-bgray-700 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-white"
