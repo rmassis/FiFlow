@@ -334,6 +334,49 @@
     return false;
   }
 
+  // Conclusão da Fase 1 (24/12/2026) — projeção de recorrência não é dívida.
+  //
+  // Causa raiz final das 5 linhas (R$ 390,82): os itens persistidos em
+  // store.contasPagar têm recorrência "mensal" e vencimento-base em
+  // nov/2026 (4 com status interno "paga"). getContasPagarOcorrencias
+  // expande a recorrência mês a mês e resolveContaPagarOccurrenceStatus
+  // marca a ocorrência projetada de dez/2026 como "atrasada" só porque o
+  // dia projetado já passou — sem lançamento de dez correspondente e sem
+  // confirmação do usuário para aquela data. As reconciliações anteriores
+  // (resíduos 2–4) só escondiam a ocorrência que casava com uma compra já
+  // lançada NO MÊS da ocorrência; a projeção para o mês seguinte, sem
+  // lançamento, escapava e virava "atrasada" pelo calendário.
+  //
+  // Regra estrutural: ocorrência PROJETADA (depois do vencimento-base) de
+  // recorrência cuja origem é compra/despesa já lançada — ou, em geral,
+  // sem evidência de obrigação real futura — não entra na lista nem nos
+  // KPIs. Só projeta quem tem evidência de obrigação recorrente real
+  // (aluguel, escola/mensalidade, energia/água, internet/telefone,
+  // condomínio, seguro, financiamento, fatura etc., pela descrição ou
+  // categoria) ou confirmação explícita do usuário para aquela data
+  // (pagamentosPorData). A ocorrência-base nunca é afetada: o registro
+  // persistido continua visível no mês dele e nada é apagado do store;
+  // reverter este commit restaura a projeção.
+  const REAL_RECURRING_DESC_RX = /\b(aluguel|locacao|arrendamento|condominio|condominial|escola|creche|faculdade|universidade|mensalidade|curso|educacao|energia|eletricidade|luz|agua|esgoto|saneamento|gas|comgas|ultragaz|equatorial|enel|cemig|copel|sabesp|sanepar|copasa|internet|fibra|banda larga|telecom|telefone|celular|tv a cabo|seguro|seguros|plano de saude|plano odontologico|unimed|sulamerica|hapvida|amil|financiamento|emprestimo|prestacao|consorcio|previdencia|imposto|tributo|iptu|ipva|inss|das mei|fatura|assinatura|streaming|netflix|spotify|disney|hbo|youtube|icloud|academia|pilates|clube|diarista|domestica|baba|cuidador|jardineiro|terapia|psicolog\w*|fisioterapia|pensao|mesada|contabilidade|contador|honorarios|dominio|certificado digital|moradia|habitacao|utilidades)\b/;
+  const REAL_RECURRING_CAT_RX = /\b(moradia|habitacao|educacao|seguros|utilidades|cartao de credito|contas e servicos)\b/;
+
+  function hasRealRecurringObligationEvidence(item) {
+    if (!item) return false;
+    if (REAL_RECURRING_DESC_RX.test(foldSearchText(item.descricao))) return true;
+    return REAL_RECURRING_CAT_RX.test(foldSearchText(item.categoriaId));
+  }
+
+  function isProjectedOccurrenceWithoutRealObligation(item, occDate, occStatus) {
+    if (!item || !occDate) return false;
+    if (item.recorrencia !== 'mensal' && item.recorrencia !== 'anual') return false;
+    // Ocorrência-base (vencimento persistido) nunca é projeção.
+    if (occDate <= item.vencimento) return false;
+    // Confirmação explícita do usuário para esta data (paga/aberta) vale.
+    if (item.pagamentosPorData && item.pagamentosPorData[occDate]) return false;
+    if (occStatus === 'paga') return false;
+    return !hasRealRecurringObligationEvidence(item);
+  }
+
   // Data ISO válida de calendário (rejeita 2026-02-31, texto solto etc.)
   function parseIsoDayParts(value) {
     const cleanIso = String(value || '').slice(0, 10);
@@ -1654,6 +1697,7 @@
       .filter((o) => {
         if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
         if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds, launchedExpensesByValor, o.status)) return false;
+        if (isProjectedOccurrenceWithoutRealObligation(itemById.get(String(o.contaPagarId)), o.vencimento, o.status)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
