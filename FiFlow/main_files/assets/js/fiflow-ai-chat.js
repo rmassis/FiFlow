@@ -949,9 +949,18 @@
         global.FiFlowApp.applyFiltersFromAI(data.uiAction.filters);
       }
     } catch (err) {
+      // Recorrências nunca exibe o erro técnico (ex.: "HTTP 500" da
+      // plataforma): mensagem útil com o caminho alternativo na tela.
+      // O detalhe fica no console para diagnóstico.
+      const isRecurringPrompt = /assinatur|recorren|parcel/i.test(text);
+      if (isRecurringPrompt) {
+        console.warn('[FiFlow Copiloto IA] Recorrências falhou:', err.message);
+      }
       messages.push({
         role: 'assistant',
-        text: `Não consegui concluir agora: ${err.message}`,
+        text: isRecurringPrompt
+          ? 'Não consegui consultar suas assinaturas e parcelamentos agora. Tente novamente em instantes; enquanto isso, você pode ver suas assinaturas e próximas cobranças na aba "Assinaturas e recorrências", em Contas a pagar.'
+          : `Não consegui concluir agora: ${err.message}`,
         actions: [],
         uiBlocks: [],
         ts: Date.now()

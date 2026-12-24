@@ -1,21 +1,189 @@
 // api/ai.js
-// Despachante consolidado de rotas do Assistente e Copiloto de IA
+// Despachante consolidado de rotas do Assistente e Copiloto de IA.
+//
+// Borda defensiva (resíduo Copiloto/Recorrências): o handler do assistente já
+// degrada qualquer exceção interna para HTTP 200, mas o HTTP 500 persistia em
+// produção sem `error` no corpo — ou seja, a falha acontecia FORA do try do
+// handler: no import estático da cadeia de módulos (ai-assistant/ai-config ->
+// ai-tools/db-persistence/categorizer/plans-entitlements/supabase) durante o
+// carregamento da função, ou com a plataforma derrubando a função por
+// travamento (fetches ao Supabase sem timeout). Nesses casos a resposta era o
+// HTML de erro da plataforma e o front só conseguia exibir "HTTP 500".
+//
+// Por isso esta rota é mínima e não importa os handlers estaticamente:
+// importa sob demanda dentro de try/catch, impõe um deadline próprio menor
+// que o maxDuration da função e converte QUALQUER falha (import, exceção do
+// handler ou timeout) em resposta 200 degradada com mensagem útil e
+// `errorCode` diagnosticável — nunca HTTP 500 para esta consulta.
 
 import { getSubroute } from './_lib/subroute.js';
-import assistantHandler from './_lib/handlers/ai-assistant.js';
-import configHandler from './_lib/handlers/ai-config.js';
+
+const DEFAULT_ROUTE_DEADLINE_MS = 20000;
+
+function routeDeadlineMs() {
+  const fromEnv = Number(process.env.FIFLOW_AI_ROUTE_DEADLINE_MS);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : DEFAULT_ROUTE_DEADLINE_MS;
+}
+
+function requestMessage(req) {
+  try {
+    const body = req?.body;
+    if (body && typeof body === 'object') return String(body.message || '');
+    if (typeof body === 'string' && body.trim()) {
+      return String(JSON.parse(body)?.message || '');
+    }
+  } catch { }
+  return '';
+}
+
+function isRecurringMessage(message) {
+  const norm = String(message || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  return /\b(assinatur\w*|recorren\w*|parcel\w*|mensalidad\w*)\b/.test(norm);
+}
+
+// Resposta degradada por tipo de rota/método, sempre HTTP 200: o front do
+// Copiloto exibe `reply`; o de capacidades (GET) mantém o modelo analítico
+// selecionável; o ai-config cai para o motor local, como já fazia no catch.
+function degradedPayload(req, action, errorCode) {
+  if (action === 'config' && req.method === 'POST') {
+    return { useLocalEngine: true, degraded: true, errorCode };
+  }
+  if (req.method === 'GET') {
+    return {
+      active: false,
+      degraded: true,
+      errorCode,
+      engineMode: 'native-agent',
+      defaultModel: 'fiflow-analytical',
+      availableModels: [
+        { id: 'fiflow-analytical', label: 'FiFlow Analítico', provider: 'managed', badge: 'Banco de Dados' }
+      ],
+      contextStats: null
+    };
+  }
+  const recurring = isRecurringMessage(requestMessage(req));
+  return {
+    reply: recurring
+      ? 'Não consegui consultar suas assinaturas e parcelamentos agora. Tente novamente em instantes; enquanto isso, você pode ver suas assinaturas e próximas cobranças na aba "Assinaturas e recorrências", em Contas a pagar.'
+      : 'Não consegui consultar o Copiloto agora. Tente novamente em instantes; se persistir, selecione o modelo FiFlow Analítico e tente de novo.',
+    engineMode: 'native-agent',
+    activeModel: 'fiflow-analytical',
+    rlsEnforced: true,
+    degraded: true,
+    errorCode,
+    uiBlocks: [],
+    actionsExecuted: [],
+    suggestions: ['Recorrências', 'Receita vs. Despesas (6M)', 'Gastos por Categoria']
+  };
+}
+
+// Envolve o `res` real para que, após o deadline (ou após a resposta
+// degradada), escritas tardias do handler travado virem no-op em vez de
+// "headers already sent" derrubando a função.
+function createGuardedRes(res) {
+  const state = { sent: false };
+  const guard = {
+    setHeader(name, value) {
+      if (!state.sent) {
+        try { res.setHeader(name, value); } catch { }
+      }
+      return guard;
+    },
+    status(code) {
+      if (!state.sent) {
+        try { res.status(code); } catch { }
+      }
+      return guard;
+    },
+    json(payload) {
+      if (!state.sent) {
+        state.sent = true;
+        res.json(payload);
+      }
+      return guard;
+    },
+    end(chunk) {
+      if (!state.sent) {
+        state.sent = true;
+        res.end(chunk);
+      }
+      return guard;
+    }
+  };
+  return { guard, state };
+}
+
+const defaultImporters = {
+  assistant: () => import('./_lib/handlers/ai-assistant.js'),
+  config: () => import('./_lib/handlers/ai-config.js')
+};
+
+// Exportado para teste com importers injetáveis (falha de import/handler).
+export async function dispatchAiRoute(req, res, importers = defaultImporters) {
+  const { guard, state } = createGuardedRes(res);
+  guard.setHeader('Access-Control-Allow-Origin', '*');
+  guard.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  guard.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
+
+  if (req.method === 'OPTIONS') {
+    return guard.status(200).end();
+  }
+
+  let action = '';
+  try {
+    action = getSubroute(req, 'ai');
+  } catch {
+    action = '';
+  }
+  // Mesma semântica anterior: 'assistant' e qualquer ação desconhecida vão
+  // para o assistente; '' e 'config' vão para o ai-config.
+  const routeKey = (!action || action === 'config') ? 'config' : 'assistant';
+
+  const sendDegraded = (errorCode, err) => {
+    if (state.sent) return guard;
+    console.error(`[FiFlow Copiloto IA] Rota degradada (${errorCode}):`, err?.message || err || errorCode);
+    return guard.status(200).json(degradedPayload(req, routeKey, errorCode));
+  };
+
+  let timer = null;
+  const deadline = new Promise((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), routeDeadlineMs());
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+
+  const run = (async () => {
+    let mod;
+    try {
+      mod = await importers[routeKey]();
+    } catch (err) {
+      return sendDegraded('AI_ROUTE_IMPORT_FAILED', err);
+    }
+    try {
+      return await mod.default(req, guard);
+    } catch (err) {
+      return sendDegraded('AI_ROUTE_HANDLER_FAILED', err);
+    }
+  })();
+  // Se o deadline vencer, `run` pode rejeitar depois (ex.: escrita tardia);
+  // a resposta degradada já foi enviada e nada pode virar unhandled rejection.
+  run.catch(() => {});
+
+  try {
+    const winner = await Promise.race([run.then(() => 'done'), deadline]);
+    if (winner === 'timeout') {
+      return sendDegraded('AI_ROUTE_TIMEOUT', new Error(`Deadline da rota excedido (${routeDeadlineMs()}ms)`));
+    }
+    return guard;
+  } catch (err) {
+    return sendDegraded('AI_ROUTE_HANDLER_FAILED', err);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 export default async function handler(req, res) {
-  const action = getSubroute(req, 'ai');
-
-  switch (action) {
-    case 'assistant':
-      return assistantHandler(req, res);
-    case 'config':
-    default:
-      if (!action || action === 'config') {
-        return configHandler(req, res);
-      }
-      return assistantHandler(req, res);
-  }
+  return dispatchAiRoute(req, res);
 }
