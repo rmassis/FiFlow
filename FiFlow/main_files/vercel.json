@@ -136,6 +136,16 @@
       "source": "/open-finance.html",
       "destination": "/integrations.html",
       "permanent": false
+    },
+    {
+      "source": "/transactions.html",
+      "destination": "/transaction.html",
+      "permanent": false
+    },
+    {
+      "source": "/categorias.html",
+      "destination": "/categories.html",
+      "permanent": false
     }
   ]
 }
