@@ -930,9 +930,10 @@
 
     const data = await resp.json();
 
-    // Registra a economia gerada ou valor de transações organizadas no cofre
-    const savings = confirmedSavingsAmount > 0 ? confirmedSavingsAmount : (data.affectedCount ? (data.affectedCount * 15.00) : 50.00);
-    addConfirmedAiSavings(savings, `Regra aprovada: "${ruleProposal.descriptionPattern}" → ${ruleProposal.targetCategory}`);
+    // Categorizar lançamentos não é economia: nenhum valor é creditado no
+    // Cofre ao aprovar uma regra. O parâmetro confirmedSavingsAmount é
+    // mantido apenas por compatibilidade com os chamadores e é ignorado.
+    void confirmedSavingsAmount;
 
     // Marca o alerta como resolvido
     const insightKey = `orphan_${ruleProposal.descriptionPattern.toLowerCase().replace(/[^a-z0-9]/gi, '_')}`;

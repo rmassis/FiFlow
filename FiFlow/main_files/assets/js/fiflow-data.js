@@ -2721,15 +2721,15 @@
           vaultEl = row.querySelector('#fiflow-ai-savings-vault');
         }
         if (vaultEl) {
+          // Cofre exibe só economia confirmada registrada (savingsVault /
+          // savings_vault). Saldos antigos em localStorage
+          // (fiFlow_savings_vault, fiflow_confirmed_ai_savings_v1) podem
+          // conter créditos fictícios de regras aprovadas e não são mais
+          // exibidos nem apagados (sem migração destrutiva).
           const storeVaultSum = (Array.isArray(store?.savingsVault) ? store.savingsVault : [])
             .reduce((acc, item) => acc + (Number(item?.annualized_amount) || 0), 0);
-          const storedVault = Number(localStorage.getItem('fiFlow_savings_vault') || localStorage.getItem('fiflow_savings_vault') || 0);
-          const aiVal = global.FiFlowInsights?.getConfirmedAiSavings ? global.FiFlowInsights.getConfirmedAiSavings() : 0;
-          const val = Math.max(storeVaultSum, storedVault, aiVal);
+          const val = storeVaultSum;
           vaultEl.textContent = formatBRL(val);
-          if (val > 0) {
-            try { localStorage.setItem('fiFlow_savings_vault', String(val)); } catch { }
-          }
 
           // Hidratação remota de background via Supabase (savings_vault)
           if (!card.__vaultFetched) {
@@ -2740,7 +2740,6 @@
                 if (d?.totalAnnualized !== undefined) {
                   const finalVal = Math.max(val, Number(d.totalAnnualized) || 0);
                   vaultEl.textContent = formatBRL(finalVal);
-                  localStorage.setItem('fiFlow_savings_vault', String(finalVal));
                 }
               }).catch(() => { });
           }

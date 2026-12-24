@@ -783,7 +783,7 @@
             showAiToast(`Regra "${action.rule.descriptionPattern}" aplicada com sucesso!`);
             messages.push({
               role: 'assistant',
-              text: `A regra para **"${action.rule.descriptionPattern}"** foi criada e aplicada retroativamente à categoria **"${action.rule.targetCategory}"**! O valor foi somado ao seu Cofre FiFlow IA.`,
+              text: `A regra para **"${action.rule.descriptionPattern}"** foi criada e aplicada retroativamente à categoria **"${action.rule.targetCategory}"**! Os lançamentos foram organizados; nenhuma economia foi creditada no Cofre por isso.`,
               actions: [{
                 title: `Regra Criada: ${action.rule.descriptionPattern}`,
                 subtitle: `Destino: ${action.rule.targetCategory} • Retroativo aplicado`
