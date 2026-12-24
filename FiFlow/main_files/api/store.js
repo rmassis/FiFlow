@@ -360,6 +360,15 @@ export default async function handler(req, res) {
         for (const snap of prevCloudStore.operationSnapshots) byBatch.set(snap.batchId, snap);
         normalized.operationSnapshots = [...byBatch.values()];
       }
+      // Ações/auditoria do Copiloto são gerenciadas pelo servidor: save de
+      // aba antiga não apaga prévia pendente, histórico nem desfazer.
+      for (const key of ['copilotActions', 'copilotAudit']) {
+        if (Array.isArray(prevCloudStore?.[key])) {
+          const byId = new Map((Array.isArray(normalized[key]) ? normalized[key] : []).map((a) => [a.id, a]));
+          for (const item of prevCloudStore[key]) byId.set(item.id, item);
+          normalized[key] = [...byId.values()].slice(0, key === 'copilotAudit' ? 200 : 100);
+        }
+      }
       // Soft-delete é decisão do servidor: save de aba antiga não ressuscita
       // nem remove de vez o lançamento apagado (restauração é por lote).
       if (Array.isArray(prevCloudStore?.transactions)) {
