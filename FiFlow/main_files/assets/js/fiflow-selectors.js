@@ -137,9 +137,6 @@
   function isTransferTransaction(tx, isYield) {
     if (isYield) return false;
     if (!tx) return false;
-    // Ponte Casa ⇄ Negócio (Fase 3): retirada/pró-labore entre espaços é
-    // neutra — fora de receita/despesa dos dois lados, sem dupla contagem.
-    if (tx.spaceBridge && typeof tx.spaceBridge === 'object') return true;
     if (tx.isTransfer || tx.transferenciaParId || tx.transferPairId || tx.relatedAccountId) return true;
     if (tx.isInvestment || tx.excludedFromAnalytics || tx.isReconciled) return true;
     const tipo = foldSearchText(tx.tipo || tx.type);
@@ -415,19 +412,6 @@
     if (!item) return false;
     if (REAL_RECURRING_DESC_RX.test(foldSearchText(item.descricao))) return true;
     return REAL_RECURRING_CAT_RX.test(foldSearchText(item.categoriaId));
-  }
-
-  // Resíduo Fase 3: a ocorrência-base de item mensal sem evidência de
-  // obrigação real, vencida em período passado, é projeção gerada de compra
-  // antiga (ex.: AMAZONMKTPLC 02/11 aberta) — não é dívida atrasada. Conta
-  // única vencida e recorrência real (escola, aluguel, energia...) ficam.
-  function isStaleMonthlyPurchaseProjection(item, occDate, occStatus, todayIso) {
-    if (!item || !occDate || !todayIso) return false;
-    if (item.recorrencia !== 'mensal') return false;
-    if (occStatus === 'paga') return false;
-    if (occDate >= `${todayIso.slice(0, 7)}-01`) return false;
-    if (item.pagamentosPorData && item.pagamentosPorData[occDate]) return false;
-    return !hasRealRecurringObligationEvidence(item);
   }
 
   function isProjectedOccurrenceWithoutRealObligation(item, occDate, occStatus) {
@@ -1001,9 +985,7 @@
           paymentMethod: item.paymentMethod || item.paymentData?.paymentMethod || '',
           billId: item.billId || item.creditCardMetadata?.billId || null,
           origem: item.origem || '',
-          source: item.source || '',
-          // Fase 3: espaço explícito da conta a pagar (override) preservado.
-          spaceId: item.spaceId || ''
+          source: item.source || ''
         };
       });
 
@@ -1017,8 +999,6 @@
           id: String(o.id || `orc-${idx + 1}`),
           categoriaId: String(o.categoriaId || o.category).trim(),
           mes,
-          // Fase 3: espaço explícito do orçamento (override) preservado.
-          spaceId: o.spaceId || '',
           valorLimite: round2(Math.max(0, Number(o.valorLimite ?? o.limit ?? 0)))
         };
       });
@@ -1045,7 +1025,7 @@
         contaId: String(g.contaId || g.accountId || '').trim()
       }));
 
-    const model = {
+    return {
       today,
       instituicoes,
       contas,
@@ -1059,10 +1039,6 @@
           ? Array.from(new Set(store.notificationState.readIds.map((x) => String(x)).filter(Boolean)))
           : []
       },
-      // Fase 3: configuração de espaços + escopo PF/PJ explícito, para os
-      // resumos Casa/Negócio resolverem sem reler o store bruto.
-      spaces: (store?.spaces && typeof store.spaces === 'object') ? store.spaces : null,
-      txScopesMap: (store?.txScopesMap && typeof store.txScopesMap === 'object') ? store.txScopesMap : {},
       gruposParcela: Array.from(gruposMap.values()),
       gruposMap,
       subscriptionPrefs: {
@@ -1072,8 +1048,6 @@
       },
       user: store?._user || {}
     };
-    model.contasPagarCanonicas = selectContasPagarCanonicas(model, referenceDate);
-    return model;
   }
 
   const DEFAULT_NOTIFICATION_PREFS = {
@@ -1718,8 +1692,7 @@
             contaId: item.contaId,
             contaNome,
             status: occStatus,
-            isBaseOccurrence: occDate === item.vencimento,
-            spaceId: item.spaceId || ''
+            isBaseOccurrence: occDate === item.vencimento
           });
           if (occPeriod >= maxPeriod && step + 1 >= monthsAhead) break;
         }
@@ -1743,8 +1716,7 @@
             contaId: item.contaId,
             contaNome,
             status: occStatus,
-            isBaseOccurrence: occDate === item.vencimento,
-            spaceId: item.spaceId || ''
+            isBaseOccurrence: occDate === item.vencimento
           });
         }
       } else {
@@ -1762,8 +1734,7 @@
           contaId: item.contaId,
           contaNome,
           status: occStatus,
-          isBaseOccurrence: true,
-          spaceId: item.spaceId || ''
+          isBaseOccurrence: true
         });
       }
     }
@@ -1823,7 +1794,6 @@
         if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
         if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds, launchedExpensesByValor, o.status)) return false;
         if (isProjectedOccurrenceWithoutRealObligation(itemById.get(String(o.contaPagarId)), o.vencimento, o.status)) return false;
-        if (isStaleMonthlyPurchaseProjection(itemById.get(String(o.contaPagarId)), o.vencimento, o.status, todayIso)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
@@ -1836,24 +1806,6 @@
       .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || a.descricao.localeCompare(b.descricao));
   }
 
-  // Fonte única de contas a pagar acionáveis (Hoje, Casa/Negócio, Radar e
-  // bills): ocorrências reconciliadas de getContasPagarOcorrencias, uma por
-  // conta — a mais antiga não paga (atrasada, do período ou a próxima).
-  // Nenhuma tela deve ler model.contasPagar bruto para atrasadas/abertas.
-  function selectContasPagarCanonicas(state, referenceDate) {
-    const model = (state?.today && state?.contasPagar) ? state : buildNormalizedModel(state, referenceDate);
-    if (Array.isArray(model.contasPagarCanonicas)) return model.contasPagarCanonicas;
-    const byBill = new Map();
-    for (const occ of getContasPagarOcorrencias(model, { monthsAhead: 2 }, referenceDate)) {
-      if (occ.status === 'paga') continue;
-      const key = String(occ.contaPagarId || occ.id);
-      const current = byBill.get(key);
-      if (!current || occ.vencimento < current.vencimento) byBill.set(key, occ);
-    }
-    return Array.from(byBill.values())
-      .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || a.descricao.localeCompare(b.descricao));
-  }
-
   function selectContasPagarKPIs(state, periodo, referenceDate) {
     const model = (state?.today && state?.contasPagar) ? state : buildNormalizedModel(state, referenceDate);
     const targetPeriodo = periodo && periodo !== 'all' ? String(periodo) : (periodo === 'all' ? null : model.today.period);
@@ -1862,9 +1814,7 @@
 
     const openItems = inPeriod.filter((o) => o.status === 'aberta' || o.status === 'atrasada');
     const paidItems = inPeriod.filter((o) => o.status === 'paga');
-    // Atrasadas é total acionável (fonte canônica, qualquer período), igual
-    // ao Hoje/Casa/Negócio — não só as do período selecionado na lista.
-    const overdueItems = selectContasPagarCanonicas(model, referenceDate).filter((o) => o.status === 'atrasada');
+    const overdueItems = inPeriod.filter((o) => o.status === 'atrasada');
 
     // Coerência KPI × lista: a lista mistura contas cadastradas com sugestões
     // previstas (Open Finance). Prevista ABERTA é só sugestão — nunca entra em
@@ -4363,7 +4313,6 @@
     DEFAULT_NOTIFICATION_PREFS,
     normalizeNotificationPrefs,
     getContasPagarOcorrencias,
-    selectContasPagarCanonicas,
     selectContasPagarKPIs,
     getFaturasCartao,
     getFaturaAtualCartao,
