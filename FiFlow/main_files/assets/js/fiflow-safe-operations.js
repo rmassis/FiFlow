@@ -1,0 +1,510 @@
+// FiFlow — Operações seguras em massa (recategorização específica + limpeza manual).
+// Fonte única compartilhada: browser (window.FiFlowSafeOperations), Node/CommonJS
+// (testes) e backend ESM (import default). Regras invioláveis:
+//  - Prévia NUNCA muta; números são recontados da store real no servidor.
+//  - Recategorização só aplica categoria ESPECÍFICA (nunca genérica/Identificar),
+//    preserva categoria manual e grava a camada real do motor (nunca "manual").
+//  - Soft-delete só em baldes explicitamente selecionados; Pluggy/Open Finance
+//    é protegido no servidor mesmo se o ID vier na requisição. Sem purga.
+//  - Toda aplicação grava snapshot (imagem anterior) antes de mutar; o lote
+//    inteiro é restaurável. Snapshot nunca é apagado automaticamente.
+(function (global) {
+  'use strict';
+
+  const engine = global.FiFlowCategorization ||
+    (typeof require !== 'undefined' ? require('./fiflow-categorization-engine.js') : null);
+
+  const GENERIC_CATEGORIES = new Set(['Serviços', 'Outros', 'Outros Recebimentos', 'Excepcional']);
+  const APPLY_THRESHOLD = 0.85;
+  const SUGGEST_THRESHOLD = 0.55;
+
+  const BUCKETS = Object.freeze({
+    MANUAL: 'manual_definite',
+    OFX_CSV: 'ofx_csv',
+    AI: 'ai_created',
+    AMBIGUOUS: 'ambiguous_legacy',
+    PLUGGY: 'pluggy_protected'
+  });
+  const DELETABLE_BUCKETS = Object.freeze([BUCKETS.MANUAL, BUCKETS.OFX_CSV, BUCKETS.AI, BUCKETS.AMBIGUOUS]);
+  const BUCKET_LABELS = Object.freeze({
+    manual_definite: 'Criados manualmente (evidência forte)',
+    ofx_csv: 'Importados OFX/CSV',
+    ai_created: 'Criados pela IA/Copiloto',
+    ambiguous_legacy: 'Ambíguos/legados (origem não comprovada)',
+    pluggy_protected: 'Pluggy/Open Finance (protegido — nunca apagado)'
+  });
+
+  function round2(v) { return Math.round((Number(v) || 0) * 100) / 100; }
+  function fold(v) {
+    return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
+  }
+  function isSoftDeleted(tx) { return Boolean(tx && tx.deletedAt); }
+  function activeTransactions(store) {
+    return (Array.isArray(store?.transactions) ? store.transactions : [])
+      .filter((t) => t && !t.isDemo && !isSoftDeleted(t));
+  }
+  function txAmount(tx) { return Number(tx?.amount ?? tx?.valor) || 0; }
+  function txDate(tx) { return String(tx?.date || tx?.data || tx?.period || '').slice(0, 10); }
+  function txCategory(tx) { return tx?.cat || tx?.categoria || tx?.categoriaId || tx?.category || ''; }
+
+  // Categoria manual = decisão do usuário sobre a CATEGORIA. Não confundir com
+  // transação criada manualmente: um lançamento Pluggy pode ter categoria
+  // manual (os "177 manuais") e continua protegido e preservado.
+  function hasManualCategory(tx) {
+    if (!tx) return false;
+    if (tx.userEditedCat === true) return true;
+    const src = String(tx.categoryLayer || tx.categorySource || '').toLowerCase();
+    return src === 'manual';
+  }
+
+  function isPluggyProtected(tx) {
+    if (!tx) return false;
+    if (tx.pluggyTransactionId) return true;
+    if (tx.openFinance === true) return true;
+    const id = String(tx.id || '');
+    if (id.startsWith('tx-of-')) return true;
+    const hash = String(tx.hash || tx.dedupeKey || '');
+    if (hash.startsWith('of-')) return true;
+    return false;
+  }
+
+  function hasImportMarkers(tx) {
+    if (!tx) return false;
+    if (tx.imported === true) return true;
+    const origin = fold(tx.origin || tx.origem || '');
+    if (origin === 'OFX' || origin === 'CSV' || origin === 'IMPORTADO') return true;
+    const op = fold(tx.operationType || '');
+    if (op === 'OFX_IMPORT' || op === 'CSV_IMPORT') return true;
+    if (/^imp-(ofx|csv)-/.test(String(tx.id || ''))) return true;
+    if (tx.fitid || tx.ofxFitId) return true;
+    return false;
+  }
+
+  function hasAiMarkers(tx) {
+    if (!tx) return false;
+    if (/^tx-ai-/.test(String(tx.id || ''))) return true;
+    if (tx.aiGenerated === true) return true;
+    const via = fold(tx.createdVia || tx.createdBy || tx.source || '');
+    return via === 'AI' || via === 'IA' || via === 'COPILOTO' || via === 'COPILOT';
+  }
+
+  // Balde de origem da CRIAÇÃO do lançamento (não da categoria).
+  function classifyOriginBucket(tx) {
+    if (!tx) return BUCKETS.AMBIGUOUS;
+    if (isPluggyProtected(tx)) return BUCKETS.PLUGGY;
+    if (hasImportMarkers(tx)) return BUCKETS.OFX_CSV;
+    if (hasAiMarkers(tx)) return BUCKETS.AI;
+    const id = String(tx.id || '');
+    if (/^tx-manual-/.test(id) && tx.openFinance !== true) return BUCKETS.MANUAL;
+    return BUCKETS.AMBIGUOUS;
+  }
+
+  function isSpecificCategory(category) {
+    if (!category) return false;
+    if (GENERIC_CATEGORIES.has(category)) return false;
+    if (fold(category) === 'IDENTIFICAR') return false;
+    if (engine && Array.isArray(engine.VALID_CATEGORIES)) {
+      return engine.VALID_CATEGORIES.some((c) => fold(c) === fold(category));
+    }
+    return true;
+  }
+
+  function summarizeGroup(items) {
+    let signed = 0; let absolute = 0; let minDate = null; let maxDate = null;
+    const accounts = new Map(); const descriptions = new Map();
+    for (const tx of items) {
+      const amt = txAmount(tx);
+      signed = round2(signed + amt);
+      absolute = round2(absolute + Math.abs(amt));
+      const d = txDate(tx);
+      if (d) {
+        if (!minDate || d < minDate) minDate = d;
+        if (!maxDate || d > maxDate) maxDate = d;
+      }
+      const acc = String(tx.accountId || tx.contaId || '(sem conta)');
+      accounts.set(acc, (accounts.get(acc) || 0) + 1);
+      const desc = String(tx.description || tx.descricao || '(sem descrição)').trim();
+      const agg = descriptions.get(desc) || { description: desc, count: 0, absoluteTotal: 0 };
+      agg.count += 1;
+      agg.absoluteTotal = round2(agg.absoluteTotal + Math.abs(amt));
+      descriptions.set(desc, agg);
+    }
+    return {
+      count: items.length,
+      signedTotal: signed,
+      absoluteTotal: absolute,
+      period: { from: minDate, to: maxDate },
+      accounts: [...accounts.entries()].map(([accountId, count]) => ({ accountId, count }))
+        .sort((a, b) => b.count - a.count),
+      topDescriptions: [...descriptions.values()]
+        .sort((a, b) => b.count - a.count || b.absoluteTotal - a.absoluteTotal).slice(0, 10)
+    };
+  }
+
+  // ---------- Prévia de recategorização (pura, recontada) ----------
+  function buildRecategorizationPreview(store, options = {}) {
+    if (!engine) throw new Error('Motor de categorização indisponível.');
+    const txs = activeTransactions(store);
+    const rules = Array.isArray(store?.userRules) ? store.userRules : [];
+    // Histórico = só decisões manuais de categoria (evidência do usuário).
+    const history = txs.filter(hasManualCategory);
+
+    const preservedManual = [];
+    const questions = [];
+    const unchanged = [];
+    const applyChanges = [];
+    const suggestions = [];
+
+    for (const tx of txs) {
+      if (hasManualCategory(tx)) { preservedManual.push(tx); continue; }
+      const from = txCategory(tx) || 'Outros';
+      const classified = engine.classifyTransaction(tx, { rules, history });
+      const target = classified.category;
+      if (!target || classified.action === 'perguntar_usuario' ||
+          classified.confidence < SUGGEST_THRESHOLD || !isSpecificCategory(target)) {
+        questions.push(tx);
+        continue;
+      }
+      if (fold(target) === fold(from)) { unchanged.push(tx); continue; }
+      const item = {
+        id: tx.id || null,
+        description: tx.description || tx.descricao || '',
+        displayName: classified.estabelecimento_normalizado || null,
+        from,
+        fromIsGeneric: GENERIC_CATEGORIES.has(from) || fold(from) === 'IDENTIFICAR',
+        to: target,
+        confidence: classified.confidence,
+        source: classified.source,
+        justification: classified.justification,
+        ruleId: classified.ruleId || null,
+        merchantKey: classified.merchantKey || null,
+        amount: txAmount(tx),
+        date: txDate(tx),
+        accountId: tx.accountId || tx.contaId || null
+      };
+      if (classified.confidence >= APPLY_THRESHOLD) applyChanges.push(item);
+      else suggestions.push(item);
+    }
+
+    const aggregate = (items) => {
+      const map = new Map();
+      for (const item of items) {
+        const key = `${item.from} → ${item.to}`;
+        const agg = map.get(key) || {
+          from: item.from, to: item.to, count: 0, signedTotal: 0, absoluteTotal: 0,
+          minConfidence: 1, maxConfidence: 0, sources: {}
+        };
+        agg.count += 1;
+        agg.signedTotal = round2(agg.signedTotal + item.amount);
+        agg.absoluteTotal = round2(agg.absoluteTotal + Math.abs(item.amount));
+        agg.minConfidence = Math.min(agg.minConfidence, item.confidence);
+        agg.maxConfidence = Math.max(agg.maxConfidence, item.confidence);
+        agg.sources[item.source] = (agg.sources[item.source] || 0) + 1;
+        map.set(key, agg);
+      }
+      return [...map.values()].sort((a, b) => b.count - a.count || b.absoluteTotal - a.absoluteTotal);
+    };
+
+    const total = (items) => ({
+      count: items.length,
+      signedTotal: round2(items.reduce((s, i) => s + (i.amount ?? txAmount(i)), 0)),
+      absoluteTotal: round2(items.reduce((s, i) => s + Math.abs(i.amount ?? txAmount(i)), 0))
+    });
+
+    return {
+      kind: 'recategorization_preview',
+      executed: false,
+      requiresConfirmation: true,
+      generatedAt: options.now || new Date().toISOString(),
+      thresholds: { apply: APPLY_THRESHOLD, suggest: SUGGEST_THRESHOLD },
+      totalAnalyzed: txs.length,
+      softDeletedExcluded: (Array.isArray(store?.transactions) ? store.transactions : [])
+        .filter(isSoftDeleted).length,
+      preservedManualCategory: total(preservedManual),
+      identificationQuestions: total(questions),
+      unchanged: total(unchanged),
+      apply: { ...total(applyChanges), byFromTo: aggregate(applyChanges), items: applyChanges },
+      suggestions: { ...total(suggestions), byFromTo: aggregate(suggestions), items: suggestions },
+      confirmationText: `APLICAR ${applyChanges.length}`,
+      note: 'Prévia recontada no servidor a partir da store real. Nada foi alterado. ' +
+        'Categoria manual é preservada; só categorias específicas entram; ' +
+        'sugestões (0,55–0,85) só aplicam se você selecionar explicitamente.'
+    };
+  }
+
+  // ---------- Prévia de exclusão por balde (pura) ----------
+  function buildDeletionPreview(store, options = {}) {
+    const txs = activeTransactions(store);
+    const byBucket = new Map(Object.values(BUCKETS).map((b) => [b, []]));
+    for (const tx of txs) byBucket.get(classifyOriginBucket(tx)).push(tx);
+    const accountName = new Map((Array.isArray(store?.accounts) ? store.accounts : [])
+      .map((a) => [String(a.id), a.name || a.nome || a.bank || String(a.id)]));
+    const buckets = {};
+    for (const [bucket, items] of byBucket.entries()) {
+      const summary = summarizeGroup(items);
+      summary.accounts = summary.accounts.map((a) => ({
+        ...a, accountName: accountName.get(a.accountId) || a.accountId
+      }));
+      buckets[bucket] = {
+        bucket,
+        label: BUCKET_LABELS[bucket],
+        deletable: DELETABLE_BUCKETS.includes(bucket),
+        requiresExplicitSelection: bucket !== BUCKETS.MANUAL,
+        ...summary
+      };
+    }
+    return {
+      kind: 'deletion_preview',
+      executed: false,
+      requiresConfirmation: true,
+      generatedAt: options.now || new Date().toISOString(),
+      totalAnalyzed: txs.length,
+      alreadySoftDeleted: (Array.isArray(store?.transactions) ? store.transactions : [])
+        .filter(isSoftDeleted).length,
+      buckets,
+      defaultSelection: [BUCKETS.MANUAL],
+      note: 'Prévia por balde de origem. Nada foi apagado. Pluggy/Open Finance é ' +
+        'protegido e nunca entra. OFX/CSV, IA e ambíguos/legados só com seleção ' +
+        'explícita após esta prévia numerada. Exclusão é soft-delete restaurável.'
+    };
+  }
+
+  // ---------- Snapshot / undo ----------
+  const RECAT_FIELDS = ['cat', 'categorySource', 'categoryLayer', 'categoryConfidence',
+    'categoryJustification', 'userEditedCat', 'needsIdentification', 'ruleAppliedId',
+    'merchantKey', 'merchantDisplayName', 'isTransfer', 'isInvestment',
+    'excludedFromAnalytics', 'updatedAt'];
+
+  function clone(value) { return value === undefined ? undefined : JSON.parse(JSON.stringify(value)); }
+
+  function snapshotFields(tx, fields) {
+    const present = {}; const absent = [];
+    for (const f of fields) {
+      if (Object.prototype.hasOwnProperty.call(tx, f)) present[f] = clone(tx[f]);
+      else absent.push(f);
+    }
+    return { present, absent };
+  }
+
+  function makeBatchId(type, now) {
+    const stamp = String(now || new Date().toISOString()).replace(/[^0-9]/g, '').slice(0, 14);
+    const rand = Math.random().toString(36).slice(2, 8);
+    return `batch-${type}-${stamp}-${rand}`;
+  }
+
+  function ensureSnapshots(store) {
+    if (!Array.isArray(store.operationSnapshots)) store.operationSnapshots = [];
+    return store.operationSnapshots;
+  }
+
+  function recordSnapshot(store, snapshot) {
+    ensureSnapshots(store).push(snapshot);
+    return snapshot;
+  }
+
+  function listBatches(store) {
+    return (Array.isArray(store?.operationSnapshots) ? store.operationSnapshots : [])
+      .map((s) => ({
+        batchId: s.batchId, type: s.type, createdAt: s.createdAt, userId: s.userId || null,
+        itemCount: Array.isArray(s.items) ? s.items.length : 0,
+        summary: s.summary || null,
+        restoredAt: s.restoredAt || null, restoredBy: s.restoredBy || null
+      }))
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  }
+
+  // ---------- Aplicar recategorização (só específicas) ----------
+  // Recomputa a prévia no servidor; cliente só pode acrescentar sugestões
+  // explicitamente selecionadas por ID. Confirmação amarrada ao número.
+  function applyRecategorization(store, options = {}) {
+    const now = options.now || new Date().toISOString();
+    const preview = buildRecategorizationPreview(store, { now });
+    const suggestionIds = new Set((options.suggestionIds || []).map(String));
+    const selectedSuggestions = preview.suggestions.items.filter((i) => suggestionIds.has(String(i.id)));
+    const toApply = [...preview.apply.items, ...selectedSuggestions];
+
+    const expected = `APLICAR ${toApply.length}`;
+    if (options.confirmationText !== expected) {
+      const err = new Error(
+        `Confirmação não confere com a prévia recontada. Esperado digitar exatamente: "${expected}" ` +
+        `(${preview.apply.count} específicas ≥0,85 + ${selectedSuggestions.length} sugestões selecionadas). ` +
+        'Reabra a prévia e confirme com o número atual.');
+      err.code = 'CONFIRMATION_MISMATCH';
+      err.expectedConfirmation = expected;
+      err.preview = preview;
+      throw err;
+    }
+    if (toApply.length === 0) {
+      return { appliedCount: 0, batchId: null, preview, message: 'Nada a aplicar.' };
+    }
+
+    const byId = new Map((store.transactions || []).map((t) => [String(t.id), t]));
+    const batchId = options.batchId || makeBatchId('recat', now);
+    const items = [];
+    // Snapshot ANTES de qualquer mutação.
+    for (const change of toApply) {
+      const tx = byId.get(String(change.id));
+      if (!tx || isSoftDeleted(tx) || hasManualCategory(tx)) continue;
+      if (!isSpecificCategory(change.to)) continue;
+      items.push({ id: tx.id, before: snapshotFields(tx, RECAT_FIELDS), change: clone(change) });
+    }
+    const snapshot = recordSnapshot(store, {
+      batchId, type: 'recategorization', createdAt: now,
+      userId: options.userId || null,
+      summary: {
+        appliedCount: items.length,
+        applyCount: preview.apply.count,
+        suggestionCount: selectedSuggestions.length,
+        byFromTo: preview.apply.byFromTo
+      },
+      items, restoredAt: null, restoredBy: null
+    });
+
+    let applied = 0;
+    for (const item of items) {
+      const tx = byId.get(String(item.id));
+      const change = item.change;
+      const source = change.source && change.source !== 'manual' ? change.source : 'keyword';
+      tx.cat = change.to;
+      tx.categorySource = source;
+      tx.categoryLayer = source;
+      tx.categoryConfidence = change.confidence;
+      tx.categoryJustification = change.justification || 'Recategorização em massa segura (categoria específica).';
+      tx.userEditedCat = false;
+      tx.needsIdentification = false;
+      tx.ruleAppliedId = change.ruleId || null;
+      if (change.merchantKey) tx.merchantKey = change.merchantKey;
+      if (change.displayName) tx.merchantDisplayName = change.displayName;
+      const lower = fold(change.to);
+      tx.isTransfer = lower.includes('TRANSFERENCIA') || change.to === 'Pagamento de Fatura' ||
+        change.to === 'Mesada / Transferência Familiar';
+      tx.isInvestment = change.to === 'Investimento / Aplicação' || change.to === 'Rendimento Financeiro';
+      tx.excludedFromAnalytics = Boolean(tx.isTransfer || change.to === 'Investimento / Aplicação');
+      tx.updatedAt = now;
+      applied += 1;
+    }
+    return { appliedCount: applied, batchId, snapshot: { batchId, itemCount: items.length }, preview };
+  }
+
+  // ---------- Soft-delete por balde (Pluggy nunca) ----------
+  function softDeleteByBuckets(store, options = {}) {
+    const now = options.now || new Date().toISOString();
+    const requested = Array.isArray(options.buckets) && options.buckets.length
+      ? options.buckets : [BUCKETS.MANUAL];
+    for (const b of requested) {
+      if (b === BUCKETS.PLUGGY || !DELETABLE_BUCKETS.includes(b)) {
+        const err = new Error(`Balde "${b}" não pode ser apagado. Pluggy/Open Finance é protegido; ` +
+          `baldes apagáveis: ${DELETABLE_BUCKETS.join(', ')}.`);
+        err.code = 'BUCKET_NOT_DELETABLE';
+        throw err;
+      }
+    }
+    const bucketSet = new Set(requested);
+    const idFilter = Array.isArray(options.transactionIds) && options.transactionIds.length
+      ? new Set(options.transactionIds.map(String)) : null;
+
+    const targets = [];
+    let refusedProtected = 0;
+    let refusedOutOfBucket = 0;
+    for (const tx of activeTransactions(store)) {
+      const bucket = classifyOriginBucket(tx);
+      const idMatch = !idFilter || idFilter.has(String(tx.id)) ||
+        (tx.pluggyTransactionId && idFilter.has(String(tx.pluggyTransactionId))) ||
+        (tx.hash && idFilter.has(String(tx.hash)));
+      if (!idMatch) continue;
+      if (bucket === BUCKETS.PLUGGY || isPluggyProtected(tx)) {
+        if (idFilter) refusedProtected += 1;
+        continue;
+      }
+      if (!bucketSet.has(bucket)) {
+        if (idFilter) refusedOutOfBucket += 1;
+        continue;
+      }
+      targets.push({ tx, bucket });
+    }
+
+    const expected = `APAGAR ${targets.length}`;
+    if (options.confirmationText !== expected) {
+      const err = new Error(
+        `Confirmação não confere com a prévia recontada. Esperado digitar exatamente: "${expected}" ` +
+        `para os baldes [${requested.join(', ')}]. Reabra a prévia numerada e confirme.`);
+      err.code = 'CONFIRMATION_MISMATCH';
+      err.expectedConfirmation = expected;
+      err.preview = buildDeletionPreview(store, { now });
+      throw err;
+    }
+    if (targets.length === 0) {
+      return { deletedCount: 0, batchId: null, refusedProtected, refusedOutOfBucket, message: 'Nada a apagar.' };
+    }
+
+    const batchId = options.batchId || makeBatchId('delete', now);
+    const items = targets.map(({ tx, bucket }) => ({ id: tx.id, bucket, before: clone(tx) }));
+    recordSnapshot(store, {
+      batchId, type: 'soft_delete', createdAt: now, userId: options.userId || null,
+      summary: {
+        deletedCount: items.length, buckets: requested,
+        byBucket: requested.map((b) => ({
+          bucket: b, count: items.filter((i) => i.bucket === b).length
+        }))
+      },
+      items, restoredAt: null, restoredBy: null
+    });
+
+    for (const { tx } of targets) {
+      tx.deletedAt = now;
+      tx.deletedBy = options.userId || null;
+      tx.deleteReason = options.reason || 'Limpeza segura de lançamentos criados manualmente (soft-delete restaurável)';
+      tx.deleteBatchId = batchId;
+      tx.updatedAt = now;
+    }
+    return { deletedCount: targets.length, batchId, refusedProtected, refusedOutOfBucket };
+  }
+
+  // ---------- Restaurar lote inteiro ----------
+  function restoreBatch(store, options = {}) {
+    const now = options.now || new Date().toISOString();
+    const batchId = String(options.batchId || '');
+    const snapshot = (Array.isArray(store?.operationSnapshots) ? store.operationSnapshots : [])
+      .find((s) => s.batchId === batchId);
+    if (!snapshot) {
+      const err = new Error(`Lote não encontrado: ${batchId || '(vazio)'}`);
+      err.code = 'BATCH_NOT_FOUND';
+      throw err;
+    }
+    if (options.confirmationText !== 'RESTAURAR') {
+      const err = new Error('Para restaurar o lote inteiro, digite exatamente: "RESTAURAR".');
+      err.code = 'CONFIRMATION_MISMATCH';
+      err.expectedConfirmation = 'RESTAURAR';
+      throw err;
+    }
+    const byId = new Map((store.transactions || []).map((t, i) => [String(t.id), i]));
+    let restored = 0; let missing = 0;
+    for (const item of snapshot.items || []) {
+      const idx = byId.get(String(item.id));
+      if (idx === undefined) { missing += 1; continue; }
+      if (snapshot.type === 'soft_delete') {
+        // Objeto completo anterior (sem campos de exclusão).
+        store.transactions[idx] = clone(item.before);
+      } else {
+        const tx = store.transactions[idx];
+        for (const f of item.before.absent || []) delete tx[f];
+        for (const [f, v] of Object.entries(item.before.present || {})) tx[f] = clone(v);
+      }
+      restored += 1;
+    }
+    snapshot.restoredAt = now;
+    snapshot.restoredBy = options.userId || null;
+    return { batchId, type: snapshot.type, restoredCount: restored, missingCount: missing };
+  }
+
+  const api = {
+    BUCKETS, DELETABLE_BUCKETS, BUCKET_LABELS, GENERIC_CATEGORIES,
+    APPLY_THRESHOLD, SUGGEST_THRESHOLD,
+    isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
+    classifyOriginBucket, isSpecificCategory,
+    buildRecategorizationPreview, buildDeletionPreview,
+    applyRecategorization, softDeleteByBuckets, restoreBatch, listBatches
+  };
+  global.FiFlowSafeOperations = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : globalThis);

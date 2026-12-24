@@ -901,7 +901,8 @@ export async function syncRelationalTransactions(
   );
 
   const validTxs = (Array.isArray(storeTransactions) ? storeTransactions : []).filter(
-    t => t && !t.isDemo && (t.id || t.pluggyTransactionId || t.hash)
+    // Soft-deletado sai do espelho relacional; permanece no store JSON p/ undo.
+    t => t && !t.isDemo && !t.deletedAt && (t.id || t.pluggyTransactionId || t.hash)
   );
   if (deltaOnly && validTxs.length === 0) {
     return { insertedCount: 0, updatedCount: 0, deletedCount: 0, dbTxIdByExtKey };

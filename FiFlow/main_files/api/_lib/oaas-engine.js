@@ -83,7 +83,7 @@ export function cleanBankDescription(rawDesc) {
 
 export function detectFinancialLeaks(transactions = []) {
   const leaks = [];
-  const valid = (Array.isArray(transactions) ? transactions : []).filter(t => t && !t.isDemo);
+  const valid = (Array.isArray(transactions) ? transactions : []).filter(t => t && !t.isDemo && !t.deletedAt);
 
   const SUBSCRIPTION_PATTERNS = [
     /netflix/i, /spotify/i, /prime\s*video|amazon\s*prime/i, /youtube\s*premium/i,
@@ -147,7 +147,7 @@ export function detectFinancialLeaks(transactions = []) {
 
 export function computeProactiveInsights(store = {}) {
   const { iso: todayIso, year, month, day, period: currentPeriod } = getTodayParts();
-  const txs = (Array.isArray(store.transactions) ? store.transactions : []).filter(t => t && !t.isDemo);
+  const txs = (Array.isArray(store.transactions) ? store.transactions : []).filter(t => t && !t.isDemo && !t.deletedAt);
   const accounts = (Array.isArray(store.accounts) ? store.accounts : []).filter(a => a && !a.isDemo && a.isActive !== false);
 
   const insights = [];
