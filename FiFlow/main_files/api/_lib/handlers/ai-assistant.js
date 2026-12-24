@@ -19,6 +19,13 @@ import {
   resolveCanonicalCategory,
   round2
 } from '..//ai-tools.js';
+import {
+  COPILOT_WRITE_TOOLS, parseCopilotIntent, runCopilotRead, proposeCopilotAction,
+  confirmCopilotAction, cancelCopilotAction, undoCopilotAction,
+  publicCopilotAction, checkCopilotRateLimit
+} from '..//copilot-agent.js';
+import { normalizeStoreShape } from '..//openfinance-sync.js';
+import { persistFullUserDataToSupabase } from '..//db-persistence.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -1506,6 +1513,90 @@ export default async function handler(req, res) {
     // de IA inválida/quota esgotada também não pode bloquear um resumo que
     // não usa IA. Auth continua obrigatória (acima); se nem o motor nativo
     // conseguir carregar os dados, degrada com mensagem útil (200).
+
+    // Copiloto agente determinístico: leitura executa direto; escrita vira
+    // prévia exata e só executa após confirmação do usuário no cartão.
+    // Não depende de provedor/chave de IA nem consome quota de IA.
+    if (req.method === 'POST') {
+      const agentBody = req.body && typeof req.body === 'object' ? req.body : {};
+      const agentMessage = String(agentBody.message || '').trim();
+      const copilotAction = agentBody.copilotAction && typeof agentBody.copilotAction === 'object' ? agentBody.copilotAction : null;
+      const intent = copilotAction ? { tool: '__action__', args: {} } : parseCopilotIntent(agentMessage);
+      if (intent) {
+        const startedAt = Date.now();
+        const respond = (payload) => res.status(200).json({
+          engineMode: 'native-agent', activeModel: 'fiflow-analytical',
+          mode: agentBody.mode === 'agent' ? 'agent' : 'analytical',
+          rlsEnforced: true, latencyMs: Math.max(1, Date.now() - startedAt),
+          uiBlocks: [], actionsExecuted: [], contextStats: null,
+          suggestions: ['Resumo do mês', 'Contas a pagar', 'Pendências para organizar'],
+          ...payload
+        });
+        try {
+          if (intent.tool === 'forbidden') {
+            return respond({ reply: 'Isso eu não faço pelo Copiloto: pagar no banco, conectar/desconectar banco, senha, 2FA e plano/cobrança têm fluxo próprio e seguro nas telas do FiFlow. Posso consultar, organizar e preparar ações aqui dentro com sua confirmação.' });
+          }
+          if (intent.tool === 'needs_clarity') {
+            return respond({ reply: 'Entendi que você quer uma ação, mas preciso do pedido completo para mostrar a prévia exata. Exemplos: recategorize "Hostinger" para "Assinaturas Digitais"; defina o orçamento de Supermercado em R$ 800; marque a conta Luz como paga.' });
+          }
+          const rawAgentStore = await getUserStore(user.id, true);
+          if (!rawAgentStore || typeof rawAgentStore !== 'object') {
+            return respond({ reply: 'Não encontrei sua base de dados agora. Tente novamente em instantes.', degraded: true });
+          }
+          const agentStore = normalizeStoreShape(JSON.parse(JSON.stringify(rawAgentStore)), user.id);
+          if (!checkCopilotRateLimit(agentStore)) {
+            return res.status(429).json({ error: 'Muitas ações do Copiloto em pouco tempo. Aguarde um minuto e tente de novo.' });
+          }
+          const persistAgent = async () => {
+            agentStore.meta = { ...(agentStore.meta || {}), lastCloudSavedAt: new Date().toISOString() };
+            const saved = await persistFullUserDataToSupabase(user, agentStore);
+            if (!saved.ok) throw new Error('Falha ao gravar a ação do Copiloto.');
+          };
+          if (copilotAction) {
+            const type = String(copilotAction.type || '');
+            const actionId = String(copilotAction.actionId || '');
+            if (type === 'confirm') {
+              const { action, idempotent } = confirmCopilotAction(agentStore, actionId, {
+                userId: user.id, confirmationText: String(copilotAction.confirmationText || '')
+              });
+              await persistAgent();
+              return respond({
+                reply: `${action.result?.summary || 'Ação executada.'}${idempotent ? ' (já estava executada; não repeti)' : ''} Ficou registrado no histórico do Copiloto e você pode desfazer no cartão abaixo.`,
+                copilotAction: publicCopilotAction(action), refreshRequired: true,
+                actionsExecuted: [{ title: action.preview?.title || 'Ação do Copiloto', subtitle: action.result?.summary || '' }]
+              });
+            }
+            if (type === 'cancel') {
+              const { action } = cancelCopilotAction(agentStore, actionId, { userId: user.id });
+              await persistAgent();
+              return respond({ reply: 'Ação cancelada. Nada foi alterado.', copilotAction: publicCopilotAction(action) });
+            }
+            if (type === 'undo') {
+              const { action } = undoCopilotAction(agentStore, actionId, { userId: user.id });
+              await persistAgent();
+              return respond({ reply: `Desfeito: ${action.preview?.title || 'ação do Copiloto'}. Seus dados voltaram ao estado anterior.`, copilotAction: publicCopilotAction(action), refreshRequired: true });
+            }
+            return res.status(400).json({ error: 'Ação do Copiloto desconhecida.' });
+          }
+          if (COPILOT_WRITE_TOOLS.has(intent.tool)) {
+            const action = proposeCopilotAction(agentStore, intent.tool, intent.args, user.id);
+            await persistAgent();
+            const p = action.preview;
+            return respond({
+              reply: `Preparei a ação, mas **ainda não executei**. Confira a prévia exata abaixo: ${p.count} item(ns), total ${formatBRL(p.total || 0)}. Confirme para executar ou cancele sem alterar nada.`,
+              copilotAction: publicCopilotAction(action)
+            });
+          }
+          const read = runCopilotRead(agentStore, intent.tool, intent.args);
+          return respond({ reply: read.reply, copilotData: read.data || null });
+        } catch (agentErr) {
+          const status = ['PREVIEW_STALE', 'CONFIRMATION_MISMATCH', 'EXPIRED', 'NOT_PENDING', 'AMBIGUOUS'].includes(agentErr.code) ? 409
+            : agentErr.code === 'NOT_FOUND' ? 404 : agentErr.code === 'FORBIDDEN' ? 403 : 400;
+          return res.status(status).json({ error: agentErr.message || 'Não consegui preparar essa ação.', code: agentErr.code || null, expectedConfirmation: agentErr.expectedConfirmation || null });
+        }
+      }
+    }
+
     if (req.method === 'POST') {
       const earlyBody = req.body && typeof req.body === 'object' ? req.body : {};
       const earlyMessage = String(earlyBody.message || '').trim();

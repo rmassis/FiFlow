@@ -1,0 +1,599 @@
+// api/_lib/copilot-agent.js
+// Copiloto agente do FiFlow: entende pedido em pt-BR, consulta os dados do
+// usuário autenticado, propõe ação com prévia exata e só executa escrita
+// após confirmação na interface. Motor determinístico (funciona sem chave
+// de IA externa); IA generativa, quando existir, só interpreta/redige —
+// nunca executa direto. Toda escrita é auditável, idempotente e tem
+// desfazer quando aplicável. Nenhum ID/valor vindo do cliente/modelo é
+// confiado sem revalidação no servidor sobre a store do próprio usuário.
+
+export const COPILOT_WRITE_TOOLS = new Set([
+  'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
+  'create_category', 'create_bill', 'update_bill_status',
+  'create_transaction', 'soft_delete_transaction', 'create_goal'
+]);
+
+const PENDING_TTL_MS = 15 * 60 * 1000;
+const MAX_PENDING = 20;
+const MAX_AUDIT = 200;
+const RATE_LIMIT_PER_MIN = 30;
+
+export function normalizeText(s = '') {
+  return String(s || '').toLowerCase().normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+}
+const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
+const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+export const formatBRL = (v) => fmtBRL.format(Number(v) || 0);
+const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
+
+function hashCanonical(value) {
+  const text = JSON.stringify(value);
+  let h1 = 0x811c9dc5; let h2 = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    h1 ^= text.charCodeAt(i); h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ text.charCodeAt(i), 0x85ebca6b) >>> 0;
+  }
+  return `cp-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
+}
+
+export function parseBRL(raw) {
+  const m = String(raw || '').replace(/\s/g, '').match(/(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
+  if (!m) return null;
+  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? round2(n) : null;
+}
+
+function parseDateBR(raw) {
+  const s = String(raw || '').trim();
+  let m = s.match(/(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if (m) {
+    const y = m[3] ? (m[3].length === 2 ? `20${m[3]}` : m[3]) : String(new Date().getUTCFullYear());
+    return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+  }
+  return null;
+}
+const fmtDate = (iso) => {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+};
+const quoted = (text) => {
+  const out = [];
+  const re = /["“”']([^"“”']{1,120})["“”']/g;
+  let m; while ((m = re.exec(text))) out.push(m[1].trim());
+  return out;
+};
+
+const FORBIDDEN_RE = /\b(pague|pagar)\b.*\b(boleto|banco|fatura no banco)\b|conect\w*.*\b(banco|open finance)\b|desconect\w*.*\b(banco|open finance)\b|\bsenha\b|\b2fa\b|dois fatores|\bplano\b.*\b(assinar|cancelar|trocar|mudar)\b|cobran[çc]a do plano/;
+const WRITE_HINT_RE = /\b(recategoriz\w*|crie|criar|apague|exclua|excluir|defina|definir|ajuste|marque|marcar|cadastre|cadastrar|registre|registrar|lance|lan[çc]ar|identifique|identificar|organize|mova|mover|adicione|adicionar|reabra|reabrir)\b/;
+
+/** Interpretação determinística. Retorna null quando não reconhece. */
+export function parseCopilotIntent(message) {
+  const raw = String(message || '').trim();
+  const text = normalizeText(raw);
+  if (!text) return null;
+  if (FORBIDDEN_RE.test(text)) return { tool: 'forbidden', args: {} };
+  const q = quoted(raw);
+
+  // ---- Escrita (sempre vira prévia + confirmação) ----
+  let m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i)
+    || raw.match(/identifique\s+["“”']([^"“”']+)["“”']\s+como\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
+  if (m) return { tool: 'recategorize_pattern', args: { pattern: m[1].trim(), category: m[2].trim(), createRule: true } };
+
+  m = raw.match(/(?:crie|criar|adicione)\s+(?:uma\s+)?regra\s+["“”']([^"“”']+)["“”']\s*(?:->|→|para)\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
+  if (m) return { tool: 'create_rule', args: { pattern: m[1].trim(), category: m[2].trim() } };
+
+  m = raw.match(/(?:apague|exclua|remova)\s+(?:a\s+)?regra\s+["“”']([^"“”']+)["“”']/i);
+  if (m) return { tool: 'delete_rule', args: { pattern: m[1].trim() } };
+
+  m = raw.match(/(?:defina|definir|ajuste|ajustar|crie|criar)\s+(?:o\s+)?or[çc]amento\s+(?:de\s+)?["“”']?(.+?)["“”']?\s+(?:em|para|de)\s+(?:r\$\s*)?([\d.,]+)/i);
+  if (m) return { tool: 'set_budget', args: { category: m[1].trim(), monthlyLimit: parseBRL(m[2]) } };
+
+  m = raw.match(/(?:crie|criar|adicione)\s+(?:uma\s+)?categoria\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
+  if (m) return { tool: 'create_category', args: { name: m[1].trim() } };
+
+  m = raw.match(/(?:cadastre|cadastrar|crie|criar|adicione)\s+(?:uma\s+)?conta a pagar\s+["“”']?(.+?)["“”']?\s+(?:de\s+)?(?:r\$\s*)?([\d.,]+)(?:\s+(?:com\s+)?vencimento\s+(?:em\s+)?([\d/.-]+))?/i);
+  if (m) return { tool: 'create_bill', args: { description: m[1].trim(), amount: parseBRL(m[2]), dueDate: parseDateBR(m[3]) } };
+
+  m = raw.match(/marque\s+(?:a\s+)?conta\s+["“”']?(.+?)["“”']?\s+como\s+(paga|aberta|em aberto)/i)
+    || raw.match(/(?:reabra|reabrir)\s+(?:a\s+)?conta\s+["“”']?(.+?)["“”']?\s*$/i);
+  if (m) return { tool: 'update_bill_status', args: { query: m[1].trim(), status: /paga/i.test(m[2] || '') ? 'paga' : 'aberta' } };
+
+  m = raw.match(/(?:registre|registrar|lance|lan[çc]ar|adicione)\s+(?:uma\s+)?(despesa|receita)\s+(?:de\s+)?(?:r\$\s*)?([\d.,]+)\s+(?:de\s+|em\s+)?["“”']?(.+?)["“”']?(?:\s+na categoria\s+["“”']?([^"“”']+?)["“”']?)?\s*$/i);
+  if (m) return { tool: 'create_transaction', args: { type: /receita/i.test(m[1]) ? 'income' : 'expense', amount: parseBRL(m[2]), description: m[3].trim(), category: (m[4] || '').trim() } };
+
+  m = raw.match(/(?:exclua|excluir|apague|remova)\s+(?:o\s+)?lan[çc]amento\s+(?:manual\s+)?["“”']([^"“”']+)["“”']/i);
+  if (m) return { tool: 'soft_delete_transaction', args: { query: m[1].trim() } };
+
+  m = raw.match(/(?:crie|criar)\s+(?:uma\s+)?meta\s+["“”']?(.+?)["“”']?\s+(?:de\s+)?(?:r\$\s*)?([\d.,]+)/i);
+  if (m) return { tool: 'create_goal', args: { name: m[1].trim(), targetAmount: parseBRL(m[2]) } };
+
+  // ---- Leitura (executa direto) ----
+  if (/\b(hist[óo]rico de a[çc][õo]es|o que voc[êe] fez|a[çc][õo]es do copiloto)\b/.test(text)) return { tool: 'history', args: {} };
+  if (/\b(relat[óo]rio|exportar|exporta[çc][ãa]o|resumo para o contador)\b/.test(text)) return { tool: 'report', args: {} };
+  if (/\b(pend[êe]ncias|precisa(m)? de identifica[çc][ãa]o|identificar|radar|organizar)\b/.test(text) && !WRITE_HINT_RE.test(text)) return { tool: 'pendencies', args: {} };
+  if (/\b(contas a pagar|vencimentos?|o que vence|contas vencidas|atrasadas)\b/.test(text)) return { tool: 'bills', args: {} };
+  if (/\b(or[çc]amentos?|tetos? de gasto|limites? por categoria)\b/.test(text)) return { tool: 'budgets', args: {} };
+  if (/\b(carteira|saldos?|minhas contas|faturas? abertas?)\b/.test(text)) return { tool: 'wallet', args: {} };
+  if (/\b(categorias e regras|minhas regras|regras de categoriza[çc][ãa]o)\b/.test(text)) return { tool: 'categories_rules', args: {} };
+  m = raw.match(/quanto\s+(?:gastei|paguei|recebi)\s+(?:com|de|em)\s+["“”']?(.+?)["“”']?\s*\??$/i)
+    || raw.match(/(?:busque|buscar|procure|encontre|mostre)\s+(?:lan[çc]amentos?\s+(?:de\s+)?)?["“”']?(.+?)["“”']?\s*\??$/i);
+  if (m && m[1].trim().length >= 2 && !/resumo|m[êe]s|categoria/i.test(m[1])) {
+    return { tool: 'search_transactions', args: { query: m[1].trim() } };
+  }
+  if (/\b(resumo|como estou|como est[áa] meu m[êe]s|vis[ãa]o geral|sa[úu]de financeira)\b/.test(text)) return { tool: 'summary', args: {} };
+  if (q.length && WRITE_HINT_RE.test(text)) return { tool: 'needs_clarity', args: { quoted: q } };
+  return null;
+}
+
+function ensureCopilotLists(store) {
+  if (!Array.isArray(store.copilotActions)) store.copilotActions = [];
+  if (!Array.isArray(store.copilotAudit)) store.copilotAudit = [];
+  if (!Array.isArray(store.transactions)) store.transactions = [];
+  if (!Array.isArray(store.accounts)) store.accounts = [];
+  if (!Array.isArray(store.contasPagar)) store.contasPagar = [];
+  if (!Array.isArray(store.userRules)) store.userRules = [];
+  if (!Array.isArray(store.userCategories)) store.userCategories = [];
+  if (!Array.isArray(store.savingsGoals)) store.savingsGoals = [];
+  if (!store.budgets || typeof store.budgets !== 'object') store.budgets = {};
+}
+function audit(store, entry) {
+  ensureCopilotLists(store);
+  store.copilotAudit.unshift({ id: `cpa-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, at: new Date().toISOString(), ...entry });
+  store.copilotAudit = store.copilotAudit.slice(0, MAX_AUDIT);
+}
+export function checkCopilotRateLimit(store, now = Date.now()) {
+  ensureCopilotLists(store);
+  const recent = store.copilotAudit.filter((a) => now - Date.parse(a.at || 0) < 60000).length;
+  return recent < RATE_LIMIT_PER_MIN;
+}
+
+const isCreditAccount = (acc) => acc && (acc.type === 'credit' || acc.type === 'CREDIT');
+function flowOf(tx, accountMap) {
+  const amount = Number(tx.amount) || 0;
+  const credit = isCreditAccount(accountMap.get(tx.accountId));
+  if (tx.deletedAt || tx.status === 'previsto' || tx.isTransfer) return { type: 'neutral', value: Math.abs(amount) };
+  if (credit) return amount > 0 ? { type: 'expense', value: amount } : { type: 'income', value: Math.abs(amount) };
+  return amount > 0 ? { type: 'income', value: amount } : { type: 'expense', value: Math.abs(amount) };
+}
+function accountMapOf(store) { return new Map((store.accounts || []).map((a) => [a.id, a])); }
+function liveTx(store) { return (store.transactions || []).filter((t) => t && !t.deletedAt && !t.isDemo); }
+function currentPeriod(store) {
+  const periods = liveTx(store).map((t) => String(t.period || String(t.date || '').slice(0, 7))).filter((p) => /^\d{4}-\d{2}$/.test(p)).sort();
+  const now = new Date().toISOString().slice(0, 7);
+  const past = periods.filter((p) => p <= now);
+  return past[past.length - 1] || now;
+}
+export function isPluggyProtected(tx) {
+  return Boolean(tx && (tx.pluggyTransactionId || tx.openFinance === true
+    || String(tx.id || '').startsWith('tx-of-') || String(tx.hash || '').startsWith('of-')
+    || String(tx.dedupeKey || '').startsWith('of-')));
+}
+
+// ---------------- Leitura ----------------
+export function runCopilotRead(store, tool, args = {}) {
+  ensureCopilotLists(store);
+  const map = accountMapOf(store);
+  const txs = liveTx(store);
+  const period = currentPeriod(store);
+  if (tool === 'summary') {
+    let income = 0; let expense = 0;
+    const byCat = new Map();
+    for (const t of txs) {
+      if (String(t.period || String(t.date || '').slice(0, 7)) !== period) continue;
+      const f = flowOf(t, map);
+      if (f.type === 'income') income += f.value;
+      if (f.type === 'expense') { expense += f.value; byCat.set(t.cat || 'Outros', (byCat.get(t.cat || 'Outros') || 0) + f.value); }
+    }
+    const top = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return {
+      reply: [`Resumo de **${period}** (fonte: Painel Principal):`,
+        `- Entrou: **${formatBRL(income)}**`, `- Saiu: **${formatBRL(expense)}**`,
+        `- Sobrou: **${formatBRL(income - expense)}**`,
+        top.length ? `- Maiores gastos: ${top.map(([c, v]) => `${c} ${formatBRL(v)}`).join(' · ')}` : '- Sem gastos no período.',
+        'Posso detalhar uma categoria, buscar um lançamento ou organizar pendências — é só pedir.'].join('\n'),
+      data: { period, income: round2(income), expense: round2(expense), net: round2(income - expense) }
+    };
+  }
+  if (tool === 'search_transactions') {
+    const q = normalizeText(args.query);
+    const hits = txs.filter((t) => normalizeText(`${t.description || ''} ${t.cat || ''}`).includes(q))
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    const total = round2(hits.reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0));
+    const lines = hits.slice(0, 8).map((t) => `- ${fmtDate(t.date)} · ${t.description || '(sem descrição)'} · ${t.cat || 'Outros'} · **${formatBRL(Math.abs(Number(t.amount) || 0))}**`);
+    return {
+      reply: hits.length
+        ? [`Encontrei **${hits.length} lançamento(s)** com "${args.query}", total **${formatBRL(total)}** (fonte: Transações):`, ...lines,
+          hits.length > 8 ? `- …e mais ${hits.length - 8}.` : '',
+          `Quer que eu recategorize esses lançamentos? Peça: recategorize "${args.query}" para "Categoria".`].filter(Boolean).join('\n')
+        : `Não encontrei lançamentos com "${args.query}" na sua base (Transações). Confira a grafia ou sincronize suas contas.`,
+      data: { count: hits.length, total }
+    };
+  }
+  if (tool === 'bills') {
+    const today = new Date().toISOString().slice(0, 10);
+    const open = (store.contasPagar || []).filter((b) => b && (b.status || 'aberta') !== 'paga')
+      .sort((a, b) => String(a.vencimento || '').localeCompare(String(b.vencimento || '')));
+    const overdue = open.filter((b) => String(b.vencimento || '') < today);
+    const total = round2(open.reduce((s, b) => s + (Number(b.valor) || 0), 0));
+    const lines = open.slice(0, 8).map((b) => `- ${fmtDate(b.vencimento)} · ${b.descricao} · **${formatBRL(b.valor)}**${String(b.vencimento) < today ? ' · atrasada' : ''}`);
+    return {
+      reply: open.length
+        ? [`Você tem **${open.length} conta(s) em aberto**, total **${formatBRL(total)}**${overdue.length ? `, sendo **${overdue.length} atrasada(s)**` : ''} (fonte: Contas a pagar):`, ...lines,
+          'Posso marcar uma como paga aqui no FiFlow (não paga no banco) ou cadastrar uma nova.'].join('\n')
+        : 'Nenhuma conta em aberto em Contas a pagar. Posso cadastrar uma nova se quiser.',
+      data: { open: open.length, overdue: overdue.length, total }
+    };
+  }
+  if (tool === 'budgets') {
+    const spent = new Map();
+    for (const t of txs) {
+      if (String(t.period || String(t.date || '').slice(0, 7)) !== period) continue;
+      const f = flowOf(t, map);
+      if (f.type === 'expense') spent.set(t.cat || 'Outros', (spent.get(t.cat || 'Outros') || 0) + f.value);
+    }
+    const entries = Object.entries(store.budgets || {});
+    const lines = entries.map(([cat, limit]) => {
+      const s = round2(spent.get(cat) || 0); const pct = limit > 0 ? Math.round((s / limit) * 100) : 0;
+      return `- ${cat}: **${formatBRL(s)}** de ${formatBRL(limit)} (${pct}%)`;
+    });
+    return {
+      reply: entries.length
+        ? [`Orçamentos de **${period}** (fonte: Orçamentos):`, ...lines, 'Posso ajustar um teto: peça "defina o orçamento de Supermercado em R$ 800".'].join('\n')
+        : 'Você ainda não tem orçamentos definidos. Peça, por exemplo: "defina o orçamento de Supermercado em R$ 800" e eu mostro a prévia antes de salvar.',
+      data: { count: entries.length, period }
+    };
+  }
+  if (tool === 'wallet') {
+    const lines = (store.accounts || []).filter((a) => a && !a.isDemo).map((a) => {
+      const bal = a.pluggyBalance !== undefined && a.pluggyBalance !== null ? Number(a.pluggyBalance) : Number(a.balance ?? a.initialBalance ?? 0);
+      return `- ${a.name || a.bank || 'Conta'} (${a.bank || a.institution || 'FiFlow'}): **${formatBRL(bal)}**${isCreditAccount(a) ? ' · cartão' : ''}`;
+    });
+    return { reply: lines.length ? ['Sua carteira (fonte: Minha Carteira):', ...lines].join('\n') : 'Nenhuma conta na carteira ainda. Conecte um banco em Open Finance.', data: { count: lines.length } };
+  }
+  if (tool === 'pendencies') {
+    const groups = new Map();
+    for (const t of txs) {
+      if (!(t.needsIdentification || t.categorySource === 'identification' || (t.cat || 'Outros') === 'Outros')) continue;
+      const key = String(t.description || '(sem descrição)').slice(0, 60);
+      const g = groups.get(key) || { count: 0, total: 0 };
+      g.count += 1; g.total += Math.abs(Number(t.amount) || 0); groups.set(key, g);
+    }
+    const top = [...groups.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 8);
+    const totalCount = [...groups.values()].reduce((s, g) => s + g.count, 0);
+    return {
+      reply: top.length
+        ? [`Há **${totalCount} lançamento(s)** para organizar (fonte: Radar/Categorias e regras). Maiores grupos:`,
+          ...top.map(([k, g]) => `- "${k}": ${g.count}× · **${formatBRL(g.total)}**`),
+          'Me diga o que cada um é, ex.: identifique "Nome" como Restaurante — eu mostro a prévia e só aplico com sua confirmação.'].join('\n')
+        : 'Nada pendente de identificação agora. Sua base está organizada.',
+      data: { count: totalCount, groups: top.length }
+    };
+  }
+  if (tool === 'categories_rules') {
+    const rules = store.userRules || [];
+    const lines = rules.slice(0, 10).map((r) => `- "${r.pattern}" → ${r.cat}`);
+    return {
+      reply: [`Você tem **${rules.length} regra(s)** de categorização e **${(store.userCategories || []).length} categoria(s) personalizada(s)** (fonte: Categorias e regras):`,
+        ...lines, rules.length > 10 ? `- …e mais ${rules.length - 10}.` : '',
+        'Posso criar ou apagar uma regra com prévia e confirmação.'].filter(Boolean).join('\n'),
+      data: { rules: rules.length }
+    };
+  }
+  if (tool === 'report') {
+    const s = runCopilotRead(store, 'summary', {});
+    const b = runCopilotRead(store, 'bills', {});
+    return { reply: `Relatório rápido do FiFlow:\n\n${s.reply}\n\n${b.reply}\n\nPara o arquivo completo, use a exportação em Configurações (LGPD) ou o pacote em Categorias e regras.`, data: { period } };
+  }
+  if (tool === 'history') {
+    const items = (store.copilotAudit || []).slice(0, 10);
+    return {
+      reply: items.length
+        ? ['Últimas ações do Copiloto:', ...items.map((a) => `- ${fmtDate(a.at)} · ${a.summary || a.tool} · ${a.status}`)].join('\n')
+        : 'Ainda não executei nenhuma ação nesta conta. Peça uma tarefa e eu mostro a prévia antes de fazer.',
+      data: { count: items.length }
+    };
+  }
+  return { reply: 'Não reconheci essa consulta. Posso resumir o mês, buscar lançamentos, listar contas a pagar, orçamentos, carteira e pendências.', data: {} };
+}
+
+// ---------------- Prévia de escrita ----------------
+function relevantSlice(store, tool, args) {
+  const q = normalizeText(args.pattern || args.query || '');
+  if (tool === 'recategorize_pattern' || tool === 'soft_delete_transaction') {
+    return liveTx(store).filter((t) => normalizeText(t.description || '').includes(q))
+      .map((t) => [t.id, t.cat, t.deletedAt || '', t.userEditedCat ? 1 : 0]);
+  }
+  if (tool === 'create_rule' || tool === 'delete_rule') {
+    return (store.userRules || []).filter((r) => normalizeText(r.pattern || '').includes(q)).map((r) => [r.id, r.pattern, r.cat]);
+  }
+  if (tool === 'set_budget') return [[args.category, store.budgets?.[args.category] ?? null]];
+  if (tool === 'create_category') return (store.userCategories || []).map((c) => c.nome);
+  if (tool === 'create_bill') return (store.contasPagar || []).map((b) => b.id);
+  if (tool === 'update_bill_status') {
+    return (store.contasPagar || []).filter((b) => normalizeText(b.descricao || '').includes(q))
+      .map((b) => [b.id, b.status, b.vencimento, b.valor]);
+  }
+  if (tool === 'create_transaction') return (store.transactions || []).length;
+  if (tool === 'create_goal') return (store.savingsGoals || []).map((g) => g.name);
+  return [];
+}
+
+export function buildCopilotPreview(store, tool, args = {}) {
+  ensureCopilotLists(store);
+  if (!COPILOT_WRITE_TOOLS.has(tool)) throw Object.assign(new Error('Ferramenta de escrita desconhecida.'), { code: 'UNKNOWN_TOOL' });
+  const clean = clone(args);
+  let title; let before; let after; let count = 1; let total = 0; let sample = [];
+  const q = normalizeText(clean.pattern || clean.query || '');
+
+  if (tool === 'recategorize_pattern') {
+    if (q.length < 2 || !clean.category) throw new Error('Informe o termo e a categoria de destino.');
+    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !t.userEditedCat);
+    count = hits.length; total = round2(hits.reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0));
+    sample = hits.slice(0, 5).map((t) => `${fmtDate(t.date)} · ${t.description} · ${t.cat || 'Outros'} → ${clean.category} · ${formatBRL(Math.abs(Number(t.amount) || 0))}`);
+    title = `Recategorizar "${clean.pattern}" para ${clean.category}`;
+    before = `${count} lançamento(s) nas categorias atuais (editados à mão ficam intactos)`;
+    after = `${count} lançamento(s) em ${clean.category}${clean.createRule ? ` + regra automática para os próximos` : ''}`;
+  } else if (tool === 'create_rule') {
+    if (q.length < 2 || !clean.category) throw new Error('Informe o termo e a categoria da regra.');
+    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q));
+    count = hits.length; total = round2(hits.reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0));
+    title = `Criar regra "${clean.pattern}" → ${clean.category}`;
+    before = 'Sem regra para esse termo'; after = `Regra ativa para futuras entradas (${count} lançamento(s) existentes não mudam)`;
+  } else if (tool === 'delete_rule') {
+    const hits = (store.userRules || []).filter((r) => normalizeText(r.pattern || '') === q);
+    count = hits.length;
+    title = `Apagar regra "${clean.pattern}"`;
+    before = hits.length ? hits.map((r) => `"${r.pattern}" → ${r.cat}`).join('; ') : 'Regra não encontrada';
+    after = 'Regra removida (lançamentos já categorizados não mudam)';
+  } else if (tool === 'set_budget') {
+    if (!clean.category || !(Number(clean.monthlyLimit) >= 0)) throw new Error('Informe categoria e limite válido.');
+    total = round2(clean.monthlyLimit);
+    title = `Orçamento de ${clean.category}: ${formatBRL(total)}/mês`;
+    before = store.budgets?.[clean.category] !== undefined ? formatBRL(store.budgets[clean.category]) : 'Sem orçamento';
+    after = total === 0 ? 'Orçamento removido' : formatBRL(total);
+  } else if (tool === 'create_category') {
+    if (!clean.name || clean.name.length < 2) throw new Error('Informe o nome da categoria.');
+    title = `Criar categoria "${clean.name}"`; before = 'Não existe'; after = 'Categoria personalizada disponível';
+  } else if (tool === 'create_bill') {
+    if (!clean.description || !(Number(clean.amount) > 0)) throw new Error('Informe descrição e valor da conta.');
+    clean.dueDate = clean.dueDate || new Date().toISOString().slice(0, 10);
+    total = round2(clean.amount);
+    title = `Cadastrar conta a pagar "${clean.description}"`;
+    before = 'Não cadastrada'; after = `${formatBRL(total)} · vencimento ${fmtDate(clean.dueDate)} · em aberto`;
+  } else if (tool === 'update_bill_status') {
+    const hits = (store.contasPagar || []).filter((b) => normalizeText(b.descricao || '').includes(q));
+    if (hits.length !== 1) {
+      throw Object.assign(new Error(hits.length === 0
+        ? `Não encontrei conta a pagar com "${clean.query}".`
+        : `Encontrei ${hits.length} contas com "${clean.query}": ${hits.slice(0, 5).map((b) => `"${b.descricao}" (${fmtDate(b.vencimento)})`).join(', ')}. Seja mais específico.`),
+      { code: 'AMBIGUOUS' });
+    }
+    const bill = hits[0]; clean.billId = bill.id; total = round2(bill.valor);
+    title = `Marcar "${bill.descricao}" como ${clean.status}`;
+    before = `${bill.status || 'aberta'} · ${formatBRL(bill.valor)} · vencimento ${fmtDate(bill.vencimento)}`;
+    after = clean.status === 'paga' ? 'paga (registro no FiFlow; não paga no banco)' : 'em aberto';
+  } else if (tool === 'create_transaction') {
+    if (!clean.description || !(Number(clean.amount) > 0)) throw new Error('Informe descrição e valor do lançamento.');
+    clean.category = clean.category || (clean.type === 'income' ? 'Outros Recebimentos' : 'Outros');
+    clean.date = clean.date || new Date().toISOString().slice(0, 10);
+    total = round2(clean.amount);
+    title = `Registrar ${clean.type === 'income' ? 'receita' : 'despesa'} "${clean.description}"`;
+    before = 'Não registrado'; after = `${formatBRL(total)} · ${clean.category} · ${fmtDate(clean.date)} · lançamento manual`;
+  } else if (tool === 'soft_delete_transaction') {
+    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q));
+    const deletable = hits.filter((t) => !isPluggyProtected(t));
+    const protectedCount = hits.length - deletable.length;
+    count = deletable.length; total = round2(deletable.reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0));
+    sample = deletable.slice(0, 5).map((t) => `${fmtDate(t.date)} · ${t.description} · ${formatBRL(Math.abs(Number(t.amount) || 0))}`);
+    title = `Excluir ${count} lançamento(s) manual(is) "${clean.query}"`;
+    before = `${hits.length} encontrado(s)${protectedCount ? `, ${protectedCount} do Open Finance/Pluggy protegido(s) e NÃO será(ão) excluído(s)` : ''}`;
+    after = 'Exclusão suave (soft-delete) com desfazer; nada é apagado definitivamente';
+  } else if (tool === 'create_goal') {
+    if (!clean.name || !(Number(clean.targetAmount) > 0)) throw new Error('Informe nome e valor da meta.');
+    total = round2(clean.targetAmount);
+    title = `Criar meta "${clean.name}"`; before = 'Não existe'; after = `Meta de ${formatBRL(total)}`;
+  }
+
+  const requiresTyped = tool === 'soft_delete_transaction' || (tool === 'recategorize_pattern' && count > 1);
+  return {
+    tool, args: clean, title, before, after, count, total, sample,
+    fingerprint: hashCanonical({ tool, args: clean, slice: relevantSlice(store, tool, clean) }),
+    requiresTypedConfirmation: requiresTyped ? `CONFIRMAR ${count}` : null
+  };
+}
+
+export function proposeCopilotAction(store, tool, args, userId) {
+  ensureCopilotLists(store);
+  const pending = store.copilotActions.filter((a) => a.status === 'pending' && Date.parse(a.expiresAt) > Date.now());
+  if (pending.length >= MAX_PENDING) throw new Error('Há muitas ações aguardando confirmação. Confirme ou cancele alguma antes.');
+  const preview = buildCopilotPreview(store, tool, args);
+  const action = {
+    id: `cact-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    userId: String(userId || ''), tool, args: preview.args, preview,
+    status: 'pending', createdAt: new Date().toISOString(),
+    expiresAt: new Date(Date.now() + PENDING_TTL_MS).toISOString(),
+    result: null, undo: null
+  };
+  store.copilotActions.unshift(action);
+  store.copilotActions = store.copilotActions.slice(0, 100);
+  audit(store, { tool, status: 'preview', summary: preview.title, actionId: action.id });
+  return action;
+}
+
+function executeWrite(store, action) {
+  const { tool, args } = action;
+  const now = new Date().toISOString();
+  const q = normalizeText(args.pattern || args.query || '');
+  if (tool === 'recategorize_pattern') {
+    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !t.userEditedCat);
+    const undoTx = hits.map((t) => ({ id: t.id, cat: t.cat, categorySource: t.categorySource || null, needsIdentification: Boolean(t.needsIdentification) }));
+    for (const t of hits) {
+      t.cat = args.category; t.categorySource = 'copilot'; t.categoryLayer = 'copilot';
+      t.needsIdentification = false; t.updatedAt = now;
+    }
+    let ruleUndo = null;
+    if (args.createRule) {
+      const existing = (store.userRules || []).find((r) => normalizeText(r.pattern || '') === q);
+      ruleUndo = existing ? { existing: clone(existing) } : { createdPattern: args.pattern };
+      if (existing) { existing.cat = args.category; existing.active = true; }
+      else store.userRules.unshift({ id: `rule-copilot-${Date.now()}`, pattern: args.pattern, cat: args.category, isRegex: false, active: true, source: 'copilot', createdAt: now });
+    }
+    return { summary: `${hits.length} lançamento(s) recategorizado(s) para ${args.category}${args.createRule ? ' e regra criada/atualizada' : ''}.`, undo: { tx: undoTx, ruleUndo } };
+  }
+  if (tool === 'create_rule') {
+    const existing = (store.userRules || []).find((r) => normalizeText(r.pattern || '') === q);
+    const undo = existing ? { existing: clone(existing) } : { createdPattern: args.pattern };
+    if (existing) { existing.cat = args.category; existing.active = true; }
+    else store.userRules.unshift({ id: `rule-copilot-${Date.now()}`, pattern: args.pattern, cat: args.category, isRegex: false, active: true, source: 'copilot', createdAt: now });
+    return { summary: `Regra "${args.pattern}" → ${args.category} ativa.`, undo };
+  }
+  if (tool === 'delete_rule') {
+    const removed = (store.userRules || []).filter((r) => normalizeText(r.pattern || '') === q);
+    store.userRules = (store.userRules || []).filter((r) => normalizeText(r.pattern || '') !== q);
+    return { summary: `${removed.length} regra(s) apagada(s).`, undo: { removedRules: clone(removed) } };
+  }
+  if (tool === 'set_budget') {
+    const prev = store.budgets?.[args.category] ?? null;
+    if (Number(args.monthlyLimit) === 0) delete store.budgets[args.category];
+    else store.budgets[args.category] = round2(args.monthlyLimit);
+    return { summary: Number(args.monthlyLimit) === 0 ? `Orçamento de ${args.category} removido.` : `Orçamento de ${args.category} definido em ${formatBRL(args.monthlyLimit)}/mês.`, undo: { category: args.category, prev } };
+  }
+  if (tool === 'create_category') {
+    const exists = (store.userCategories || []).some((c) => normalizeText(c.nome || '') === normalizeText(args.name));
+    if (!exists) store.userCategories.unshift({ id: `cat-copilot-${Date.now()}`, nome: args.name, grupo: 'variaveis', isCustom: true, archived: false });
+    return { summary: exists ? `Categoria "${args.name}" já existia.` : `Categoria "${args.name}" criada.`, undo: { createdName: exists ? null : args.name } };
+  }
+  if (tool === 'create_bill') {
+    const bill = { id: `cp-copilot-${Date.now()}`, descricao: args.description, valor: round2(args.amount), vencimento: args.dueDate, recorrencia: 'unica', categoriaId: args.category || 'Outros', contaId: '', status: 'aberta', pagamentosPorData: {}, source: 'copilot' };
+    store.contasPagar.unshift(bill);
+    return { summary: `Conta "${args.description}" cadastrada: ${formatBRL(args.amount)}, vencimento ${fmtDate(args.dueDate)}.`, undo: { createdBillId: bill.id } };
+  }
+  if (tool === 'update_bill_status') {
+    const bill = (store.contasPagar || []).find((b) => String(b.id) === String(args.billId));
+    if (!bill) throw Object.assign(new Error('Conta não encontrada; nada foi alterado.'), { code: 'NOT_FOUND' });
+    const undo = { billId: bill.id, status: bill.status || 'aberta', pagamentosPorData: clone(bill.pagamentosPorData || {}) };
+    bill.status = args.status;
+    bill.pagamentosPorData = { ...(bill.pagamentosPorData || {}), [bill.vencimento]: args.status };
+    return { summary: `"${bill.descricao}" marcada como ${args.status}${args.status === 'paga' ? ' no FiFlow (não paga no banco)' : ''}.`, undo };
+  }
+  if (tool === 'create_transaction') {
+    const acc = (store.accounts || []).find((a) => a && !a.isDemo && !isCreditAccount(a)) || (store.accounts || [])[0] || null;
+    const signed = args.type === 'income' ? round2(args.amount) : -round2(args.amount);
+    const tx = {
+      id: `tx-manual-copilot-${Date.now()}`, description: args.description, cat: args.category,
+      date: args.date, period: String(args.date).slice(0, 7), amount: signed, status: 'efetivado',
+      accountId: acc?.id || '', operationType: 'MANUAL', openFinance: false,
+      userEditedCat: true, categorySource: 'copilot', createdAt: now, updatedAt: now
+    };
+    store.transactions.unshift(tx);
+    return { summary: `${args.type === 'income' ? 'Receita' : 'Despesa'} "${args.description}" registrada: ${formatBRL(args.amount)} em ${args.category}.`, undo: { createdTxId: tx.id } };
+  }
+  if (tool === 'soft_delete_transaction') {
+    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !isPluggyProtected(t));
+    for (const t of hits) { t.deletedAt = now; t.deletedBy = 'copilot'; t.deleteReason = 'Exclusão solicitada ao Copiloto'; }
+    return { summary: `${hits.length} lançamento(s) manual(is) excluído(s) de forma suave. Lançamentos do Open Finance nunca são excluídos.`, undo: { txIds: hits.map((t) => t.id) } };
+  }
+  if (tool === 'create_goal') {
+    const goal = { id: `goal-copilot-${Date.now()}`, name: args.name, target: round2(args.targetAmount), current: 0, icon: '🎯', color: '#22C55E' };
+    store.savingsGoals.unshift(goal);
+    return { summary: `Meta "${args.name}" criada: ${formatBRL(args.targetAmount)}.`, undo: { createdGoalId: goal.id } };
+  }
+  throw new Error('Ferramenta desconhecida.');
+}
+
+export function confirmCopilotAction(store, actionId, { userId, confirmationText = '' } = {}) {
+  ensureCopilotLists(store);
+  const action = store.copilotActions.find((a) => a.id === actionId);
+  if (!action) throw Object.assign(new Error('Ação não encontrada. Peça de novo ao Copiloto.'), { code: 'NOT_FOUND' });
+  if (String(action.userId) !== String(userId || '')) throw Object.assign(new Error('Ação de outro usuário.'), { code: 'FORBIDDEN' });
+  if (action.status === 'executed') return { action, idempotent: true };
+  if (action.status !== 'pending') throw Object.assign(new Error(`Ação já ${action.status}; nada foi executado.`), { code: 'NOT_PENDING' });
+  if (Date.parse(action.expiresAt) <= Date.now()) {
+    action.status = 'expired';
+    throw Object.assign(new Error('A prévia expirou. Peça de novo para eu recontar antes de executar.'), { code: 'EXPIRED' });
+  }
+  const expected = action.preview?.requiresTypedConfirmation;
+  if (expected && normalizeText(confirmationText) !== normalizeText(expected)) {
+    throw Object.assign(new Error(`Para lote/exclusão, digite "${expected}" no cartão de confirmação.`), { code: 'CONFIRMATION_MISMATCH', expectedConfirmation: expected });
+  }
+  const fresh = buildCopilotPreview(store, action.tool, action.args);
+  if (fresh.fingerprint !== action.preview.fingerprint) {
+    action.status = 'expired';
+    audit(store, { tool: action.tool, status: 'stale', summary: action.preview.title, actionId: action.id });
+    throw Object.assign(new Error('Os dados mudaram desde a prévia. Nada foi executado; peça de novo para ver os números atuais.'), { code: 'PREVIEW_STALE' });
+  }
+  const { summary, undo } = executeWrite(store, action);
+  action.status = 'executed'; action.executedAt = new Date().toISOString();
+  action.result = { summary }; action.undo = undo;
+  audit(store, { tool: action.tool, status: 'executed', summary, actionId: action.id });
+  return { action, idempotent: false };
+}
+
+export function cancelCopilotAction(store, actionId, { userId } = {}) {
+  ensureCopilotLists(store);
+  const action = store.copilotActions.find((a) => a.id === actionId);
+  if (!action) throw Object.assign(new Error('Ação não encontrada.'), { code: 'NOT_FOUND' });
+  if (String(action.userId) !== String(userId || '')) throw Object.assign(new Error('Ação de outro usuário.'), { code: 'FORBIDDEN' });
+  if (action.status === 'pending') {
+    action.status = 'cancelled';
+    audit(store, { tool: action.tool, status: 'cancelled', summary: action.preview?.title, actionId: action.id });
+  }
+  return { action };
+}
+
+export function undoCopilotAction(store, actionId, { userId } = {}) {
+  ensureCopilotLists(store);
+  const action = store.copilotActions.find((a) => a.id === actionId);
+  if (!action) throw Object.assign(new Error('Ação não encontrada.'), { code: 'NOT_FOUND' });
+  if (String(action.userId) !== String(userId || '')) throw Object.assign(new Error('Ação de outro usuário.'), { code: 'FORBIDDEN' });
+  if (action.status === 'undone') return { action, idempotent: true };
+  if (action.status !== 'executed' || !action.undo) throw Object.assign(new Error('Essa ação não tem desfazer disponível.'), { code: 'NOT_UNDOABLE' });
+  const u = action.undo;
+  if (Array.isArray(u.tx)) {
+    const byId = new Map((store.transactions || []).map((t) => [String(t.id), t]));
+    for (const prev of u.tx) {
+      const t = byId.get(String(prev.id)); if (!t) continue;
+      t.cat = prev.cat; t.categorySource = prev.categorySource; t.needsIdentification = prev.needsIdentification;
+    }
+  }
+  const ruleUndo = u.ruleUndo || (u.existing || u.createdPattern ? u : null);
+  if (ruleUndo?.existing) {
+    const idx = (store.userRules || []).findIndex((r) => String(r.id) === String(ruleUndo.existing.id));
+    if (idx >= 0) store.userRules[idx] = clone(ruleUndo.existing);
+  } else if (ruleUndo?.createdPattern) {
+    store.userRules = (store.userRules || []).filter((r) => normalizeText(r.pattern || '') !== normalizeText(ruleUndo.createdPattern));
+  }
+  if (Array.isArray(u.removedRules)) store.userRules = [...clone(u.removedRules), ...(store.userRules || [])];
+  if (u.category && 'prev' in u) {
+    if (u.prev === null) delete store.budgets[u.category]; else store.budgets[u.category] = u.prev;
+  }
+  if (u.createdName) store.userCategories = (store.userCategories || []).filter((c) => normalizeText(c.nome || '') !== normalizeText(u.createdName));
+  if (u.createdBillId) store.contasPagar = (store.contasPagar || []).filter((b) => String(b.id) !== String(u.createdBillId));
+  if (u.billId) {
+    const bill = (store.contasPagar || []).find((b) => String(b.id) === String(u.billId));
+    if (bill) { bill.status = u.status; bill.pagamentosPorData = clone(u.pagamentosPorData || {}); }
+  }
+  if (u.createdTxId) store.transactions = (store.transactions || []).filter((t) => String(t.id) !== String(u.createdTxId));
+  if (Array.isArray(u.txIds)) {
+    const ids = new Set(u.txIds.map(String));
+    for (const t of store.transactions || []) if (ids.has(String(t.id))) { delete t.deletedAt; delete t.deletedBy; delete t.deleteReason; }
+  }
+  if (u.createdGoalId) store.savingsGoals = (store.savingsGoals || []).filter((g) => String(g.id) !== String(u.createdGoalId));
+  action.status = 'undone'; action.undoneAt = new Date().toISOString();
+  audit(store, { tool: action.tool, status: 'undone', summary: `Desfeito: ${action.preview?.title || action.tool}`, actionId: action.id });
+  return { action, idempotent: false };
+}
+
+export function publicCopilotAction(action) {
+  if (!action) return null;
+  return {
+    id: action.id, tool: action.tool, status: action.status,
+    title: action.preview?.title, before: action.preview?.before, after: action.preview?.after,
+    count: action.preview?.count, total: action.preview?.total, sample: action.preview?.sample || [],
+    requiresTypedConfirmation: action.preview?.requiresTypedConfirmation || null,
+    expiresAt: action.expiresAt, result: action.result || null
+  };
+}

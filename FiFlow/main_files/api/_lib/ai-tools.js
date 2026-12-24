@@ -821,9 +821,24 @@ function buildMonthlySeries(ctx, endPeriod = null, monthsCount = 6) {
 // ============================================================================
 // EXECUTOR CENTRAL DE TOOLS ISOLADAS POR USUÁRIO
 // ============================================================================
+const WRITE_TOOLS_REQUIRE_CONFIRMATION = new Set([
+  'recategorize_transactions_and_create_rule', 'manage_categorization_rule',
+  'set_category_budget', 'manage_financial_goal', 'create_manual_transaction'
+]);
+
 export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = null) {
   if (!user || !user.id) {
     throw new Error('Sessão inválida ou expirada');
+  }
+  // Copiloto agente: IA/modelo nunca escreve direto. Escrita só pelo fluxo
+  // prévia -> confirmação do usuário -> execução auditável (copilot-agent.js).
+  if (WRITE_TOOLS_REQUIRE_CONFIRMATION.has(toolName)) {
+    return {
+      success: false,
+      requiresConfirmation: true,
+      tool: toolName,
+      message: 'Esta ação altera seus dados e precisa da sua confirmação. Peça em linguagem direta (ex.: recategorize "Hostinger" para "Assinaturas Digitais") para eu mostrar a prévia exata antes de executar.'
+    };
   }
 
   const safeArgs = args && typeof args === 'object' ? args : {};
