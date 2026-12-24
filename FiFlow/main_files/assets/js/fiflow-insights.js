@@ -302,12 +302,12 @@
         const severity = burnPct >= 100 ? 'danger' : 'warning';
 
         const title = burnPct >= 100
-          ? `Alerta Crítico de Ritmo: ${cat} estourou o teto`
-          : `Alerta de Ritmo: ${cat} acelerado (${burnPct.toFixed(0)}%)`;
+          ? `${cat}: passou do limite que você definiu`
+          : `${cat}: ${burnPct.toFixed(0)}% do limite que você definiu`;
 
         const message = isCurrentBeforeDay20
-          ? `Você já consumiu ${burnPct.toFixed(0)}% do teto mensal de ${formatBRL(ceiling)} até o dia ${refDay} de ${monthName} (gasto acumulado de ${formatBRL(evaluatedSpend)}). No ritmo atual, a projeção é fechar o mês em ${formatBRL(projected)}.`
-          : `A categoria consumiu ${burnPct.toFixed(0)}% do teto de ${formatBRL(ceiling)} antes do dia ${dayThreshold} de ${monthName} (totalizou ${formatBRL(evaluatedSpend)}). Total acumulado atual: ${formatBRL(spendCurrTotal)}.`;
+          ? `${formatBRL(evaluatedSpend)} de ${formatBRL(ceiling)} até o dia ${refDay} de ${monthName}. Se continuar assim, o mês fecha perto de ${formatBRL(projected)} — dá para ajustar o limite ou o ritmo, você escolhe.`
+          : `${formatBRL(evaluatedSpend)} de ${formatBRL(ceiling)} antes do dia ${dayThreshold} de ${monthName}. Total acumulado atual: ${formatBRL(spendCurrTotal)}.`;
 
         const aiPrompt = `Detectei um alerta de ritmo de gastos acelerado (Burn Rate) no Radar Financeiro FiFlow:\n- Categoria: "${cat}"\n- Gasto acumulado no mês de ${monthName}: ${formatBRL(spendCurrTotal)} (sendo ${formatBRL(evaluatedSpend)} consumidos antes do dia 20)\n- Teto de referência (${budgetedCeiling > 0 ? 'Orçamento planejado' : 'Média dos últimos 3 meses'}): ${formatBRL(ceiling)}\n- Percentual consumido: ${burnPct.toFixed(1)}%\n- Projeção de fechamento: ${formatBRL(projected)}\n\nComo posso reequilibrar esses gastos e evitar um estouro maior até o fim do mês? Apresente sugestões práticas de corte ou contingência.`;
 
@@ -316,7 +316,7 @@
           type: 'burn_rate',
           category: cat,
           severity,
-          badgeLabel: 'Ritmo de Gastos',
+          badgeLabel: 'Limite do mês',
           title,
           message,
           aiPrompt,
@@ -415,17 +415,17 @@
           if (seenDupePairs.has(pairKey)) continue;
           seenDupePairs.add(pairKey);
 
-          const title = `Possível cobrança duplicada: ${merchantA}`;
+          const title = `Duas cobranças iguais — foi você mesmo? (${merchantA})`;
           const message = diffDays === 0
-            ? `Identificamos duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" no mesmo dia (${formatDateBR(tA.data)}).`
-            : `Identificamos duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" com intervalo de apenas ${diffDays} dia(s) (${formatDateBR(tA.data)} e ${formatDateBR(tB.data)}).`;
+            ? `Duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" no mesmo dia (${formatDateBR(tA.data)}). Se foi você mesmo, é só marcar como resolvido; se não foi, vale contestar no banco/cartão.`
+            : `Duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" com ${diffDays} dia(s) de intervalo (${formatDateBR(tA.data)} e ${formatDateBR(tB.data)}). Se foi você mesmo, é só marcar como resolvido; se não foi, vale contestar no banco/cartão.`;
           const aiPrompt = `Identifiquei uma suspeita de cobrança duplicada no Radar Financeiro FiFlow:\n- Estabelecimento: "${merchantA}"\n- Valor da cobrança: ${formatBRL(tA.valor)}\n- Transação 1: ${formatDateBR(tA.data)} (ID: ${tA.id})\n- Transação 2: ${formatDateBR(tB.data)} (ID: ${tB.id})\n- Intervalo: ${diffDays} dia(s)\n\nComo devo verificar se isso foi um erro de processamento ou pré-autorização duplicada, e como proceder para contestar junto ao banco/cartão se necessário?`;
 
           insights.push({
             id: `dupe_${pairKey}`,
             type: 'duplicate_charge',
             severity: 'danger',
-            badgeLabel: 'Cobrança Duplicada',
+            badgeLabel: 'Duas cobranças iguais',
             title,
             message,
             aiPrompt,
@@ -482,7 +482,7 @@
             const mPrevIdx = today.month === 1 ? 11 : today.month - 2;
             const mPrevName = MONTH_NAMES_PT[mPrevIdx] || pPrev;
 
-            const title = `Aumento identificado: ${merchantClean}`;
+            const title = `O preço de ${merchantClean} mudou`;
             const message = `A cobrança de "${merchantClean}" subiu ${diffPct}%: era ${formatBRL(vPrev)} em ${mPrevName} e passou para ${formatBRL(vCurr)} em ${mCurrName} (+${formatBRL(diffVal)}).`;
             const aiPrompt = `Detectei um aumento de preço silencioso no Radar Financeiro FiFlow:\n- Serviço/Estabelecimento: "${merchantClean}"\n- Valor anterior (${mPrevName}): ${formatBRL(vPrev)}\n- Valor atual (${mCurrName}): ${formatBRL(vCurr)}\n- Variação: +${diffPct}% (+${formatBRL(diffVal)})\n\nEsse tipo de serviço costuma ter margem de negociação ou alternativas equivalentes mais econômicas no mercado? Como posso avaliar ou renegociar?`;
 
@@ -490,7 +490,7 @@
               id: `silent_inc_${merchantKey.replace(/\s+/g, '_')}_${pCurr}`,
               type: 'silent_increase',
               severity: 'warning',
-              badgeLabel: 'Aumento Silencioso',
+              badgeLabel: 'Preço mudou',
               title,
               message,
               aiPrompt,
@@ -557,15 +557,15 @@
         const annualYield = round2(saldo * cdiRate);
         const cdiPctFormatted = `${(cdiRate * 100).toFixed(2).replace('.', ',')}% a.a.`;
 
-        const title = `Saldo ocioso: ${acc.nome || acc.bankLabel}`;
-        const message = `Você possui ${formatBRL(saldo)} parado na conta corrente sem movimentação de saída há ${daysIdle >= 999 ? 'mais de 30' : daysIdle} dias. Deixando esse valor aplicado a 100% do CDI (${cdiPctFormatted}), você renderia cerca de ${formatBRL(monthlyYield)} por mês (${formatBRL(annualYield)} ao ano).`;
+        const title = `Dinheiro parado em ${acc.nome || acc.bankLabel}`;
+        const message = `${formatBRL(saldo)} sem movimentação de saída há ${daysIdle >= 999 ? 'mais de 30' : daysIdle} dias. Se ficasse aplicado a 100% do CDI (${cdiPctFormatted}), renderia cerca de ${formatBRL(monthlyYield)} por mês — só se fizer sentido para você.`;
         const aiPrompt = `Detectei um saldo ocioso no Radar Financeiro FiFlow:\n- Conta: "${acc.nome || acc.bankLabel}" (${acc.originLabel || 'Conta Corrente'})\n- Saldo parado: ${formatBRL(saldo)}\n- Dias sem débito: ${daysIdle >= 999 ? 'mais de 30' : daysIdle} dias\n- Perda estimada frente a 100% do CDI (${cdiPctFormatted}): ${formatBRL(monthlyYield)}/mês (~${formatBRL(annualYield)}/ano)\n\nQuais são as melhores opções de investimento de liquidez diária e baixo risco (CDB 100%+ CDI com resgate imediato, Caixinhas/Cofrinhos remunerados, Tesouro Selic) para rentabilizar esse dinheiro sem perder poder de pagamento quando eu precisar?`;
 
         insights.push({
           id: `idle_balance_${acc.id}`,
           type: 'idle_balance',
           severity: 'info',
-          badgeLabel: 'Saldo Ocioso',
+          badgeLabel: 'Dinheiro parado',
           title,
           message,
           aiPrompt,
@@ -702,15 +702,15 @@
           .map((c) => `${c.descricao} (${formatBRL(c.valor)}, em ${formatDateBR(c.vencimento)})`)
           .join(', ');
 
-        const title = `Risco de Fluxo de Caixa: Déficit nos próximos 7 dias`;
-        const message = `Compromissos de ${formatBRL(totalCommitments7d)} vencem até ${formatDateBR(horizonIso)}, mas seu saldo disponível é de ${formatBRL(liquidBalance)}. Déficit previsto de ${formatBRL(deficit)}. Principais contas: ${topBills}.`;
+        const title = `As contas da semana passam do saldo disponível`;
+        const message = `${formatBRL(totalCommitments7d)} vencem até ${formatDateBR(horizonIso)} e o saldo disponível é ${formatBRL(liquidBalance)} — faltam ${formatBRL(deficit)}. Principais contas: ${topBills}. Dá para priorizar ou renegociar uma delas.`;
         const aiPrompt = `ALERTA DE RISCO DE FLUXO DE CAIXA no Radar Financeiro FiFlow:\n- Saldo líquido disponível: ${formatBRL(liquidBalance)}\n- Total de contas/faturas nos próximos 7 dias (até ${formatDateBR(horizonIso)}): ${formatBRL(totalCommitments7d)}\n- Déficit previsto: ${formatBRL(deficit)}\n- Contas críticas do período: ${topBills}\n\nQuais contas devo priorizar, adiar ou negociar para evitar entrar no cheque especial, pagar juros abusivos de cartão ou ter serviços interrompidos? Apresente um plano de emergência escalonado.`;
 
         insights.push({
           id: `cash_flow_deficit_${today.iso}`,
           type: 'cash_flow_risk',
           severity: 'danger',
-          badgeLabel: 'Risco de Fluxo de Caixa',
+          badgeLabel: 'Contas da semana',
           title,
           message,
           aiPrompt,
@@ -726,15 +726,15 @@
       } else if (liquidBalance < totalCommitments7d * 1.15) {
         // Margem de segurança muito apertada (< 15%)
         const margin = round2(liquidBalance - totalCommitments7d);
-        const title = `Atenção ao Fluxo de Caixa: Margem estreita em 7 dias`;
-        const message = `Você tem ${formatBRL(totalCommitments7d)} a pagar até ${formatDateBR(horizonIso)}. Seu saldo de ${formatBRL(liquidBalance)} cobre as contas, mas deixará uma folga de apenas ${formatBRL(margin)}.`;
+        const title = `A semana fecha apertada`;
+        const message = `${formatBRL(totalCommitments7d)} a pagar até ${formatDateBR(horizonIso)}. O saldo de ${formatBRL(liquidBalance)} cobre as contas e deixa uma folga de ${formatBRL(margin)}.`;
         const aiPrompt = `O Radar Financeiro FiFlow identificou uma margem de fluxo de caixa muito apertada nos próximos 7 dias:\n- Saldo disponível: ${formatBRL(liquidBalance)}\n- Contas a pagar até ${formatDateBR(horizonIso)}: ${formatBRL(totalCommitments7d)}\n- Margem restante: ${formatBRL(margin)}\n\nQuais cuidados devo tomar nesta semana para não comprometer essa margem com compras impulsivas ou imprevistos?`;
 
         insights.push({
           id: `cash_flow_tight_${today.iso}`,
           type: 'cash_flow_risk',
           severity: 'warning',
-          badgeLabel: 'Atenção ao Fluxo',
+          badgeLabel: 'Contas da semana',
           title,
           message,
           aiPrompt,
@@ -754,7 +754,7 @@
   }
 
   // =========================================================================
-  // DETECTOR 5: LANÇAMENTOS ÓRFÃOS EM "OUTROS"
+  // DETECTOR 5: LANÇAMENTOS QUE PRECISAM DE VOCÊ EM "OUTROS"
   // Identifica clusters de transações em "Outros" compartilhando padrões de
   // estabelecimento e sugere regra automática com execução em 1 clique.
   // =========================================================================
@@ -769,7 +769,7 @@
 
   function insightSection(ins) {
     if (ins.section) return ins.section;
-    return ['orphan_expenses', 'identification_queue'].includes(ins.type) ? 'organization' : 'action';
+    return ['orphan_expenses', 'identification_queue', 'idle_balance'].includes(ins.type) ? 'organization' : 'action';
   }
 
   function detectOrphanExpensesInOthers(inputModel, options = {}) {
@@ -812,8 +812,8 @@
       const isQuestion = !classified.category;
       const confidencePct = Math.round((classified.confidence || 0) * 100);
       const title = isQuestion
-        ? `Precisa da sua identificação: ${cluster.cleanMerchant}`
-        : `Regra sugerida: ${cluster.cleanMerchant}`;
+        ? `O que é "${cluster.cleanMerchant}"?`
+        : `Posso organizar "${cluster.cleanMerchant}" para você?`;
       const message = isQuestion
         ? `${cluster.transactions.length} lançamento(s) de "${cluster.cleanMerchant}" (${formatBRL(cluster.total)}${cluster.lastDate ? `, último em ${formatDateBR(cluster.lastDate)}` : ''}) precisam da sua identificação. ${classified.justification}`
         : `${cluster.transactions.length} lançamento(s) de "${cluster.cleanMerchant}" (${formatBRL(cluster.total)}) podem ir para "${classified.category}" com ${confidencePct}% de confiança. ${classified.justification}`;
@@ -822,7 +822,7 @@
         type: isQuestion ? 'identification_queue' : 'orphan_expenses',
         section: 'organization',
         severity: 'info',
-        badgeLabel: isQuestion ? 'Precisa da sua identificação' : 'Organização',
+        badgeLabel: isQuestion ? 'Precisa de você' : 'Para organizar quando quiser',
         title,
         message,
         aiPrompt: isQuestion
@@ -857,7 +857,7 @@
   }
 
   // =========================================================================
-  // COFRE DE ECONOMIA GERADA PELO FIFLOW (VALOR DESBLOQUEADO / APROVADO PELA IA)
+  // GUARDADO POR VOCÊ
   // =========================================================================
   function getConfirmedAiSavings() {
     try {
@@ -935,7 +935,7 @@
     const data = await resp.json();
 
     // Categorizar lançamentos não é economia: nenhum valor é creditado no
-    // Cofre ao aprovar uma regra. O parâmetro confirmedSavingsAmount é
+    // Guardado por você ao aprovar uma regra. O parâmetro confirmedSavingsAmount é
     // mantido apenas por compatibilidade com os chamadores e é ignorado.
     void confirmedSavingsAmount;
 
@@ -974,7 +974,7 @@
     if (criticalBurn) return criticalBurn;
 
     // Organização nunca passa na frente de ação.
-    // 2. Saldo Ocioso com Potencial de Remuneração
+    // 2. Dinheiro parado
     const idle = active.find((i) => i.type === 'idle_balance');
     if (idle) return idle;
 
@@ -1114,7 +1114,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
               </svg>
-              <span>Analisar com IA</span>
+              <span>Perguntar ao Copiloto</span>
             </button>
           `}
           <button type="button" class="fiflow-radar-resolve-btn flex items-center space-x-1 rounded-lg border border-bgray-300 dark:border-darkblack-400 px-2.5 py-1.5 text-xs font-medium text-bgray-600 dark:text-bgray-50 hover:bg-bgray-100 dark:hover:bg-darkblack-600 transition-colors" data-insight-id="${escapeHtml(ins.id)}" title="Ocultar este alerta e marcar como resolvido">
@@ -1155,13 +1155,13 @@
               </div>
               <div>
                 <div class="flex flex-wrap items-center gap-2">
-                  <h3 id="fiflowRadarModalTitle" class="text-base font-bold text-bgray-900 dark:text-white">Radar Financeiro FiFlow</h3>
+                  <h3 id="fiflowRadarModalTitle" class="text-base font-bold text-bgray-900 dark:text-white">Radar — o que merece seu olhar</h3>
                   <span id="fiflowRadarModalCountBadge" class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
                     0 alertas
                   </span>
                 </div>
                 <p class="text-xs text-bgray-500 dark:text-bgray-50 mt-0.5">
-                  Diagnósticos matemáticos proativos calculados sobre dados do Open Finance
+                  Primeiro o que precisa de você; a organização fica numa fila sem pressa
                 </p>
               </div>
             </div>
@@ -1190,16 +1190,16 @@
                   Todos (<span id="fiflowTabCountAll">0</span>)
                 </button>
                 <button type="button" data-radar-tab="critical" class="fiflow-radar-tab-btn rounded-lg px-2.5 py-1 text-xs font-semibold bg-bgray-100 text-bgray-600 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-bgray-50 transition-colors">
-                  Críticos (<span id="fiflowTabCountCritical">0</span>)
+                  Precisa de você (<span id="fiflowTabCountCritical">0</span>)
                 </button>
                 <button type="button" data-radar-tab="warning" class="fiflow-radar-tab-btn rounded-lg px-2.5 py-1 text-xs font-semibold bg-bgray-100 text-bgray-600 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-bgray-50 transition-colors">
-                  Atenção (<span id="fiflowTabCountWarning">0</span>)
+                  Vale conferir (<span id="fiflowTabCountWarning">0</span>)
                 </button>
                 <button type="button" data-radar-tab="orphan" class="fiflow-radar-tab-btn rounded-lg px-2.5 py-1 text-xs font-semibold bg-bgray-100 text-bgray-600 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-bgray-50 transition-colors">
-                  Organizar (<span id="fiflowTabCountOrphan">0</span>)
+                  Organizar sem pressa (<span id="fiflowTabCountOrphan">0</span>)
                 </button>
                 <button type="button" data-radar-tab="idle" class="fiflow-radar-tab-btn rounded-lg px-2.5 py-1 text-xs font-semibold bg-bgray-100 text-bgray-600 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-bgray-50 transition-colors">
-                  Saldos (<span id="fiflowTabCountIdle">0</span>)
+                  Dinheiro parado (<span id="fiflowTabCountIdle">0</span>)
                 </button>
               </div>
             </div>
@@ -1213,7 +1213,7 @@
           <!-- Modal Footer -->
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-bgray-100 dark:border-darkblack-400 px-6 py-3.5 bg-bgray-50/40 dark:bg-darkblack-500/20">
             <a href="notifications.html" class="flex items-center space-x-1.5 text-xs font-semibold text-bgray-600 hover:text-success-300 dark:text-bgray-50 dark:hover:text-success-300 transition-colors">
-              <span>Gerenciar histórico completo em Notificações</span>
+              <span>Ver histórico em Notificações</span>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M5 12h14M12 5l7 7-7 7"/>
               </svg>
@@ -1323,7 +1323,8 @@
 
     const countBadge = modal.querySelector('#fiflowRadarModalCountBadge');
     if (countBadge) {
-      countBadge.textContent = `${activeInsights.length} ${activeInsights.length === 1 ? 'alerta ativo' : 'alertas ativos'}`;
+      const actionCount = activeInsights.filter((i) => insightSection(i) === 'action').length;
+      countBadge.textContent = actionCount > 0 ? `${actionCount} precisa(m) de você · ${orphanCount} para organizar sem pressa` : `Nada precisa de você agora · ${orphanCount} para organizar sem pressa`;
       if (dangerCount > 0) {
         countBadge.className = 'inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300';
       } else {
@@ -1376,7 +1377,7 @@
           </div>
           <h4 class="text-base font-bold text-bgray-900 dark:text-white">Tudo em dia!</h4>
           <p class="text-xs text-bgray-500 dark:text-bgray-50 mt-1 max-w-sm">
-            Nenhum alerta pendente no momento. Todos os diagnósticos foram verificados ou resolvidos.
+            Nada precisa de você agora.
           </p>
         </div>
       `;
@@ -1387,7 +1388,7 @@
       cardsContainer.innerHTML = `
         <div class="flex flex-col items-center justify-center py-12 text-center">
           <p class="text-sm font-medium text-bgray-500 dark:text-bgray-50">
-            Nenhum alerta encontrado com os filtros atuais.
+            Nada por aqui com esses filtros.
           </p>
           <button type="button" class="mt-3 text-xs font-semibold text-success-300 hover:underline" onclick="window.FiFlowInsights.openModal('all', '')">
             Limpar filtros e busca
@@ -1397,11 +1398,27 @@
       return;
     }
 
-    cardsContainer.innerHTML = `
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-        ${filtered.map(renderRadarCard).join('')}
-      </div>
-    `;
+    if (activeRadarModalTab === 'all' && !activeRadarModalSearch) {
+      const needsYou = filtered.filter((i) => insightSection(i) === 'action');
+      const organizing = filtered.filter((i) => insightSection(i) === 'organization');
+      const sectionHtml = (heading, hint, list) => list.length === 0 ? '' : `
+        <section class="fiflow-radar-section">
+          <h4 class="text-sm font-bold text-bgray-900 dark:text-white">${heading} (${list.length})</h4>
+          <p class="text-xs text-bgray-500 dark:text-bgray-50 mb-3">${hint}</p>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">${list.map(renderRadarCard).join('')}</div>
+        </section>`;
+      cardsContainer.innerHTML =
+        sectionHtml('Precisa de você', 'Poucos itens, com valor e data — comece por aqui.', needsYou)
+        + sectionHtml('Para organizar quando quiser',
+            `Fila sem pressa: não é problema, é organização.${resolvedCount > 0 ? ` Você já resolveu ${resolvedCount}.` : ''}`,
+            organizing);
+    } else {
+      cardsContainer.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${filtered.map(renderRadarCard).join('')}
+        </div>
+      `;
+    }
 
     bindRadarCardActions(cardsContainer);
     if (global.FiFlowPrivacy?.applyMoneyMasks) {
@@ -1579,21 +1596,21 @@
               </div>
               <div>
                 <div class="flex items-center space-x-2">
-                  <h3 class="text-base font-bold text-bgray-900 dark:text-white">Radar Financeiro FiFlow</h3>
+                  <h3 class="text-base font-bold text-bgray-900 dark:text-white">Radar — o que merece seu olhar</h3>
                   <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-success-50 text-success-400 dark:bg-darkblack-500 dark:text-success-300">
                     <span class="mr-1.5 h-1.5 w-1.5 rounded-full bg-success-300 animate-pulse"></span>
                     Em dia
                   </span>
                 </div>
                 <p class="text-xs text-bgray-500 dark:text-bgray-50 mt-0.5">
-                  Nenhum alerta crítico ou desvio detectado no Open Finance. Gastos, faturas e saldo sob controle.
+                  Nada precisa de você agora. Se algo mudar, aparece aqui com valor e data.
                 </p>
               </div>
             </div>
             <div class="flex items-center space-x-2 self-end sm:self-center">
               ${resolvedCount > 0 ? `
                 <button type="button" class="fiflow-radar-clear-btn text-xs font-semibold text-bgray-600 hover:text-bgray-900 dark:text-bgray-50 dark:hover:text-white transition-colors underline">
-                  Restaurar alertas resolvidos (${resolvedCount})
+                  Restaurar resolvidos (${resolvedCount})
                 </button>
               ` : ''}
               <button type="button" class="fiflow-radar-recheck-btn flex items-center space-x-1.5 rounded-lg border border-bgray-200 dark:border-darkblack-400 bg-bgray-100 dark:bg-darkblack-500 px-3 py-1.5 text-xs font-medium text-bgray-700 dark:text-bgray-50 hover:bg-bgray-200 dark:hover:bg-darkblack-400 transition-colors" title="Recalcular diagnósticos">
@@ -1637,9 +1654,9 @@
             </div>
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-2">
-                <h3 class="text-base font-bold text-bgray-900 dark:text-white leading-none">Radar Financeiro FiFlow</h3>
+                <h3 class="text-base font-bold text-bgray-900 dark:text-white leading-none">Radar — o que merece seu olhar</h3>
                 <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${hasDanger ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}">
-                  ${data.counts?.action ?? activeInsights.length} precisam de ação • ${data.counts?.organization ?? 0} para organizar
+                  ${(data.counts?.action ?? 0) > 0 ? `${data.counts.action} precisa(m) de você` : 'Nada precisa de você agora'} • ${data.counts?.organization ?? 0} para organizar sem pressa
                 </span>
                 ${resolvedCount > 0 ? `
                   <span class="text-[11px] font-medium text-bgray-400 dark:text-bgray-50">
@@ -1647,10 +1664,10 @@
                   </span>
                 ` : ''}
               </div>
-              <p class="text-xs text-bgray-600 dark:text-bgray-50 mt-1 truncate max-w-2xl">
-                <strong class="font-semibold text-bgray-800 dark:text-white">Alerta prioritário:</strong> ${escapeHtml(priority.title)}
+              <p class="text-xs text-bgray-600 dark:text-bgray-50 mt-1 max-w-2xl">
+                <strong class="font-semibold text-bgray-800 dark:text-white">Comece por aqui:</strong> ${escapeHtml(priority.title)}
                 <span class="mx-1 text-bgray-400">•</span>
-                <span class="text-bgray-500 dark:text-bgray-50">${escapeHtml(priority.badgeLabel)}</span>
+                <span class="text-bgray-500 dark:text-bgray-50">${escapeHtml(priority.message)}</span>
               </p>
             </div>
           </div>
@@ -1673,7 +1690,7 @@
                 <path d="M21 3l-7 7"/>
                 <path d="M3 21l7-7"/>
               </svg>
-              <span>Ver Radar (${data.counts?.action ?? 0} ação • ${data.counts?.organization ?? 0} organização)</span>
+              <span>Ver o Radar</span>
             </button>
           </div>
         </div>

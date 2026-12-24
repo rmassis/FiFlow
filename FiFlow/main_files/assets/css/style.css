@@ -5534,3 +5534,112 @@ button:focus:not(:focus-visible) {
     content: none;
   }
 }
+
+/* ==========================================================================
+   FiFlow — tokens de design (auditoria visual 24/12/2026, Slice A)
+   Uma fonte de verdade em CSS variables, espelhada no tailwind.config.js.
+   Casa = verde-lima, Negócio = âmbar; acento nunca é o único sinal
+   (sempre ícone + nome do espaço, ver fiflow-spaces-ui.js).
+   ========================================================================== */
+:root {
+  --fiflow-bg: #FAFAFA;
+  --fiflow-surface: #FFFFFF;
+  --fiflow-border: #E2E8F0;
+  --fiflow-text: #1A202C;
+  /* Secundário AA sobre branco (7,5:1) — antes #A0AEC0 reprovava. */
+  --fiflow-text-secondary: #475569;
+  --fiflow-action: #16A34A;
+  --fiflow-casa: #B7FFD1;
+  --fiflow-casa-strong: #15803D;
+  --fiflow-negocio: #F59E0B;
+  --fiflow-negocio-strong: #B45309;
+  --fiflow-attention: #B45309;
+  --fiflow-overdue: #DC2626;
+  --fiflow-radius-card: 20px;
+  --fiflow-space-1: 4px;
+  --fiflow-space-2: 8px;
+  --fiflow-space-3: 12px;
+  --fiflow-space-4: 16px;
+  --fiflow-space-5: 20px;
+  --fiflow-space-6: 24px;
+  --fiflow-focus-ring: 0 0 0 3px rgba(34, 197, 94, 0.45);
+}
+.dark {
+  --fiflow-bg: #23262B;
+  --fiflow-surface: #1D1E24;
+  --fiflow-border: #2A313C;
+  --fiflow-text: #FFFFFF;
+  /* Secundário AA sobre #1D1E24 (10,9:1). */
+  --fiflow-text-secondary: #CBD5E1;
+  --fiflow-action: #22C55E;
+  --fiflow-casa-strong: #B7FFD1;
+  --fiflow-negocio-strong: #FBBF24;
+}
+
+/* Texto secundário legível onde o Tailwind usava cinza claro demais. */
+.text-bgray-500 { color: var(--fiflow-text-secondary); }
+.dark .text-bgray-50 { color: var(--fiflow-text-secondary); }
+.fiflow-muted { color: var(--fiflow-text-secondary); }
+
+/* Foco visível em tudo que é acionável. */
+a:focus-visible, button:focus-visible, summary:focus-visible,
+input:focus-visible, select:focus-visible, textarea:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--fiflow-action);
+  outline-offset: 2px;
+  box-shadow: var(--fiflow-focus-ring);
+}
+
+/* Cards, botões e linhas consistentes. */
+.fiflow-card { border-radius: var(--fiflow-radius-card); }
+.fiflow-btn-primary { min-height: 44px; border-radius: 12px; }
+.fiflow-btn-primary:hover { filter: brightness(1.05); }
+.fiflow-list-row { min-height: 44px; font-variant-numeric: tabular-nums; }
+
+/* Acento de espaço: faixa no card + selo ícone+nome. */
+.fiflow-space-card { border-top: 4px solid var(--fiflow-border); }
+.fiflow-space-card--casa { border-top-color: var(--fiflow-casa-strong); }
+.fiflow-space-card--negocio { border-top-color: var(--fiflow-negocio); }
+.fiflow-space-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 2px 10px; border-radius: 999px; font-size: 14px; font-weight: 700;
+}
+.fiflow-space-badge--casa { background: var(--fiflow-casa); color: #14532D; }
+.fiflow-space-badge--negocio { background: #FEF3C7; color: #92400E; }
+.dark .fiflow-space-badge--negocio { background: #451A03; color: #FCD34D; }
+
+/* Hoje: painel antigo recolhido, fechado por padrão. */
+.fiflow-detalhes-mes { margin-top: var(--fiflow-space-6); }
+.fiflow-detalhes-mes__summary {
+  cursor: pointer; min-height: 44px; display: flex; flex-wrap: wrap;
+  align-items: baseline; gap: var(--fiflow-space-2);
+  font-size: 18px; font-weight: 700; color: var(--fiflow-text);
+  padding: var(--fiflow-space-3) 0;
+}
+.fiflow-detalhes-mes__hint {
+  font-size: 14px; font-weight: 400; color: var(--fiflow-text-secondary);
+}
+.fiflow-detalhes-mes[open] > .fiflow-dashboard-grid { margin-top: var(--fiflow-space-4); }
+
+/* Listas recolhidas (orçamentos demais/zerados) e seções do Radar. */
+.fiflow-collapsed-list { margin-top: var(--fiflow-space-3); }
+.fiflow-collapsed-list > summary {
+  cursor: pointer; min-height: 44px; display: flex; align-items: center;
+  font-size: 14px; font-weight: 600; color: var(--fiflow-action);
+}
+.fiflow-radar-section + .fiflow-radar-section { margin-top: var(--fiflow-space-6); }
+
+/* Progresso de orçamento: gasto/limite/% + tradução em ação no texto. */
+.fiflow-progress {
+  height: 8px; margin-top: 6px; border-radius: 999px;
+  background: var(--fiflow-border); overflow: hidden;
+}
+.fiflow-progress__fill {
+  display: block; height: 100%; border-radius: 999px;
+  background: var(--fiflow-action);
+}
+.fiflow-progress__fill--over { background: var(--fiflow-attention); }
+
+@media (prefers-reduced-motion: reduce) {
+  .fiflow-btn-primary, .fiflow-radar-card { transition: none; }
+}

@@ -67,7 +67,7 @@ test('página do espaço: estado vazio claro, atribuição e ponte', () => {
 
 test('build: asset version sobe e rotas hash casa/negocio/hoje existem', () => {
   const build = read('build-vercel.mjs');
-  assert.match(build, /ASSET_VERSION = '2\.86'/);
+  assert.match(build, /ASSET_VERSION = '2\.87'/);
   assert.match(build, /'casa': 'espaco\.html\?espaco=casa'/);
   assert.match(build, /'negocio': 'espaco\.html\?espaco=negocio'/);
   assert.match(build, /'hoje': 'index\.html'/);
