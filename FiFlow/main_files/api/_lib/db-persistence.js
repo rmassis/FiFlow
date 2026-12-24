@@ -649,15 +649,25 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
   const existing = res.ok ? (await res.json() || []) : [];
 
   const existingByExtKey = new Map();
+  const existingByLowerExtKey = new Map();
   for (const row of existing) {
     if (row.pluggy_account_id && !existingByExtKey.has(row.pluggy_account_id)) {
       existingByExtKey.set(row.pluggy_account_id, row);
     }
+    // Fingerprints pluggyacct: são normalizados em minúsculas no guard.
+    const lowerExtKey = row.pluggy_account_id ? String(row.pluggy_account_id).toLowerCase() : null;
+    if (lowerExtKey && !existingByLowerExtKey.has(lowerExtKey)) {
+      existingByLowerExtKey.set(lowerExtKey, row);
+    }
   }
 
   const activeExtKeys = new Set();
+  const matchedExistingIds = new Set();
   const toInsert = [];
   const toInsertStoreIds = [];
+  const currentExtKeys = new Set(
+    validAccounts.map((acc) => acc.pluggyAccountId || `local:${acc.id}`)
+  );
 
   for (const acc of validAccounts) {
     const extKey = acc.pluggyAccountId || `local:${acc.id}`;
@@ -669,8 +679,27 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
     const creditLimit = round2(acc.creditLimit || 0);
     const cleanName = String(acc.name || acc.bank || 'Conta').trim();
 
-    const cur = existingByExtKey.get(extKey);
+    let cur = existingByExtKey.get(extKey);
+    if (!cur && acc.pluggyAccountId && Array.isArray(acc.accountFingerprints)) {
+      // Reconexão: o pluggyAccountId mudou, mas a conta do store é a mesma. Os
+      // fingerprints persistidos guardam o pluggyacct anterior; reutilizar a linha
+      // relacional existente (atualizando pluggy_account_id abaixo) em vez de inserir
+      // uma segunda linha e desativar a antiga. Só usa o fingerprint se nenhuma outra
+      // conta atual reivindica aquela chave e a linha ainda não foi casada neste sync.
+      for (const fp of acc.accountFingerprints) {
+        if (typeof fp !== 'string' || !fp.startsWith('pluggyacct:')) continue;
+        const previousExtKey = fp.slice('pluggyacct:'.length);
+        if (!previousExtKey || previousExtKey === String(extKey).toLowerCase()) continue;
+        if ([...currentExtKeys].some((k) => String(k).toLowerCase() === previousExtKey)) continue;
+        const candidate = existingByExtKey.get(previousExtKey) || existingByLowerExtKey.get(previousExtKey);
+        if (candidate && !matchedExistingIds.has(candidate.id)) {
+          cur = candidate;
+          break;
+        }
+      }
+    }
     if (cur) {
+      matchedExistingIds.add(cur.id);
       dbAccountIdByStoreAccId.set(acc.id, cur.id);
       if (
         cur.name !== cleanName ||
@@ -678,7 +707,9 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
         cur.account_type !== dbAccountType ||
         round2(cur.balance) !== balance ||
         round2(cur.credit_limit) !== creditLimit ||
-        cur.is_active !== true
+        cur.is_active !== true ||
+        cur.pluggy_account_id !== extKey ||
+        Boolean(acc.itemId && cur.item_id !== acc.itemId)
       ) {
         await supabaseRequest(`/accounts?id=eq.${cur.id}`, {
           method: 'PATCH',
@@ -690,6 +721,7 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
             credit_limit: creditLimit,
             is_active: true,
             item_id: acc.itemId || cur.item_id || null,
+            pluggy_account_id: extKey,
             updated_at: now
           })
         });
@@ -733,7 +765,7 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
 
   // Desativa contas removidas pelo usuário
   const removedAccountIds = existing
-    .filter(row => row.is_active !== false && row.pluggy_account_id && !activeExtKeys.has(row.pluggy_account_id))
+    .filter(row => row.is_active !== false && row.pluggy_account_id && !activeExtKeys.has(row.pluggy_account_id) && !matchedExistingIds.has(row.id))
     .map(row => row.id);
 
   if (removedAccountIds.length > 0) {

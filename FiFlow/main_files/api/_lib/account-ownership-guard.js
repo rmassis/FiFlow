@@ -793,3 +793,118 @@ export function assertNoSameUserOpenFinanceManualImportConflict(store, { bankCod
 }
 
 
+/**
+ * Extrai os dígitos significativos da agência de um branchNumber ("0001") ou de um
+ * transferNumber completo ("077/0001/1234567-8" -> "1"). Retorna null quando ausente.
+ */
+function parseAgencyDigits(rawAgency) {
+  if (!rawAgency) return null;
+  const str = String(rawAgency).trim();
+  const agencyPart = str.includes('/') ? (str.split('/')[1] || '') : str;
+  const digits = agencyPart.replace(/\D/g, '').replace(/^0+/, '');
+  return digits || null;
+}
+
+const STRONG_RECONNECT_FINGERPRINT_PREFIXES = ['pluggyacct:', 'bankacct:', 'docacct:', 'doccard:'];
+const KNOWN_STORE_ACCOUNT_TYPES = new Set(['checking', 'savings', 'credit']);
+
+/**
+ * Dedupe de reconexão do PRÓPRIO usuário (Fase 1 P0, item 6).
+ *
+ * Quando o banco é reconectado, a Pluggy pode emitir novo itemId/pluggyAccountId para a
+ * MESMA conta física. Identificar a conta existente só pelo pluggyAccountId (ou pelo id
+ * truncado acc-of-<8 chars>) criava uma conta duplicada no store. Esta função casa a conta
+ * que está chegando com uma conta Open Finance já existente do mesmo usuário pelos
+ * fingerprints canônicos físicos:
+ *   - conta bancária: bankacct/docacct = instituição + número significativo (>= 5 dígitos),
+ *     com agência compatível quando os dois lados informam agência;
+ *   - cartão: doccard = titular (hash) + instituição + final, ou cardprod = instituição +
+ *     nome do produto + final (mesmos fingerprints já usados contra outros usuários).
+ *
+ * Segurança contra fundir contas distintas legítimas:
+ *   - só considera contas Open Finance do próprio store (manual/OFX nunca é fundida aqui;
+ *     o conflito manual x Open Finance continua bloqueado por
+ *     assertNoSameUserManualAccountConflict);
+ *   - tipo incompatível (checking x savings x credit) nunca casa;
+ *   - agência divergente (ambas informadas) nunca casa;
+ *   - final de cartão sozinho (sem titular nem produto) nunca casa;
+ *   - se o melhor match disponível for fraco (cardprod) e houver mais de uma candidata,
+ *     retorna { ambiguous: true, account: null } para o chamador NÃO fundir e registrar;
+ *   - se houver mais de uma candidata com match forte, são duplicatas legadas da mesma
+ *     conta física: reutiliza a primeira (a mais antiga no store), sem apagar/migrar as
+ *     demais, e devolve candidateIds para registro e futura migração assistida.
+ *
+ * Não altera dados: apenas resolve qual conta existente deve ser reutilizada/atualizada.
+ */
+export function findSameUserOpenFinanceAccountMatch(accounts, {
+  pluggyAccount = null,
+  accountType = null,
+  incomingFingerprints = [],
+  excludeAccountIds = null
+} = {}) {
+  const incoming = new Set(
+    (Array.isArray(incomingFingerprints) ? incomingFingerprints : [])
+      .filter((fp) => typeof fp === 'string' && fp)
+  );
+  if (incoming.size === 0 || !Array.isArray(accounts)) return null;
+
+  const excluded = excludeAccountIds instanceof Set
+    ? excludeAccountIds
+    : new Set(Array.isArray(excludeAccountIds) ? excludeAccountIds : []);
+  const incomingAgency = parseAgencyDigits(
+    pluggyAccount?.branchNumber || pluggyAccount?.bankData?.transferNumber || null
+  );
+  const isCard = accountType === 'credit' || pluggyAccount?.type === 'CREDIT';
+
+  const candidates = [];
+  accounts.forEach((acc, index) => {
+    if (!acc || acc.isDemo || excluded.has(acc.id)) return;
+    if (!isOpenFinanceStoreAccount(acc)) return;
+    if (
+      KNOWN_STORE_ACCOUNT_TYPES.has(accountType) &&
+      KNOWN_STORE_ACCOUNT_TYPES.has(acc.type) &&
+      acc.type !== accountType
+    ) return;
+    if (!isCard && incomingAgency) {
+      const existingAgency = parseAgencyDigits(acc.agency || null);
+      if (existingAgency && existingAgency !== incomingAgency) return;
+    }
+
+    // Sem extraDocHashes de propósito: docacct/doccard só casam se o hash do titular já
+    // estava persistido na conta existente (passar o hash que está chegando tornaria o
+    // match circular e reduziria doccard a instituição+final).
+    const matched = buildStoreAccountFingerprints(acc).filter((fp) => incoming.has(fp));
+    if (matched.length === 0) return;
+
+    const strong = matched.filter((fp) =>
+      STRONG_RECONNECT_FINGERPRINT_PREFIXES.some((prefix) => fp.startsWith(prefix))
+    );
+    const weak = matched.filter((fp) => fp.startsWith('cardprod:'));
+    if (strong.length === 0 && weak.length === 0) return;
+
+    candidates.push({
+      account: acc,
+      index,
+      tier: strong.length > 0 ? 2 : 1,
+      matchedBy: [...new Set(matched.map((fp) => fp.split(':')[0]))]
+    });
+  });
+
+  if (candidates.length === 0) return null;
+
+  const bestTier = Math.max(...candidates.map((c) => c.tier));
+  const best = candidates.filter((c) => c.tier === bestTier);
+  const candidateIds = candidates.map((c) => c.account.id);
+
+  if (best.length > 1 && bestTier === 1) {
+    return { account: null, index: -1, matchedBy: best[0].matchedBy, candidateIds, ambiguous: true };
+  }
+
+  return {
+    account: best[0].account,
+    index: best[0].index,
+    matchedBy: best[0].matchedBy,
+    candidateIds,
+    ambiguous: false
+  };
+}
