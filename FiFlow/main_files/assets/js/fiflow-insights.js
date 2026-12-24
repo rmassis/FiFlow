@@ -347,6 +347,21 @@
     return insights;
   }
 
+  // Pedágio e corrida de aplicativo são cobranças frequentes de valor
+  // repetido por natureza (mesma praça, mesma tarifa, dias diferentes):
+  // tratá-las como duplicidade gerava alerta falso no Radar. Para elas, só
+  // o mesmo dia com mesmo valor continua sendo suspeita de duplicidade.
+  function isFrequentTransportCharge(tx, merchant) {
+    const fold = (v) => String(v || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const cat = fold(tx?.categoriaId || tx?.cat).trim();
+    if (cat === 'pedagio' || cat === 'uber / 99 / taxi' || cat === 'onibus / metro') return true;
+    const hay = fold(`${merchant || ''} ${tx?.descricao || tx?.description || ''}`);
+    return /\b(pedagio|sem parar|conectcar|veloe|uber|99app|99 pop|cabify|indrive)\b/.test(hay);
+  }
+
   // =========================================================================
   // DETECTOR 2: COBRANÇA DUPLICADA OU AUMENTO SILENCIOSO
   // Identifica transações com mesmo estabelecimento/descrição semelhante que
@@ -398,15 +413,21 @@
         const isSameAmount = Math.abs((Number(tA.valor) || 0) - (Number(tB.valor) || 0)) <= 0.02;
         if (!isSameAmount) continue;
 
-        // Intervalo de dias <= 7
+        // Intervalo de dias <= 7; pedágio/Uber (cobrança frequente de valor
+        // repetido) só é suspeita no mesmo dia — dias diferentes é uso normal.
         const diffDays = dateDiffInDays(tA.data, tB.data);
-        if (diffDays <= dupWindow) {
+        const effectiveWindow = (isFrequentTransportCharge(tA, merchantA) || isFrequentTransportCharge(tB, merchantB))
+          ? 0
+          : dupWindow;
+        if (diffDays <= effectiveWindow) {
           const pairKey = [tA.id, tB.id].sort().join('::');
           if (seenDupePairs.has(pairKey)) continue;
           seenDupePairs.add(pairKey);
 
           const title = `Possível cobrança duplicada: ${merchantA}`;
-          const message = `Identificamos duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" com intervalo de apenas ${diffDays} dia(s) (${formatDateBR(tA.data)} e ${formatDateBR(tB.data)}).`;
+          const message = diffDays === 0
+            ? `Identificamos duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" no mesmo dia (${formatDateBR(tA.data)}).`
+            : `Identificamos duas cobranças de ${formatBRL(tA.valor)} para "${merchantA}" com intervalo de apenas ${diffDays} dia(s) (${formatDateBR(tA.data)} e ${formatDateBR(tB.data)}).`;
           const aiPrompt = `Identifiquei uma suspeita de cobrança duplicada no Radar Financeiro FiFlow:\n- Estabelecimento: "${merchantA}"\n- Valor da cobrança: ${formatBRL(tA.valor)}\n- Transação 1: ${formatDateBR(tA.data)} (ID: ${tA.id})\n- Transação 2: ${formatDateBR(tB.data)} (ID: ${tB.id})\n- Intervalo: ${diffDays} dia(s)\n\nComo devo verificar se isso foi um erro de processamento ou pré-autorização duplicada, e como proceder para contestar junto ao banco/cartão se necessário?`;
 
           insights.push({
