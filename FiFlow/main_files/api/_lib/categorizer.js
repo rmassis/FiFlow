@@ -1,5 +1,7 @@
 // api/lib/categorizer.js
 // Motor de categorização inteligente, inferência institucional e regras contábeis DRE para Open Finance
+// Fase 2: classificação vem da fonte única compartilhada com o front.
+import categorizationEngine from '../../assets/js/fiflow-categorization-engine.js';
 
 export const DEFAULT_USER_RULES = [
   { id: 'legacy-salary-name', pattern: 'JALLES MACHADO', cat: 'Salário', isRegex: false, isTransfer: false },
@@ -11,43 +13,8 @@ export const DEFAULT_USER_RULES = [
   // mesma titularidade), não pelo nome de um usuário específico.
 ];
 
-export const VALID_CATEGORIES = new Set([
-  // RECEITAS
-  'Salário', 'Décimo Terceiro', 'Férias', 'Pró-Labore / Rendimento PJ', 'Freelance / Renda Extra', 'Reembolso', 'Cashback',
-  'Rendimento Financeiro', 'Dividendos', 'Aluguel Recebido', 'Transferência Recebida', 'PIX Recebido', 'Outros Recebimentos',
-  // MORADIA
-  'Aluguel', 'Condomínio', 'IPTU', 'Energia Elétrica', 'Água e Esgoto', 'Gás', 'Internet / TV a Cabo',
-  'Telefone Fixo', 'Seguro Residencial', 'Limpeza e Produtos do Lar', 'Manutenção e Reparos', 'Jardinagem e Piscina', 'Segurança Residencial', 'Mudança',
-  // ALIMENTAÇÃO
-  'Supermercado', 'Atacado / Atacarejo', 'Feira Livre / Sacolão', 'Açougue / Hortifruti', 'Padaria', 'Restaurante',
-  'Fast Food', 'Delivery de Comida', 'Café / Lanchonete', 'Conveniência / Lanches', 'Bebidas',
-  // TRANSPORTE
-  'Combustível', 'IPVA', 'Seguro de Veículo', 'Manutenção do Veículo', 'Financiamento do Veículo',
-  'Estacionamento', 'Pedágio', 'Lavagem e Estética Automotiva', 'Uber / 99 / Táxi', 'Ônibus / Metrô', 'Passagem Aérea', 'Aluguel de Veículo',
-  // SAÚDE
-  'Plano de Saúde', 'Consulta Médica', 'Exames e Laboratório', 'Farmácia', 'Dentista', 'Psicólogo',
-  'Fisioterapia', 'Academia / Esporte', 'Óculos e Ótica', 'Suplementos',
-  // EDUCAÇÃO
-  'Escola / Mensalidade', 'Faculdade / Curso Superior', 'Curso Livre / EAD', 'Atividades Extracurriculares', 'Material Escolar', 'Livros', 'Transporte Escolar',
-  // TELEFONIA E DIGITAL
-  'Telefone Celular', 'Plano de Celular', 'Streaming (Vídeo)', 'Streaming (Música)', 'Assinaturas Digitais', 'Tech / IA / Software',
-  // VESTUÁRIO E CUIDADO PESSOAL
-  'Roupas e Calçados', 'Salão / Barbearia', 'Cosméticos e Higiene', 'Lavanderia e Tinturaria',
-  // LAZER E ENTRETENIMENTO
-  'Cinema / Teatro / Shows', 'Viagem e Turismo', 'Hospedagem', 'Clube e Lazer', 'Jogos e Hobbies',
-  // COMPRAS E MARKETPLACE
-  'Compras Online', 'Eletrônicos', 'Móveis e Decoração',
-  // IMPOSTOS E TAXAS
-  'DAS / MEI / Simples Nacional', 'INSS / Previdência Social', 'Taxas Governamentais / Cartório', 'IR / Imposto de Renda', 'IOF', 'Tarifa Bancária', 'Multa',
-  // FINANCEIRO
-  'Pagamento de Fatura', 'Transferência Enviada', 'Empréstimo / Financiamento', 'Investimento / Aplicação', 'Previdência Privada', 'Seguro de Vida',
-  // FAMÍLIA E PETS
-  'Presente / Doação', 'Pet / Veterinário', 'Fraldas e Cuidados do Bebê', 'Filhos e Dependentes', 'Pensão Alimentícia', 'Apoio Familiar e Idosos', 'Mesada / Transferência Familiar',
-  // SERVIÇOS
-  'Serviço Doméstico', 'Advogado / Contador', 'Conserto / Manutenção',
-  // GENÉRICOS
-  'Excepcional', 'Outros'
-]);
+export const VALID_CATEGORIES = new Set(categorizationEngine.VALID_CATEGORIES);
+export const CATEGORY_TAXONOMY = categorizationEngine.CATEGORY_TAXONOMY;
 
 const INVESTMENT_CATEGORIES = new Set(['Investimento / Aplicação', 'Rendimento Financeiro']);
 
@@ -151,131 +118,6 @@ export function inferInstitutionBrand(item, pluggyAccounts = [], preferredBank =
     color: connectorColor
   };
 }
-
-const CAT_RULES = [
-  // 1. IMPOSTOS ESPECÍFICOS & TRIBUTOS BRASILEIROS
-  { r: /\bDAS\b.*(MEI|SIMPLES)|PGMEI|SIMPLES NACIONAL|GUIA DAS\b|DAS-SIMPLES|PAGAMENTO DAS\b|IMPOSTO DAS\b/i, cat: 'DAS / MEI / Simples Nacional' },
-  { r: /\bGPS\b.*(INSS|PREVID)|GUIA DA PREVIDENCIA|CARNE INSS|CONTRIBUICAO PREVIDENCIARIA|\bINSS\b(?!.*(REEMBOLSO|RESTITUICAO))/i, cat: 'INSS / Previdência Social' },
-  { r: /\bCARTORIO\b|TABELIA[OÓ]|TABELIONATO|REGISTRO DE IMOVEIS|CUSTAS JUDICIAIS|EMOLUMENTOS|CERTIDAO|GRU.*POLICIA FEDERAL|TAXA.*PASSAPORTE|DETRAN.*(TAXA|LICENCIAMENTO|TRANSFERENCIA|CNH|SEGUNDA VIA)|TAXA.*CONSULAR/i, cat: 'Taxas Governamentais / Cartório' },
-  { r: /RECEITA FEDERAL|IRPF|SEFAZ.*IR|IMPOSTO RENDA|\bDARF\b/i, cat: 'IR / Imposto de Renda' },
-  { r: /\bIOF\b|CONTRIB.*FINANC/i, cat: 'IOF' },
-  { r: /TARIFA|MANUTENCAO.*CONTA|ANUIDADE.*CARTAO|MENSALIDADE.*CARTAO|PACOTE DE SERVICOS/i, cat: 'Tarifa Bancária' },
-  { r: /\bMULTAS?\b|INFRACAO|AUTO.*INFRAC/i, cat: 'Multa' },
-
-  // 2. RECEITAS PROFISSIONAIS / PJ
-  { r: /PR[OÓ]-?LABORE|DISTRIBUI[CÇ][AÃ]O DE LUCROS?|RETIRADA DE LUCRO|FATURAMENTO PJ|HONORARIOS PJ|DIVIDENDOS PJ/i, cat: 'Pró-Labore / Rendimento PJ' },
-
-  // 3. MORADIA & CONCESSIONÁRIAS
-  { r: /EQUATORIAL|CEMIG|COPEL|COELBA|COELCE|ENERGISA|\bLIGHT\b|\bENEL\b|CELPE|COELB|CELESC|ELETROPAULO|CPFL|\bRGE\b|\bAES\b|\bAMPLA\b|CELG|CEMAT|CEAL|CERON|ELETROACRE|ELETRONORTE|ENELGO|ENERGIA ELETRICA|DEBITO AUT.*ENERGIA|DEBITO AUT.*ELETRIC/i, cat: 'Energia Elétrica' },
-  { r: /BRK AMBIENTAL|SANASA|SABESP|SANEAGO|CAESB|\bCASAL\b|CASAN|AGESPISA|COSANPA|CAEMA|CAERN|CEDAE|CORSAN|EMBASA|SANEPAR|AGEBAR|AGUA E ESGOTO|DEBITO AUT.*AGUA|DEBITO AUT.*SANEAM/i, cat: 'Água e Esgoto' },
-  { r: /GAS NATURAL|COMGAS|CEGAS|BAHIAGAS|GASMAR|GASPETRO|SUPERGASBRAS|LIQUIGAS|ULTRAGAZ|\bGLP\b|DEBITO AUT.*GAS/i, cat: 'Gás' },
-  { r: /CLIENT CO|VIVO FIXO|CLARO RESIDENCIAL|OI FIXO|TIM FIXO|NET COMBO|CLARO NET|\bSKY\b|DIRECTV|OI TV|GVT|ALGAR|DEBITO AUT.*INTERNET|DEBITO AUT.*BANDA LARGA|DEBITO AUT.*TV A CABO/i, cat: 'Internet / TV a Cabo' },
-  { r: /CLARO MOVEL|\bVIVO\b|\bTIM\b|OI MOVEL|NEXTEL|ALGAR CELULAR|DEBITO AUT.*CELULAR|DEBITO AUT.*MOVEL|CLARO S\.A|TELEFONICA/i, cat: 'Telefone Celular' },
-  { r: /CONDOMIN|TAXA CONDO|SINDICO/i, cat: 'Condomínio' },
-  { r: /ALUGUEL(?! ?DE ?(VEICULO|CARRO))|LOCACAO|IMOBILIARIA|ADMINISTRADORA.*IMOVEL/i, cat: 'Aluguel' },
-  { r: /IPTU|DIVIDA ATIVA.*IMOVEL/i, cat: 'IPTU' },
-  { r: /\bVERISURE\b|INTELBRAS.*MONITORAMENTO|PORTARIA REMOTA|PORTARIA VIRTUAL|ALARME RESIDENCIAL|CERCA ELETRICA|SEGURANCA RESIDENCIAL|MONITORAMENTO 24H|HAGAN[AÁ]|GRUPO PROTEGE.*RESID/i, cat: 'Segurança Residencial' },
-  { r: /JARDINEIRO|JARDINAGEM|PISCINEIRO|TRATAMENTO PISCINA|CLORO PISCINA|LOJA DA PISCINA|PAISAGISMO|PODA DE ARVORE/i, cat: 'Jardinagem e Piscina' },
-  { r: /\bDAISO\b|\bMINISO\b|ARMARINHOS FERNANDO|LOJAS MEL|\bMULTICOISAS\b|PRODUTOS DE LIMPEZA|CASA DO SAB[AÃ]O|UTILIDADES DOMESTICAS|LOJA 1 99|LOJA DE 1 99/i, cat: 'Limpeza e Produtos do Lar' },
-
-  // 4. ALIMENTAÇÃO & DIA A DIA
-  { r: /\bOXXO\b|CARREFOUR EXPRESS|HIROTA FOOD EXPRESS|SELECT.*POSTO|\bSHELL SELECT\b|BR MANIA(?!.*(GASOLINA|COMBUSTIVEL))|\bAM\/?PM\b|MINUTO P[AÃ]O DE A[CÇ][UÚ]CAR|VENDING MACHINE|POP LOJA CONVENIENCIA|LOJA DE CONVENIENCIA/i, cat: 'Conveniência / Lanches' },
-  { r: /FEIRA LIVRE|BARRACA DA FEIRA|SACOL[AÃ]O|VAREJ[AÃ]O|QUITANDA|CEAGESP|\bCEASA\b|HORTIFRUTI NATURAL DA TERRA|OBA HORTIFRUTI|FRUTARIA/i, cat: 'Feira Livre / Sacolão' },
-  { r: /ASSAI|ATACADAO|ATACADI|ATACADO.*DISTRIB|MAKRO|TENDA.*ATACADO|ROLDAO/i, cat: 'Atacado / Atacarejo' },
-  { r: /CARREFOUR|\bEXTRA\b|PAO DE ACUCAR|GRUPO GPA|WALMART|\bBIG\b|\bCONDOR\b|PREZUNIC|ZAFFARI|\bMAMBO\b|SAO JULIAO|BRETAS|\bEPA\b|ANGELONI|SAVEGNAGO|\bSONDA\b|SUPERMERCADO|SUPERMERC|SUPERCOUTO|\bMERCADO(?! ?(LIVRE|PAGO))|HORTIFRUTI|VAREJAO|ATACAREJO|MX COMERCIO|PRADO E SILVA|EMPORIO|MERCEARIA|HOME ESPERANCA|PR MERCEARIA/i, cat: 'Supermercado' },
-  { r: /CASINHA DO PAO|PADARIA|PANIFICADORA|PANIFIC|TRADIO|CONFEITARIA|BOULANGERIE|TUTTO PANE/i, cat: 'Padaria' },
-  { r: /IFOOD|RAPPI|ZE DELIVERY|99 FOOD|UBER EATS/i, cat: 'Delivery de Comida' },
-  { r: /MCDONALDS|BURGER KING|SUBWAY|\bBOBS\b|BOB'S|HABIB|KFC|POPEYES|MADERO|FRANGO.*ASSADO|SPOLETO|CHINA IN BOX|PIZZA HUT|DOMINOS|GIRAFFAS|CHURRASCO|SALGADO/i, cat: 'Fast Food' },
-  { r: /OUTBACK|VIVENDA|COCO BAMBU|RESTAURANTE|RESTAURAN\b|LANCHONETE|CANTINA|JANTINHA|COMIDA.*CASEIRA|BISTRO|BANDEJAO|SELF.*SERVICE|BAR E REST|RVS BAR|SABOR.*MILHO|ACAI PIMPOLHO|ACAITERIA|DUO GELATTO/i, cat: 'Restaurante' },
-  { r: /STARBUCKS|COFFEE|CAFE\b|ESPRESSO|CAFETERIA|PAMONHARIA/i, cat: 'Café / Lanchonete' },
-  { r: /ACAI\b|SORVETE|GELATO|SORVETERIA|JUICE|\bSUCOS?\b|NOVA ERA BEBIDAS|BEBIDAS|DISTRIBUIDORA.*BEB/i, cat: 'Bebidas' },
-
-  // 5. TRANSPORTE & DIA A DIA
-  { r: /LAVA[- ]?RAPIDO|LAVA[- ]?JATO|ESTETICA AUTOMOTIVA|POLIMENTO AUTOMOTIVO|CRISTALIZACAO.*CARRO|DUCHA CAR|HIGIENIZACAO AUTOMOTIVA|LAVA CAR/i, cat: 'Lavagem e Estética Automotiva' },
-  { r: /\bSHELL\b|IPIRANGA|PETROBRAS|\bPOSTO\b|GASOLINA|COMBUSTIVEL|ETANOL|ALCOOL AUTOMOTIVO|AUTO POSTO/i, cat: 'Combustível' },
-  { r: /\bUBER\b(?! ?EATS)|\b99 ?(TAXI|POP|APP|TECNOLOGIA)\b|\b99APP\b|CABIFY|INDRIVER|\bTAXI\b|LALAMOVE|LOGGI/i, cat: 'Uber / 99 / Táxi' },
-  { r: /PEDAGIO|CONCEBRA|ECORODOVIAS|SEM PARAR|VELOE|CONNECT CAR|SERVICO.*PEDAGIO|JARAGUA/i, cat: 'Pedágio' },
-  { r: /ESTAPAR|ESTACION|MULTIPARK|GOLDENPARK|PAREBEM|INDIGO PARK|\bPARK\b|ROTATIVO|ZONA AZUL|CARTAO DIGITAL.*ESTAC|VALET|BURITI PARTICIPAC/i, cat: 'Estacionamento' },
-  { r: /IPVA|DETRAN.*PLACA|DPVAT|DIVIDA ATIVA.*VEICULO|EMPLACAMENTO|RENAVE/i, cat: 'IPVA' },
-  { r: /SEGURO.*AUTO|PORTO SEGURO.*AUTO|ALLIANZ.*AUTO|BRADESCO.*AUTO|\bHDI\b.*AUTO/i, cat: 'Seguro de Veículo' },
-  { r: /REVISAO.*CARRO|MECANICA|AUTO.*PECAS|OFICINA|PNEUS|BORRACHARIA|LUBRIFIC|VIDRO.*AUTO|FUNILARIA/i, cat: 'Manutenção do Veículo' },
-  { r: /FINANCIAMENTO.*VEICULO|BANCO.*VEICULOS?|BV FINANC|SANTANDER AUTO|ITAUCARD AUTO/i, cat: 'Financiamento do Veículo' },
-  { r: /PASSAGEM(?!.*AEREA)|ONIBUS|\bMETRO\b|\bBRT\b|\bTREM\b|SPTRANS|BILHETE.*UNICO|CARTAO.*TRANSPORTE/i, cat: 'Ônibus / Metrô' },
-  { r: /\bGOL\b|LATAM|\bAZUL\b|PASSAGEM.*AEREA|VIA[GV].*(AEREO|AVIAO)|AEROPORTO|EMBARQUE/i, cat: 'Passagem Aérea' },
-  { r: /LOCALIZA|\bUNIDAS\b|\bMOVIDA\b|ALUGUEL ?DE ?(VEICULO|CARRO)/i, cat: 'Aluguel de Veículo' },
-
-  // 6. CUIDADO PESSOAL & VESTUÁRIO
-  { r: /5ASEC|OMO LAVANDERIA|LAVPOP|PRIMA CLEAN|LAVANDERIA 60 MINUTOS|LAVANDERIA COMPARTILHADA|TINTURARIA|LAVANDERIA EXPRESS/i, cat: 'Lavanderia e Tinturaria' },
-  { r: /RENNER|RIACHUELO|C&A|\bCEA\b|MARISA|ZARA|H&M|SHEIN|\bAMARO\b|\bFARM\b|ANIMALE|\bRESERVA\b|ARAMIS|BROOKSFIELD|DUDALINA|LUPO|HERING|MALWEE|CENTAURO/i, cat: 'Roupas e Calçados' },
-  { r: /SALAO|CABELEIREIRO|BARBEARIA|HAIR|STUDIO.*BELEZA|SALON|ESPACOLASER|DEPILACAO|MANICURE|PEDICURE/i, cat: 'Salão / Barbearia' },
-  { r: /BOTICARIO|\bNATURA\b|\bAVON\b|MARY KAY|SEPHORA|PERFUMARIA|COSMETICO|HIGIENE/i, cat: 'Cosméticos e Higiene' },
-
-  // 7. FAMÍLIA, CRIANÇAS E DEPENDENTES
-  { r: /AL[OÔ] BEB[EÊ]|PAMPERS|HUGGIES|FRALDA|APTAMIL|\bNAN\b.*(SUPREME|COMFORT)|NESTOGENO|LENCO UMEDECIDO|MUNDO DO BEBE|LOJA DO BEBE|ENXOVAL BEBE|BERCARIO.*ITENS/i, cat: 'Fraldas e Cuidados do Bebê' },
-  { r: /PENS[AÃ]O ALIMENTICIA|PENSAO JUDICIAL|PENSAO FILHOS?|PAGAMENTO DE PENSAO/i, cat: 'Pensão Alimentícia' },
-  { r: /CUIDADOR DE IDOSOS?|CASA DE REPOUSO|RESIDENCIAL SENIOR|GERIATRIA|APOIO FAMILIAR|ASSISTENCIA IDOSO/i, cat: 'Apoio Familiar e Idosos' },
-  { r: /\bKUMON\b|\bWIZARD\b|\bCNA\b|\bFISK\b|CULTURA INGLESA|CCAA\b|AULA DE INGLES|NATACAO INFANTIL|BALLET INFANTIL|\bBALE\b INFANTIL|JUDO INFANTIL|\bJUD[OÔ]\b|ESCOLINHA DE FUTEBOL|AULA DE MUSICA|REFORCO ESCOLAR|AULA PARTICULAR/i, cat: 'Atividades Extracurriculares' },
-  { r: /PETZ|COBASI|PETSHOP|PET SHOP|VETERINAR|CLINICA.*VET|RACAO\b|PETLOVE|VETCARE|BANHO E TOSA|HOTEL.*PET|ADESTRA|ROYAL CANIN|PREMIER PET/i, cat: 'Pet / Veterinário' },
-  { r: /PRESENTE|FLORICULT|BUQUE|CESTA BASICA|DOACAO|FILANTROPIA/i, cat: 'Presente / Doação' },
-  { r: /MESADA|PIX.*FILHO|PIX.*ESPOSA|PIX.*MARIDO|PIX.*MAE\b|PIX.*PAI\b/i, cat: 'Mesada / Transferência Familiar' },
-
-  // 8. EDUCAÇÃO
-  { r: /ESCOLA TIP TOY|ESCOLA DE ENSINO|ESCOLA\b|COLEGIO|INSTITUTO.*EDUC|CENTRO EDUCACIONAL/i, cat: 'Escola / Mensalidade' },
-  { r: /FACULDADE|UNIVERSIDADE|ANHANGUERA|\bUNIP\b|UNINOVE|ESTACIO|KROTON|MACKENZIE|\bUSP\b|UNICAMP|UFMG|SENAC|SENAI/i, cat: 'Faculdade / Curso Superior' },
-  { r: /CURSO|\bEAD\b|UDEMY|ALURA|GEEKIE|HOTMART|COURSERA|DIGITALHOUSE|ROCKETSEAT|DIO\.ME/i, cat: 'Curso Livre / EAD' },
-  { r: /LIVRARIA|LIVROSABIA|TRAVESSA|SARAIVA|AMAZON.*BOOK|AMAZON.*LIVRO/i, cat: 'Livros' },
-  { r: /PAPELARIA|MATERIAL ESCOLAR|KALUNGA/i, cat: 'Material Escolar' },
-  { r: /TRANSPORTE ESCOLAR|VAN ESCOLAR/i, cat: 'Transporte Escolar' },
-
-  // 9. SAÚDE
-  { r: /PLANO.*SAUDE|AMIL|BRADESCO.*SAUDE|SULAMERICA.*SAUDE|NOTREDAME|HAPVIDA|UNIMED|PREVENT.*SENIOR|CAREPLUS|SAO LUCAS/i, cat: 'Plano de Saúde' },
-  { r: /DROGASIL|RAIA DROGASIL|DROGA RAIA|PAGUE MENOS|DROGARIAS?|FARMAC|PACHECO|ULTRAFARMA|PANVEL|DPSP|COOP FARMAC|ECONOMIZE FARMA/i, cat: 'Farmácia' },
-  { r: /LABORAT|EXAME|RAIO.*X|ULTRASSOM|RESSONANCIA|TOMOGRAFIA|ANALISES CLINICAS/i, cat: 'Exames e Laboratório' },
-  { r: /CONSULTA|CLINICA|DR\.|DRA\.|MEDICO|HOSPITAL|\bUPA\b|CRM\d|DASA|FLEURY|EINSTEIN|SIRIO|SAMARITANO|OSWALDO/i, cat: 'Consulta Médica' },
-  { r: /DENTIST|ODONTO|SORRISO/i, cat: 'Dentista' },
-  { r: /PSICOL|TERAPEUTA|PSIQUIATR/i, cat: 'Psicólogo' },
-  { r: /FISIOTERAPI|REABILITAC|ORTOPED/i, cat: 'Fisioterapia' },
-  { r: /SMART FIT|ACADEMIA|GYM|CROSSFIT|BLUEFIT|BIOFORMA|TOPFIT|NATACAO/i, cat: 'Academia / Esporte' },
-  { r: /OTICA|OCULOS|LENTES.*CONTATO|MULTIFOCAL/i, cat: 'Óculos e Ótica' },
-  { r: /SUPLEMENTO|WHEY|CREATINA|PROTEINA.*PO|VITAMINA.*CAP|GROWTH|PROBIOTICA/i, cat: 'Suplementos' },
-
-  // 10. COMPRAS, ASSINATURAS & TECNOLOGIA
-  { r: /NETFLIX|DISNEY|HBO|PRIME VIDEO|GLOBOPLAY|TELECINE|APPLE TV|MUBI|CRUNCHYROLL|PARAMOUNT/i, cat: 'Streaming (Vídeo)' },
-  { r: /SPOTIFY|DEEZER|APPLE MUSIC|AMAZON MUSIC|YOUTUBE PREMIUM|TIDAL|NAPSTER/i, cat: 'Streaming (Música)' },
-  { r: /DROPBOX|GOOGLE ONE|ICLOUD|APPLE\.COM\/BILL|APPLE SERVICES|EVERNOTE|OFFICE.*365|MICROSOFT.*365|ADOBE|CANVA|FIGMA|NOTION/i, cat: 'Assinaturas Digitais' },
-  { r: /OPENAI|CHATGPT|CLAUDE|ANTHROPIC|GEMINI.*PLAN|COPILOT|CURSOR\.SH|MIDJOURNEY|VERCEL|SUPABASE|GITHUB/i, cat: 'Tech / IA / Software' },
-  { r: /AMAZON|MERCADO LIVRE|MERCADOLIVRE|SHOPEE|ALIEXPRESS|AMERICANAS|MAGALU|CASAS BAHIA|SUBMARINO|NETSHOES|DAFITI|\bOLX\b|ENJOEI/i, cat: 'Compras Online' },
-  { r: /APPLE STORE|SAMSUNG.*LOJA|LG.*STORE|\bDELL\b|LENOVO|HP.*STORE|KABUM|PICHAU|TERABYTE|FAST.*SHOP|BEMOL/i, cat: 'Eletrônicos' },
-  { r: /IKEA|LEROY MERLIN|HAVAN|MOBLY|\bETNA\b|TOKSTOK|TOK&STOK|CAMICADO/i, cat: 'Móveis e Decoração' },
-
-  // 11. LAZER & TURISMO
-  { r: /CINEMA|TEATRO|\bSHOW\b|INGRESSO|EVENTIM|BILHETERIAS|SYMPLA|TICKET/i, cat: 'Cinema / Teatro / Shows' },
-  { r: /AIRBNB|BOOKING|TRIVAGO|HOTEL|POUSADA|RESORT|HOSTEL|MELOS HOTEL/i, cat: 'Hospedagem' },
-  { r: /STEAM|PLAYSTATION|XBOX|NINTENDO|EPIC GAMES|\bGOG\b|\bJOGOS?\b|RAZER|BATTLENET|GARENA|RIOT GAMES|LOTERIA|APOSTA|\bBET\b/i, cat: 'Jogos e Hobbies' },
-  { r: /VIAGEM|TURISMO|CVC|DECOLAR|CRUZEIRO/i, cat: 'Viagem e Turismo' },
-  { r: /CLUBE|ASSOCIAC|CIRCULO MILITAR|GREMIO|\bARENA\b|ESTADIO/i, cat: 'Clube e Lazer' },
-
-  // 12. SEGUROS & PREVIDÊNCIA
-  { r: /SEGURO.*VIDA|BRADESCO.*VIDA|SULAMERICA.*VIDA|PORTO.*VIDA|ICATU/i, cat: 'Seguro de Vida' },
-  { r: /PORTO SEGURO|\bHDI\b|ALLIANZ|MAPFRE|LIBERTY SEG|TOKIO MARINE|\bAXA\b/i, cat: 'Seguro Residencial' },
-  { r: /BRASILPREV|VGBL|PGBL|PREVIDENCIA.*PRIV|FUNCEF|\bPREVI\b|\bPETROS\b/i, cat: 'Previdência Privada' },
-
-  // 13. SERVIÇOS
-  { r: /SERVICO.*DOMESTICO|DIARISTA|PASSADEIRA|FAXINEIRA|FAXINA|EMPREGADA DOMESTICA|ZELADOR/i, cat: 'Serviço Doméstico' },
-  { r: /ADVOGAD|CONTABILID|CONTADOR|ESCRITORIO.*CONTABIL/i, cat: 'Advogado / Contador' },
-  { r: /CONSERTO|DESENTUPID|ELETRICISTA|ENCANADOR|MARCENEIRO|REFRIGERAC/i, cat: 'Conserto / Manutenção' },
-
-  // 14. FINANCEIRO
-  { r: /EMPRESTIMO|FINANCIAMENTO(?!.*VEIC)|\bCDC\b|CRED.*CONSIG|PORTOCRED|SANTANDER.*CRED/i, cat: 'Empréstimo / Financiamento' },
-
-  // 15. RENDIMENTOS E RECEITAS
-  { r: /LIQUIDO.*VENCIMENTO|PAGAMENTO DE SALARIO|CREDITO SALARIO|\bSALARIO\b/i, cat: 'Salário' },
-  { r: /13.*SALARIO|DECIMO.*TERCEIRO/i, cat: 'Décimo Terceiro' },
-  { r: /\bFERIAS\b|ABONO.*PECU/i, cat: 'Férias' },
-  { r: /REEMBOLSO|RESSARCIMENTO|DEVOLUCAO|ESTORNO/i, cat: 'Reembolso' },
-  { r: /CASHBACK|BONUS.*CASHBACK/i, cat: 'Cashback' },
-  { r: /DIVIDENDO|\bJCP\b|JUROS.*CAPITAL/i, cat: 'Dividendos' },
-];
 
 const FATURA_PATTERNS = [
   /PAGAMENTO.*FATURA/i, /PAGTO.*FATURA/i, /PAG.*FATURA/i, /LIQ.*FATURA/i,
@@ -473,6 +315,11 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   let isTransfer = false;
   let isInvestment = false;
   let categorySource = 'auto';
+  let categoryConfidence = null;
+  let categoryJustification = null;
+  let merchantKey = null;
+  let merchantDisplayName = null;
+  let needsIdentification = false;
 
   // 1. Regras do Usuário personalizadas (ordenadas por prioridade, com condições opcionais)
   const orderedRules = [...(Array.isArray(userRules) ? userRules : [])]
@@ -508,6 +355,8 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
         isInvestment = true;
       }
       categorySource = 'rule';
+      categoryConfidence = 0.99;
+      categoryJustification = 'Regra manual do usuário.';
       break;
     }
   }
@@ -518,6 +367,9 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     if (rawPluggyCat === 'credit card payment' || FATURA_PATTERNS.some(p => p.test(normalizedDesc))) {
       assignedCat = 'Pagamento de Fatura';
       isTransfer = true;
+      categorySource = 'keyword';
+      categoryConfidence = 0.95;
+      categoryJustification = 'Pagamento de fatura identificado na descrição/categoria do banco.';
     }
   }
 
@@ -528,6 +380,9 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
       const isInflow = isCreditCard ? rawTx.type === 'CREDIT' : rawAmount >= 0;
       assignedCat = isInflow ? 'Transferência Recebida' : 'Transferência Enviada';
       isTransfer = true;
+      categorySource = 'keyword';
+      categoryConfidence = 0.95;
+      categoryJustification = 'Transferência própria identificada estruturalmente.';
     }
   }
 
@@ -545,37 +400,58 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     }
   }
 
-  // 5. Categorização por regras brasileiras (CAT_RULES)
+  // 5. Motor único Fase 2: dicionário/palavras-chave com confiança.
+  // Regra manual já venceu acima; pessoa física sem regra vira identificação,
+  // nunca chute genérico. IA não é chamada na sincronização.
+  let engineResult = null;
   if (!assignedCat) {
-    for (const rule of CAT_RULES) {
-      if (rule.r.test(fullText) || rule.r.test(normalizedFull)) {
-        assignedCat = rule.cat;
-        if (rule.cat === 'Pagamento de Fatura' || rule.cat === 'Mesada / Transferência Familiar') {
-          isTransfer = true;
-        } else if (INVESTMENT_CATEGORIES.has(rule.cat)) {
-          isInvestment = true;
-        }
-        break;
-      }
+    engineResult = categorizationEngine.classifyTransaction(
+      { description: desc, amount: rawAmount },
+      { rules: [] }
+    );
+    merchantKey = engineResult.merchantKey;
+    merchantDisplayName = engineResult.estabelecimento_normalizado;
+    needsIdentification = Boolean(engineResult.needsIdentification);
+    if (engineResult.category) {
+      assignedCat = engineResult.category;
+      categorySource = engineResult.source;
+      categoryConfidence = engineResult.confidence;
+      categoryJustification = engineResult.justification;
+      if (assignedCat === 'Pagamento de Fatura' || assignedCat === 'Mesada / Transferência Familiar') isTransfer = true;
+      else if (INVESTMENT_CATEGORIES.has(assignedCat)) isInvestment = true;
     }
   }
 
-  // 6. Tradução da categoria Pluggy (Inglês -> Português na taxonomia FiFlow)
-  if (!assignedCat && rawPluggyCat && PLUGGY_CATEGORY_MAP[rawPluggyCat]) {
+  // 6. Categoria do banco só como evidência média, sem sobrescrever
+  // identificação de pessoa física nem virar chute genérico.
+  if (!assignedCat && !needsIdentification && rawPluggyCat && PLUGGY_CATEGORY_MAP[rawPluggyCat]) {
     assignedCat = PLUGGY_CATEGORY_MAP[rawPluggyCat];
     if (INVESTMENT_CATEGORIES.has(assignedCat)) isInvestment = true;
     categorySource = 'bank';
+    categoryConfidence = 0.72;
+    categoryJustification = 'Categoria específica informada pela instituição via Open Finance.';
   }
 
-  // 7. Fallbacks semânticos por descrição / sinal
+  // 7. Placeholder de armazenamento, explicitamente pendente de identificação.
   if (!assignedCat) {
     if (!isCreditCard && /^PIX RECEBIDO/i.test(normalizedDesc) && rawAmount > 0) {
       assignedCat = 'PIX Recebido';
+      categorySource = 'keyword';
+      categoryConfidence = 0.88;
+      categoryJustification = 'Pix recebido identificado na descrição.';
     } else if (!isCreditCard && /^TED RECEBIDA/i.test(normalizedDesc) && rawAmount > 0) {
       assignedCat = 'Outros Recebimentos';
+      categorySource = 'identification';
+      categoryConfidence = 0.3;
+      categoryJustification = 'Recebimento sem evidência suficiente; precisa de identificação.';
+      needsIdentification = true;
     } else {
       const isInflow = isCreditCard ? rawTx.type === 'CREDIT' : rawAmount > 0;
       assignedCat = isInflow ? 'Outros Recebimentos' : 'Outros';
+      categorySource = 'identification';
+      categoryConfidence = engineResult?.confidence ?? 0.3;
+      categoryJustification = engineResult?.justification || 'Sem evidência suficiente; precisa de identificação.';
+      needsIdentification = true;
     }
   }
 
@@ -609,6 +485,12 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     description: desc,
     cat: assignedCat,
     categorySource,
+    categoryLayer: categorySource,
+    categoryConfidence,
+    categoryJustification,
+    merchantKey,
+    merchantDisplayName,
+    needsIdentification,
     isTransfer: Boolean(isTransfer),
     isInvestment: Boolean(isInvestment),
     hash: `of-${cleanId}`,
