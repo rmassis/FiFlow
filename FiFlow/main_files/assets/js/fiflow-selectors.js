@@ -2068,6 +2068,17 @@
 
     if (amount <= 0) return null;
 
+    // Vazamento é sempre uma saída: receita/transferência (salário, reembolso,
+    // estorno, rendimento) nunca vira assinatura/tarifa, mesmo repetindo todo mês.
+    if (tx.isTransfer || tx.tipo === 'receita' || tx.tipo === 'transferencia' || tx.flowType === 'income' || tx.flowType === 'neutral') return null;
+    const isExpense = tx.tipo === 'despesa' || tx.flowType === 'expense'
+      || (tx.signedDisplayAmount !== undefined && tx.signedDisplayAmount !== null && Number(tx.signedDisplayAmount) < 0)
+      || ((tx.accountType === 'credit' || tx.operationType === 'CARTAO') && Number(tx.amount) > 0)
+      || (tx.signedDisplayAmount === undefined && Number(tx.amount) < 0);
+    if (!isExpense) return null;
+    if (/\b(?:salario|sal[aá]rio|pro\s*-?\s*labore|reembolso|estorno|rendimento|pix\s+recebido|transferencia\s+recebida|transfer[eê]ncia\s+recebida)\b/i.test(descLower)
+      || /\b(?:salario|sal[aá]rio|receita|reembolso|rendimento)\b/i.test(catLower)) return null;
+
     // 1. Tarifa Bancária / Anuidade
     const isBankFee = /\b(?:tarifa|tar\b|anuidade|taxa de manutencao|cesta de servicos|tar pacote|ted\s*\/|doc\s*\/)\b/i.test(descLower)
       || /\b(?:tarifa banc[aá]ria|taxa banc[aá]ria)\b/i.test(catLower);
@@ -2110,11 +2121,17 @@
     const knownSubscriptionRegex = /\b(?:netflix|spotify|openai|chatgpt|claude|anthropic|google\s*one|apple(?:\.com)?|hostinger|alura|deezer|disney|prime|amazon\s*prime|youtube|globo\s*play|max\b|paramount|crunchyroll|adobe|canva|notion|github|midjourney|smart\s*fit|bluefit)\b/i;
     const isKnownSub = knownSubscriptionRegex.test(descLower) || knownSubscriptionRegex.test(cleanLower) || catLower.includes('assinaturas digitais');
 
-    // Verifica também se o merchant se repete em múltiplos meses
+    // Pedágio/transporte variável repete todo mês, mas não é assinatura cancelável.
+    const isVariableTransport = /\b(?:pedagio|ped[aá]gio|sem\s*parar|veloe|conectcar|estacionamento|uber|99\s*app|99app|taxi|t[aá]xi|combustivel|combust[ií]vel)\b/i.test(descLower)
+      || /\b(?:pedagio|ped[aá]gio|estacionamento|uber|taxi|t[aá]xi|combustivel|combust[ií]vel)\b/i.test(catLower);
+    if (isVariableTransport) return null;
+
+    // Verifica também se o merchant se repete em múltiplos meses (só despesas)
     let isRecurrentSub = isKnownSub;
     if (!isRecurrentSub && Array.isArray(allTransactions) && allTransactions.length > 0) {
       const sameMerchantTxs = allTransactions.filter((t) => {
         if (t.id === tx.id) return false;
+        if (t.isTransfer || t.tipo === 'receita' || t.tipo === 'transferencia' || t.flowType === 'income' || t.flowType === 'neutral') return false;
         const d = String(t.description || t.descricao || '');
         const c = cleanBankDescription(d).cleanName.toLowerCase();
         return c === cleanLower;
@@ -2431,6 +2448,7 @@
     });
 
     let feesAndInterestTotal = 0;
+    let expenses90Total = 0;
     const feesItems = [];
     const subsMap = new Map();
     let microExpensesTotal = 0;
@@ -2440,6 +2458,7 @@
     for (const t of txs90) {
       const leak = detectFinancialLeak(t, m.lancamentos);
       const amt = Math.abs(Number(t.valor ?? t.signedDisplayAmount ?? 0));
+      if (t.tipo === 'despesa' || t.flowType === 'expense') expenses90Total += amt;
 
       if (leak) {
         if (leak.type === 'bank_fee' || leak.type === 'interest_tax') {
@@ -2456,13 +2475,15 @@
         } else if (leak.type === 'subscription') {
           const cleanKey = leak.cleanName || t.descricao || 'Assinatura';
           const existing = subsMap.get(cleanKey);
-          if (!existing || amt >= existing.amount) {
+          const txDate = String(t.data || t.dateStr || '');
+          // Valor da cobrança mais recente (não o maior do período, que infla o anual)
+          if (!existing || txDate >= String(existing.latestDate || '')) {
             subsMap.set(cleanKey, {
               cleanName: cleanKey,
               rawName: leak.rawName,
               amount: amt,
-              annualImpact: amt * 12,
-              latestDate: t.data || t.dateStr,
+              annualImpact: round2(amt * 12),
+              latestDate: txDate,
               bank: t.bankLabel || t.bank || 'Cartão/Conta',
               category: t.cat || 'Assinatura'
             });
@@ -2482,17 +2503,25 @@
     }
 
     const activeSubscriptions = Array.from(subsMap.values()).sort((a, b) => b.annualImpact - a.annualImpact);
-    const subscriptionsAnnualizedTotal = activeSubscriptions.reduce((acc, s) => acc + s.annualImpact, 0);
-    const subscriptionsMonthlyTotal = activeSubscriptions.reduce((acc, s) => acc + s.amount, 0);
+    const subscriptionsAnnualizedTotal = round2(activeSubscriptions.reduce((acc, s) => acc + s.annualImpact, 0));
+    const subscriptionsMonthlyTotal = round2(activeSubscriptions.reduce((acc, s) => acc + s.amount, 0));
 
-    const feesAnnualized = feesAndInterestTotal * 4;
-    const microMonthlyAvg = microExpensesTotal / 3;
-    const microPotentialSavingsAnnual = microMonthlyAvg * 12 * 0.40;
-    const totalAnnualSavings = Math.round((feesAnnualized + subscriptionsAnnualizedTotal + microPotentialSavingsAnnual) * 100) / 100;
+    feesAndInterestTotal = round2(feesAndInterestTotal);
+    microExpensesTotal = round2(microExpensesTotal);
+    const feesAnnualized = round2(feesAndInterestTotal * 4);
+    const microMonthlyAvg = round2(microExpensesTotal / 3);
+    const microPotentialSavingsAnnual = round2(microMonthlyAvg * 12 * 0.40);
+    // Teto de sanidade: a economia potencial nunca passa do gasto anualizado
+    // observado nos próprios 90 dias (evita totais irreais tipo R$ 300 mil/ano).
+    const annualizedExpensesCap = round2(expenses90Total * 4);
+    const totalAnnualSavings = Math.min(
+      round2(feesAnnualized + subscriptionsAnnualizedTotal + microPotentialSavingsAnnual),
+      annualizedExpensesCap
+    );
 
     const prioritizedActions = [];
 
-    if (activeSubscriptions.length > 0) {
+    if (activeSubscriptions.length > 0 && subscriptionsAnnualizedTotal > 0) {
       const topSubsNames = activeSubscriptions.slice(0, 3).map((s) => s.cleanName).join(', ');
       prioritizedActions.push({
         id: 'action_subscriptions',
@@ -2507,7 +2536,7 @@
       });
     }
 
-    if (feesAndInterestTotal > 0) {
+    if (feesAndInterestTotal > 0 && feesAnnualized > 0) {
       prioritizedActions.push({
         id: 'action_fees',
         pillar: 'fees',
@@ -2521,7 +2550,7 @@
       });
     }
 
-    if (microExpensesCount > 0) {
+    if (microExpensesCount > 0 && microPotentialSavingsAnnual > 0) {
       prioritizedActions.push({
         id: 'action_micro',
         pillar: 'micro',
@@ -3287,7 +3316,10 @@
       byMerchant.get(key).push({ tx: l, nome });
     }
 
-    const KNOWN_SUB_RX = /NETFLIX|SPOTIFY|AMAZON\s*PRIME|PRIME\s*VIDEO|KINDLE|AWS|DISNEY|GLOBOPLAY|HBO|MAX\b|APPLE|ICLOUD|GOOGLE\s*ONE|YOUTUBE|OPENAI|CHATGPT|CLAUDE|CURSOR|ADOBE|CANVA|NOTION|MICROSOFT|OFFICE|SMART\s*FIT|GYMPASS|WELLHUB|TOTALPASS|BLUEFIT|VIVO|CLARO|TIM\b|OI\b|INTERNET|SEGURO|MELI\+|SEM\s*PARAR|VELOE|CONECTCAR|XBOX|PLAYSTATION|STEAM|ALURA|HOSTINGER/i;
+    const KNOWN_SUB_RX = /NETFLIX|SPOTIFY|AMAZON\s*PRIME|PRIME\s*VIDEO|KINDLE|AWS|DISNEY|GLOBOPLAY|HBO|MAX\b|APPLE|ICLOUD|GOOGLE\s*ONE|YOUTUBE|OPENAI|CHATGPT|CLAUDE|CURSOR|ADOBE|CANVA|NOTION|MICROSOFT|OFFICE|SMART\s*FIT|GYMPASS|WELLHUB|TOTALPASS|BLUEFIT|VIVO|CLARO|TIM\b|OI\b|INTERNET|SEGURO|MELI\+|XBOX|PLAYSTATION|STEAM|ALURA|HOSTINGER/i;
+    // Pedágio/transporte variável não é assinatura, mesmo repetindo todo mês
+    const VARIABLE_TRANSPORT_CATEGORIES = new Set(['Pedágio', 'Estacionamento', 'Uber / 99 / Táxi', 'Combustível']);
+    const VARIABLE_TRANSPORT_RX = /\b(?:PEDAGIO|PED[AÁ]GIO|SEM\s*PARAR|VELOE|CONECTCAR|ESTACIONAMENTO)\b/i;
     const NON_SUBSCRIPTION_DESC_RX = /\b(?:JUROS|IOF|TARIFA|MULTA|ENCARGO|ROTATIVO|CREDITO\s*PARCELADO|REMUNERACAO\s*APLICACAO|RENDIMENTO|SALARIO|PRO\s*LABORE|DECOLAR|AMAZONMKTPLC|AMAZON\s*MARKET|MERCADOLIVRE|MERCADO\s*LIVRE|ALIEXPRESS|SHOPEE|SHEIN|TIKTOK\s*SHOP|MAGALU|MAGAZINE\s*LUIZA|MOVIDA|RENTCARS|UNIDAS|LANCHONETE|CONVENIENCIA|SUPERMERCADO|ATACAD|SHOPPING|SAMSUNG|UBER|99APP|IFOOD|PIX\s*ENVIADO|PIX\s*AGENDADO|PIX\s*RECEBIDO)|LOCALIZA(?:FAST|BR|RAC|_|\b)|^\d{6,}/i;
     const NON_SUBSCRIPTION_CATEGORIES = new Set([
       'Supermercado', 'Atacado / Atacarejo', 'Feira Livre / Sacolão', 'Açougue / Hortifruti', 'Padaria',
@@ -3301,6 +3333,8 @@
     for (const [key, list] of byMerchant.entries()) {
       if (ignoredSet.has(key)) continue;
       if (list.some((e) => NON_SUBSCRIPTION_DESC_RX.test(String(e.tx.descricao || e.tx.description || '')))) continue;
+      if (list.some((e) => VARIABLE_TRANSPORT_RX.test(String(e.tx.descricao || e.tx.description || '')))) continue;
+      if (list.some((e) => VARIABLE_TRANSPORT_CATEGORIES.has(e.tx.cat || ''))) continue;
       list.sort((a, b) => String(a.tx.data).localeCompare(String(b.tx.data)));
       const distinctMonths = Array.from(new Set(list.map((e) => String(e.tx.data).slice(0, 7))));
       const isKnownSub = KNOWN_SUB_RX.test(key);
@@ -3356,9 +3390,15 @@
 
       const custoMensal = periodicidade === 'anual' ? round2(ultimoValor / 12) : ultimoValor;
       const custoAnual = periodicidade === 'anual' ? ultimoValor : round2(ultimoValor * 12);
-      const proximaCobrancaISO = periodicidade === 'anual'
+      // Próxima cobrança sempre hoje ou no futuro: avança ciclos até sair do passado
+      let proximaCobrancaISO = periodicidade === 'anual'
         ? addYearsClamped(latestTx.data, 1)
         : addMonthsClamped(latestTx.data, 1);
+      for (let ciclo = 2; proximaCobrancaISO < today.iso && ciclo <= 24; ciclo++) {
+        proximaCobrancaISO = periodicidade === 'anual'
+          ? addYearsClamped(latestTx.data, ciclo)
+          : addMonthsClamped(latestTx.data, ciclo);
+      }
 
       items.push({
         key,
