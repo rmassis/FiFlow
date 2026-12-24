@@ -1,11 +1,9 @@
-// UI Casa + Negócio: Hoje (ação primeiro + Casa × Negócio + O que vem aí;
-// o painel antigo vive recolhido em "Detalhes do mês" no index.html) e
-// página do espaço (espaco.html?espaco=casa|negocio). Lê a mesma store e
-// os mesmos seletores das outras telas — nenhum número inventado. Grava
-// só pela ação spaces-update do servidor (leitura fresca lá), nunca
-// sobrescrevendo a store inteira com a cópia da aba.
-// Privacidade: na página de um espaço, valores do outro não aparecem
-// (só a ponte); "ocultar valores" é lembrado por espaço no localStorage.
+// UI Casa + Empresa: resumo Casa x Empresa no topo do Painel Principal
+// (acao primeiro; cards/graficos/Radar/Copiloto atuais abaixo, sem
+// duplicar painel) e modulo Empresa (empresa.html). Casa/familia PF
+// continua nas telas atuais com abas Casa|Empresa. Le a mesma store e
+// os mesmos seletores das outras telas. Grava so pela acao
+// spaces-update do servidor (leitura fresca la).
 (function (global) {
   'use strict';
 
@@ -49,7 +47,7 @@
     },
     negocio: {
       icon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg>',
-      entrou: 'Recebeu', saiu: 'Gastou', sobrou: 'Sobrou do negócio'
+      entrou: 'Recebeu', saiu: 'Gastou', sobrou: 'Sobrou da empresa'
     }
   };
   function spaceBadge(spaceId, nome) {
@@ -135,12 +133,12 @@
       return { label: 'Identificar agora', effort: 'cerca de ' + minutos + ' min no total — dá para fazer aos poucos, sem pressa' };
     }
     if (action.kind === 'negocio-sem-contas') {
-      return { label: 'Atribuir uma conta ao Negócio', effort: 'leva 1 minuto e dá para desfazer' };
+      return { label: 'Atribuir uma conta à Empresa', effort: 'leva 1 minuto e dá para desfazer' };
     }
     return { label: 'Ver contas', effort: 'leva 1 minuto para conferir' };
   }
 
-  function renderHoje(container, store) {
+  function renderPainelResumo(container, store) {
     var model = SEL.buildNormalizedModel(store);
     var period = model.today.period;
     var resumo = SP.summarizeSpaces(model, store, { period: period });
@@ -178,10 +176,10 @@
 
     container.innerHTML =
       '<div class="' + CARD + '"><h2 class="' + TITLE + '">Precisa da sua ação agora</h2>' + actionsHtml + '</div>'
-      + '<h2 class="' + TITLE + ' mt-6 mb-3">Cenário geral — Casa × Negócio</h2>'
+      + '<h2 class="' + TITLE + ' mt-6 mb-3">Resumo — Casa × Empresa</h2>'
       + '<div class="grid grid-cols-1 gap-[24px] lg:grid-cols-2">'
-      + spaceCard(resumo.casa, 'espaco.html?espaco=casa', 'casa')
-      + spaceCard(resumo.negocio, 'espaco.html?espaco=negocio', 'negocio')
+      + spaceCard(resumo.casa, 'transaction.html?mundo=casa', 'casa')
+      + spaceCard(resumo.negocio, 'empresa.html', 'negocio')
       + '</div>' + upcomingHtml;
   }
 
@@ -196,7 +194,7 @@
       controls = '<select class="' + SELECT + '" data-tx-space="' + esc(tx.id) + '" aria-label="Espaço do lançamento">'
         + '<option value=""' + (override === '' ? ' selected' : '') + '>Segue a conta</option>'
         + '<option value="casa"' + (override === 'casa' ? ' selected' : '') + '>Casa</option>'
-        + '<option value="negocio"' + (override === 'negocio' ? ' selected' : '') + '>Negócio</option>'
+        + '<option value="negocio"' + (override === 'negocio' ? ' selected' : '') + '>Empresa</option>'
         + '</select>';
       if (tx.isTransfer) {
         controls += ' <button type="button" class="text-sm font-semibold text-success-300" data-mark-bridge="'
@@ -245,13 +243,13 @@
 
     var emptyState = summary.temContas ? '' :
       '<div class="' + CARD + ' mt-6"><h3 class="' + TITLE + '">'
-      + (spaceId === 'negocio' ? 'Seu Negócio ainda não tem contas' : 'Sua Casa ainda não tem contas')
+      + (spaceId === 'negocio' ? 'Sua Empresa ainda não tem contas' : 'Sua Casa ainda não tem contas')
       + '</h3><p class="' + MUTED + ' mt-1">Nada some: enquanto nenhuma conta for atribuída aqui, '
       + 'tudo continua na Casa e os totais de sempre são preservados. Atribua uma conta e veja '
-      + (spaceId === 'negocio' ? 'o negócio separado da casa' : 'a casa separada do negócio')
+      + (spaceId === 'negocio' ? 'o empresa separado da casa' : 'a casa separada do empresa')
       + ' — dá para mudar quando quiser.</p>'
       + '<a class="' + BTN + ' mt-3" href="#fiflow-contas-espaco">'
-      + (spaceId === 'negocio' ? 'Atribuir uma conta ao Negócio' : 'Atribuir uma conta à Casa')
+      + (spaceId === 'negocio' ? 'Atribuir uma conta à Empresa' : 'Atribuir uma conta à Casa')
       + '</a></div>';
 
     // Privacidade: conta do outro espaço aparece só para atribuir, sem valor.
@@ -267,7 +265,7 @@
         + '<span class="flex items-center gap-2">' + spaceBadge(current, SP.spaceName(current, store))
         + '<select class="' + SELECT + '" data-account-space="' + esc(acc.id) + '" aria-label="Espaço da conta">'
         + '<option value="casa"' + (current === 'casa' ? ' selected' : '') + '>Casa</option>'
-        + '<option value="negocio"' + (current === 'negocio' ? ' selected' : '') + '>Negócio</option>'
+        + '<option value="negocio"' + (current === 'negocio' ? ' selected' : '') + '>Empresa</option>'
         + '</select></span></li>';
     }).join('');
 
@@ -335,7 +333,7 @@
         + '<span class="text-bgray-900 dark:text-white">' + esc(cat) + '</span>'
         + '<select class="' + SELECT + '" data-category-space="' + esc(cat) + '" aria-label="Espaço da categoria">'
         + '<option value="casa"' + (current === 'casa' ? ' selected' : '') + '>Casa</option>'
-        + '<option value="negocio"' + (current === 'negocio' ? ' selected' : '') + '>Negócio</option>'
+        + '<option value="negocio"' + (current === 'negocio' ? ' selected' : '') + '>Empresa</option>'
         + '</select></li>';
     }).join('');
 
@@ -348,9 +346,9 @@
       + '<option value="retirada">Retirada do dono</option><option value="pro-labore">Pró-labore</option></select></label>'
       + '<p id="fiflow-bridge-preview" class="' + MUTED + ' w-full" aria-live="polite">'
       + 'Informe o valor para ver o efeito antes de salvar.</p>'
-      + '<button type="submit" class="' + BTN + '">Registrar retirada do Negócio para a Casa</button>'
+      + '<button type="submit" class="' + BTN + '">Registrar retirada da Empresa para a Casa</button>'
       + '<p class="' + MUTED + ' w-full">A ponte é só um rótulo entre espaços: não vira receita da Casa '
-      + 'nem despesa do Negócio, e não mexe no saldo das contas. Se a transferência já está no extrato, '
+      + 'nem despesa do Empresa, e não mexe no saldo das contas. Se a transferência já está no extrato, '
       + 'use “Marcar como retirada” no lançamento.</p></form>';
 
     container.innerHTML =
@@ -366,7 +364,7 @@
       + ' — do outro espaço, só a ponte.</p>'
       + emptyState
       + '<div class="mt-6 grid grid-cols-1 gap-[24px] lg:grid-cols-2">'
-      + spaceCard(summary, 'espaco.html?espaco=' + spaceId, spaceId)
+      + spaceCard(summary, spaceId === 'negocio' ? 'empresa.html' : 'transaction.html?mundo=casa', spaceId)
       + '<div class="' + CARD + '"><h3 class="' + TITLE + '">Ponte com o outro espaço</h3>'
       + '<p class="' + MUTED + ' mt-1">Retirada recebida: ' + money(spaceId, summary.ponteEntrada)
       + ' · Retirada enviada: ' + money(spaceId, summary.ponteSaida)
@@ -456,7 +454,7 @@
         }
         var efeitoNeste = spaceId === 'casa' ? amount : -amount;
         preview.textContent = 'Prévia: Casa +' + money('casa', amount)
-          + ' · Negócio −' + money('negocio', amount)
+          + ' · Empresa −' + money('negocio', amount)
           + ' · total geral não muda. Sobrou após a ponte aqui: '
           + money(spaceId, summary.sobrouAposPonte + efeitoNeste) + '.';
       }
@@ -471,7 +469,7 @@
           kind: String(data.get('kind') || 'retirada'),
           fromSpaceId: 'negocio',
           toSpaceId: 'casa'
-        }, 'Retirada registrada na ponte Negócio → Casa.');
+        }, 'Retirada registrada na ponte Empresa → Casa.');
       });
     }
   }
@@ -479,40 +477,29 @@
   function fixNavActive(spaceId) {
     document.querySelectorAll('#fiflow-mobile-bottom-nav a[data-nav-page]').forEach(function (link) {
       var href = link.getAttribute('href') || '';
-      link.classList.toggle('is-active', href.indexOf('espaco=' + spaceId) !== -1);
+      link.classList.toggle('is-active', spaceId === 'negocio' && href === 'empresa.html');
     });
     document.querySelectorAll('.sidebar-wrapper li.item, .sidebar-wrapper-collapse li.item').forEach(function (li) {
-      var link = li.querySelector('a[href*="espaco.html"]');
-      if (link) li.classList.toggle('active', (link.getAttribute('href') || '').indexOf('espaco=' + spaceId) !== -1);
+      var link = li.querySelector('a[href="empresa.html"]');
+      if (link) li.classList.toggle('active', spaceId === 'negocio');
     });
   }
 
   function init() {
-    var hoje = document.getElementById('fiflow-hoje');
-    var espaco = document.getElementById('fiflow-espaco');
-    // Gráficos hidratados dentro de "Detalhes do mês" nascem com largura 0
-    // enquanto recolhidos; ao abrir, avisa quem desenha para recalcular.
-    var detalhes = document.getElementById('fiflow-detalhes-mes');
-    if (detalhes) {
-      detalhes.addEventListener('toggle', function () {
-        if (detalhes.open) {
-          global.dispatchEvent(new Event('resize'));
-          global.dispatchEvent(new CustomEvent('fiflow:layout-changed'));
-        }
-      });
-    }
-    if (!hoje && !espaco) return;
+    var painel = document.getElementById('fiflow-painel-resumo');
+    var espaco = document.getElementById('fiflow-espaco') || document.getElementById('fiflow-empresa');
+    if (!painel && !espaco) return;
     var params = new URLSearchParams(global.location.search);
-    var spaceId = SP.normalizeSpaceId(params.get('espaco')) || 'casa';
+    var spaceId = document.getElementById('fiflow-empresa') ? 'negocio' : (SP.normalizeSpaceId(params.get('espaco')) || 'casa');
     if (espaco) fixNavActive(spaceId);
     fetchStore().then(function (store) {
-      if (hoje) renderHoje(hoje, store);
+      if (painel) renderPainelResumo(painel, store);
       if (espaco) renderEspaco(espaco, store, spaceId);
     }).catch(function () {
       var msg = '<div class="' + CARD + '"><p class="' + MUTED + '">Não consegui carregar seus dados agora. '
         + 'Se a sessão expirou, <a class="font-semibold text-success-300" href="signin.html">entre de novo</a> '
         + 'e volte — nada foi alterado.</p></div>';
-      if (hoje) hoje.innerHTML = msg;
+      if (painel) painel.innerHTML = msg;
       if (espaco) espaco.innerHTML = msg;
     });
   }

@@ -71,12 +71,12 @@ test('Open Finance: última atualização, autorização e revogar sem inventar 
   assert.match(data, /nunca movimenta seu dinheiro/);
 });
 
-test('transações: legenda Casa/Negócio/Ponte e vazio que convida', () => {
+test('transações: legenda Casa/Empresa/Ponte e vazio que convida', () => {
   assert.match(tx, /aria-label="Legenda dos espaços"/);
   assert.match(tx, />Casa</);
-  assert.match(tx, />Negócio</);
+  assert.match(tx, />Empresa</);
   assert.match(tx, />Ponte</);
-  assert.match(tx, /retirada entre Casa e Negócio, fora de receita e despesa/);
+  assert.match(tx, /retirada entre Casa e Empresa, fora de receita e despesa/);
   assert.match(tx, /Nenhum lançamento por aqui ainda/);
   assert.match(data, /Guardado por você:/);
   assert.match(data, /Ainda não sabemos o vencimento/);
@@ -87,7 +87,7 @@ test('copiloto: persona única, até 4 atalhos, placeholder e limite fiscal', ()
   assert.match(chat, /'Pergunte sobre seus números'/);
   assert.match(chat, /Sou seu \*\*Copiloto\*\*/);
   assert.doesNotMatch(chat, /Copiloto IA FiFlow|Motor ativo|Modo Analítico|Modo Agente/);
-  assert.match(chat, /dizendo \*\*de onde somei\*\* e se é da \*\*Casa\*\* ou do \*\*Negócio\*\*/);
+  assert.match(chat, /dizendo \*\*de onde somei\*\* e se é da \*\*Casa\*\* ou da \*\*Empresa\*\*/);
   assert.match(chat, /não apuro imposto nem substituo seu contador/);
   const chips = chat.slice(chat.indexOf('const DEFAULT_CHIPS'), chat.indexOf('const CATEGORY_BAR_COLORS'));
   assert.equal((chips.match(/label:/g) || []).length, 4);

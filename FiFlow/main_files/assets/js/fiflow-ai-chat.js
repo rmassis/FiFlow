@@ -4,16 +4,16 @@
   'use strict';
 
   // Atalhos: no máximo 4, em linguagem de gente. Cada pergunta pede a
-  // fonte e o espaço (Casa ou Negócio) na resposta.
+  // fonte e o espaço (Casa ou Empresa) na resposta.
   const DEFAULT_CHIPS = [
     {
       label: 'Quanto sobrou?',
-      prompt: 'Quanto sobrou neste mês na Casa e quanto sobrou no Negócio, sem misturar? Mostre de quais lançamentos você somou.',
+      prompt: 'Quanto sobrou neste mês na Casa e quanto sobrou na Empresa, sem misturar? Mostre de quais lançamentos você somou.',
       immediate: true
     },
     {
       label: 'O que vence em breve?',
-      prompt: 'Quais contas vencem em breve ou já venceram? Separe Casa e Negócio e mostre valor e data de cada uma.',
+      prompt: 'Quais contas vencem em breve ou já venceram? Separe Casa e Empresa e mostre valor e data de cada uma.',
       immediate: true
     },
     {
@@ -253,8 +253,8 @@
       role: 'assistant',
       text: [
         first ? `Olá, **${first}**! Sou seu **Copiloto**.` : 'Olá! Sou seu **Copiloto**.',
-        'Pergunte sobre seus números: respondo a partir dos seus lançamentos, dizendo **de onde somei** e se é da **Casa** ou do **Negócio** — sem misturar os dois.',
-        '- "Quanto sobrou na Casa e quanto sobrou no Negócio?"',
+        'Pergunte sobre seus números: respondo a partir dos seus lançamentos, dizendo **de onde somei** e se é da **Casa** ou da **Empresa** — sem misturar os dois.',
+        '- "Quanto sobrou na Casa e quanto sobrou na Empresa?"',
         '- "O que vence em breve?"',
         'Organizo e lembro; não apuro imposto nem substituo seu contador.'
       ].join('\n'),

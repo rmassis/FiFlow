@@ -9,20 +9,17 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
 
-test('Hoje: painel antigo recolhido em Detalhes do mês, fechado, IDs intactos', () => {
+test('Painel Principal: painel atual visível (sem Detalhes do mês), IDs intactos', () => {
   const index = read('index.html');
-  assert.match(index, /<details id="fiflow-detalhes-mes"[^>]*>/);
-  assert.doesNotMatch(index, /<details id="fiflow-detalhes-mes"[^>]*\bopen\b/);
-  assert.match(index, /Detalhes do mês/);
-  // ordem de leitura: Hoje -> Radar (acessível, fora do details) -> painel
-  const hoje = index.indexOf('id="fiflow-hoje"');
+  assert.doesNotMatch(index, /fiflow-detalhes-mes|Detalhes do mês/);
+  assert.match(index, /PAGE_TITLE="Painel Principal"/);
+  // ordem de leitura: resumo Casa x Empresa -> Radar -> painel atual
+  const resumo = index.indexOf('id="fiflow-painel-resumo"');
   const radar = index.indexOf('id="fiflow-proactive-radar"');
-  const detalhes = index.indexOf('id="fiflow-detalhes-mes"');
   const grid = index.indexOf('fiflow-dashboard-grid');
-  assert.ok(hoje >= 0 && hoje < radar && radar < detalhes && detalhes < grid,
-    `ordem quebrada: ${hoje},${radar},${detalhes},${grid}`);
+  assert.ok(resumo >= 0 && resumo < radar && radar < grid,
+    `ordem quebrada: ${resumo},${radar},${grid}`);
   assert.equal((index.match(/id="fiflow-proactive-radar"/g) || []).length, 1);
-  // nenhum ID que o JS hidrata foi removido ao recolher
   for (const id of ['totalEarn', 'totalSpending', 'totalGoal', 'fiflow-ai-savings-vault',
     'fiflowCashflowChartContainer', 'fiflowEfficiencyContainer', 'fiflow-ai-chat-card',
     'fiflow-ai-messages', 'fiflow-ai-form', 'fiflow-active-filters-bar']) {
@@ -32,16 +29,15 @@ test('Hoje: painel antigo recolhido em Detalhes do mês, fechado, IDs intactos',
   assert.doesNotMatch(index, /Cofre FiFlow IA/);
 });
 
-test('Hoje: ação com botão direto e esforço, acento ícone+nome, O que vem aí', () => {
+test('Painel: ação com botão direto e esforço, acento ícone+nome, O que vem aí', () => {
   const ui = read('assets/js/fiflow-spaces-ui.js');
   assert.match(ui, /Identificar agora/);
   assert.match(ui, /dá para fazer aos poucos/);
   assert.match(ui, /fiflow-space-badge--/);
   assert.match(ui, /fiflow-space-card--/);
   assert.match(ui, /O que vem aí/);
-  // gráficos dentro do details recalculam ao abrir
-  assert.match(ui, /fiflow-detalhes-mes/);
-  assert.match(ui, /fiflow:layout-changed/);
+  assert.match(ui, /Resumo — Casa × Empresa/);
+  assert.match(ui, /empresa\.html/);
 });
 
 test('Radar: precisa de você separado de organização, sem culpa nem medo', () => {
@@ -61,10 +57,10 @@ test('Radar: precisa de você separado de organização, sem culpa nem medo', ()
   assert.match(insights, /escapeHtml\(priority\.message\)/);
 });
 
-test('Espaço: linguagem Casa × Negócio e privacidade do outro espaço', () => {
+test('Empresa: linguagem Casa × Empresa e privacidade do outro espaço', () => {
   const ui = read('assets/js/fiflow-spaces-ui.js');
   assert.match(ui, /entrou: 'Entrou', saiu: 'Saiu', sobrou: 'Sobrou no mês'/);
-  assert.match(ui, /entrou: 'Recebeu', saiu: 'Gastou', sobrou: 'Sobrou do negócio'/);
+  assert.match(ui, /entrou: 'Recebeu', saiu: 'Gastou', sobrou: 'Sobrou da empresa'/);
   assert.match(ui, /valor do outro espaço — oculto aqui/);
   assert.match(ui, /só vê os valores de/);
   // ocultar valores lembrado por espaço
@@ -84,9 +80,9 @@ test('Espaço: recentes só passado/presente, orçamentos atenção + zerados re
   assert.match(ui, /limite que você definiu/);
 });
 
-test('Espaço: estado vazio do Negócio com CTA único e ponte com prévia', () => {
+test('Empresa: estado vazio da Empresa com CTA único e ponte com prévia', () => {
   const ui = read('assets/js/fiflow-spaces-ui.js');
-  assert.match(ui, /Atribuir uma conta ao Negócio/);
+  assert.match(ui, /Atribuir uma conta à Empresa/);
   assert.match(ui, /href="#fiflow-contas-espaco"/);
   assert.match(ui, /fiflow-bridge-preview/);
   assert.match(ui, /Prévia: Casa \+/);
@@ -112,6 +108,6 @@ test('Design tokens, contraste secundário, foco visível e acentos no Tailwind'
   assert.equal((tw.match(/220:/g) || []).length, 1);
 });
 
-test('build: ASSET_VERSION 2.87', () => {
-  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '2\.87'/);
+test('build: ASSET_VERSION 2.88', () => {
+  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '2\.88'/);
 });

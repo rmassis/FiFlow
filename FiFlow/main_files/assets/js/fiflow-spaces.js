@@ -26,7 +26,7 @@
   const DEFAULT_SPACE_ID = 'casa';
   const SPACE_DEFS = Object.freeze([
     Object.freeze({ id: 'casa', nome: 'Casa', descricao: 'Pessoa física' }),
-    Object.freeze({ id: 'negocio', nome: 'Negócio', descricao: 'MEI / autônomo' })
+    Object.freeze({ id: 'negocio', nome: 'Empresa', descricao: 'MEI / autônomo' })
   ]);
   const SPACE_IDS = SPACE_DEFS.map((s) => s.id);
 
@@ -348,9 +348,9 @@
       actions.push({
         kind: 'negocio-sem-contas',
         priority: 4,
-        title: 'Negócio ainda sem contas — atribua uma conta quando quiser separar',
+        title: 'Empresa ainda sem contas — atribua uma conta quando quiser separar',
         total: null,
-        href: 'espaco.html?espaco=negocio'
+        href: 'empresa.html'
       });
     }
     void accountsById;

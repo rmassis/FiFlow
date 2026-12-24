@@ -5,7 +5,7 @@
     freemium: Object.freeze({
       id: 'freemium',
       name: 'Grátis',
-      tagline: 'Casa e Negócio separados para começar',
+      tagline: 'Casa e Empresa separados para começar',
       monthlyPrice: 0,
       annualMonthlyEquivalent: 0,
       annualTotal: 0,
@@ -18,7 +18,7 @@
       hasAiConsultant: false,
       hasAdvancedSimulators: false,
       highlights: [
-        'Casa e Negócio separados, com ponte de retirada',
+        'Casa e Empresa separados, com ponte de retirada',
         'Hoje: o que vence, quanto falta e o que sobrou',
         'Lançamentos manuais e extrato OFX/CSV até 200/mês',
         'Sem cartão e sem conectar banco para começar'
@@ -40,7 +40,7 @@
       hasAiConsultant: false,
       hasAdvancedSimulators: false,
       highlights: [
-        'Tudo do Grátis, com Casa × Negócio',
+        'Tudo do Grátis, com Casa × Empresa',
         'Extrato OFX/CSV sem limite mensal',
         'Conexão automática com até 3 bancos ou cartões (só leitura)',
         'Inflação e juros (IPCA, Selic e CDI) para contexto'

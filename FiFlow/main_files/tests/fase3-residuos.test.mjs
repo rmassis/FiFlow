@@ -61,7 +61,7 @@ test('fonte única: projeção antiga não é atrasada no Hoje, Casa, Radar/bill
 test('links internos apontam para páginas existentes e legados redirecionam', () => {
   const known = new Set([
     '404.html', 'bills.html', 'budgets.html', 'categories.html', 'checkout.html',
-    'espaco.html', 'home.html', 'index.html', 'integrations.html', 'my-wallet.html',
+    'empresa.html', 'espaco.html', 'home.html', 'index.html', 'integrations.html', 'my-wallet.html',
     'notifications.html', 'oauth-complete.html', 'privacidade.html',
     'privacy-policy.html', 'settings.html', 'signin.html', 'signup.html',
     'sobre.html', 'termos.html', 'transaction.html'
@@ -96,12 +96,14 @@ test('links internos apontam para páginas existentes e legados redirecionam', (
   assert.equal(redirects['/categorias.html'], '/categories.html');
 });
 
-test('barra inferior: só o espaço atual fica ativo', () => {
+test('barra inferior: só a página atual fica ativa', () => {
   const main = read('assets/js/main.js');
   assert.match(main, /searchParams\.get\("espaco"\)/);
   assert.match(main, /linkSpace\.toLowerCase\(\) === currentSpace/);
   assert.match(main, /aria-current/);
   const sidebar = read('partials/sidebar.html');
-  assert.match(sidebar, /href="espaco\.html\?espaco=casa" data-nav-page="espaco\.html"/);
-  assert.match(sidebar, /href="espaco\.html\?espaco=negocio" data-nav-page="espaco\.html"/);
+  // barra mobile original restaurada; Empresa vive no menu completo
+  assert.match(sidebar, /href="index\.html" data-nav-page="index\.html"/);
+  assert.match(sidebar, /href="transaction\.html" data-nav-page="transaction\.html"/);
+  assert.doesNotMatch(sidebar, /espaco\.html/);
 });
