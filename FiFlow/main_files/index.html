@@ -21,20 +21,21 @@
       <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE=" active" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
       <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
 
-        <!-- @include partials/header.html PAGE_TITLE="Painel Principal" PAGE_SUBTITLE="Primeiro o que precisa de você, depois Casa × Empresa" HAS_HEADER_FILTERS="true" -->
+        <!-- @include partials/header.html PAGE_TITLE="Hoje" PAGE_SUBTITLE="Primeiro o que precisa de você, depois Casa × Negócio" HAS_HEADER_FILTERS="true" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-12 xl:pb-12">
           <!-- write your code here-->
-          <!-- Casa + Empresa: ação primeiro + resumo Casa × Empresa no topo do Painel (fiflow-spaces-ui.js) -->
-          <section id="fiflow-painel-resumo" class="mb-6">
-            <p class="text-sm text-bgray-500 dark:text-bgray-50">Carregando o resumo Casa × Empresa…</p>
+          <!-- Fase 3: Hoje = ação primeiro + cenário Casa × Negócio (fiflow-spaces-ui.js) -->
+          <section id="fiflow-hoje" class="mb-6">
+            <p class="text-sm text-bgray-500 dark:text-bgray-50">Carregando o seu dia…</p>
           </section>
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
-          <!-- Radar do Painel Principal -->
-          <div id="fiflow-proactive-radar" class="mb-6 w-full" data-fiflow-radar="true"></div>
           <div class="fiflow-dashboard-grid">
 
             <!-- Bloco de métricas superiores (Radar + 3 KPIs) -->
             <div class="fiflow-dash-metrics">
+              <!-- Radar Financeiro FiFlow (Análise Proativa Open Finance) -->
+              <div id="fiflow-proactive-radar" class="w-full" data-fiflow-radar="true"></div>
+
               <!-- total widget-->
               <div data-fiflow-kpi-row="true" class="w-full">
                 <div class="grid grid-cols-1 gap-[24px] lg:grid-cols-3">
@@ -47,11 +48,11 @@
                               <img src="./assets/images/icons/total-earn.svg" alt="Receitas do mês" />
                             </span>
                           </div>
-                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Entrou no mês</span>
+                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Receita do Mês</span>
                         </div>
                         <div class="shrink-0">
                           <span style="white-space: nowrap;"
-                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Este mês</span>
+                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Mês Vigente</span>
                         </div>
                       </div>
                       <div class="flex items-end justify-between gap-3">
@@ -96,11 +97,11 @@
                               <img src="./assets/images/icons/total-spending.svg" alt="Despesas do mês" />
                             </span>
                           </div>
-                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Saiu no mês</span>
+                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Despesa do Mês</span>
                         </div>
                         <div class="shrink-0">
                           <span style="white-space: nowrap;"
-                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Este mês</span>
+                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Mês Vigente</span>
                         </div>
                       </div>
                       <div class="flex items-end justify-between gap-3">
@@ -145,11 +146,11 @@
                               <img src="./assets/images/icons/total-savings.svg" alt="Economia do mês" />
                             </span>
                           </div>
-                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Sobrou no mês</span>
+                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Economia do Mês</span>
                         </div>
                         <div class="shrink-0">
                           <span style="white-space: nowrap;"
-                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Este mês</span>
+                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Mês Vigente</span>
                         </div>
                       </div>
                       <div class="flex items-end justify-between gap-3">
@@ -188,7 +189,7 @@
                         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                           <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
                         </svg>
-                        Guardado por você:
+                        Cofre FiFlow IA:
                       </span>
                       <span id="fiflow-ai-savings-vault" data-money="true" class="font-bold tabular-nums text-success-300">R$ 0,00</span>
                     </div>
@@ -207,7 +208,7 @@
                 <div class="fiflow-chart-card-header">
                   <div>
                     <h3 class="fiflow-chart-card-title">
-                      Entradas e saídas do mês
+                      Fluxo de Caixa Mensal
                     </h3>
                     <p id="fiflowCashflowSubtitle" class="fiflow-chart-card-subtitle">
                       Entradas vs. Saídas
@@ -246,13 +247,13 @@
                     </div>
                     <div class="fiflow-ai-title-wrap">
                       <div class="fiflow-ai-title-row">
-                        <h3 class="fiflow-ai-title text-bgray-900 dark:text-white">Copiloto — pergunte sobre seus números</h3>
+                        <h3 class="fiflow-ai-title text-bgray-900 dark:text-white">Copiloto IA</h3>
                         <span id="fiflow-ai-status-pill" class="fiflow-ai-status-pill" title="Conectado aos seus dados financeiros">
                           <span class="fiflow-ai-status-dot"></span>
                           Online
                         </span>
                       </div>
-                      <p class="fiflow-ai-subtitle">Ele mostra de onde veio cada número</p>
+                      <p class="fiflow-ai-subtitle">Análises visuais e tarefas</p>
                     </div>
                   </div>
                   <div class="fiflow-ai-header-actions">
@@ -302,7 +303,7 @@
                   <div class="fiflow-ai-input-row">
                     <textarea id="fiflow-ai-input" class="fiflow-ai-input" rows="1"
                       aria-label="Pergunte ao Copiloto financeiro"
-                      placeholder="Ex.: quanto gastamos com mercado este mês?"></textarea>
+                      placeholder="Pergunte aos seus dados ou peça um gráfico/tarefa..."></textarea>
                     <button type="submit" id="fiflow-ai-send-btn" class="fiflow-ai-send-btn" title="Enviar mensagem" aria-label="Enviar mensagem ao Copiloto">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M22 2L11 13" />

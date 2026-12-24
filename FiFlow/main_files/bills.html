@@ -21,7 +21,7 @@
       <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE=" active" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
       <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
 
-        <!-- @include partials/header.html PAGE_TITLE="Contas a pagar" PAGE_SUBTITLE="O que vence, o que já foi pago e o que vem aí — Casa e Empresa sem misturar" HAS_HEADER_FILTERS="true" -->
+        <!-- @include partials/header.html PAGE_TITLE="Contas a pagar" PAGE_SUBTITLE="Acompanhe seus vencimentos e contas recorrentes" HAS_HEADER_FILTERS="true" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
           <!-- Barra de abas internas: Contas a pagar / Assinaturas e recorrências -->
@@ -65,7 +65,7 @@
                   <p id="fiflow-bills-kpi-open"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Ainda falta pagar neste período
+                    Total em aberto no período selecionado
                   </p>
                 </div>
               </div>
@@ -92,7 +92,7 @@
                   <p id="fiflow-bills-kpi-paid"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Contas já pagas neste período
+                    Contas já quitadas no período
                   </p>
                 </div>
               </div>
@@ -103,10 +103,10 @@
                 <div class="flex items-center space-x-[7px]">
                   <div class="icon">
                     <span>
-                      <img src="./assets/images/icons/total-savings.svg" alt="Contas vencidas" />
+                      <img src="./assets/images/icons/total-savings.svg" alt="Contas atrasadas" />
                     </span>
                   </div>
-                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Vencidas</span>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Atrasadas</span>
                 </div>
                 <div>
                   <span id="fiflow-bills-kpi-overdue-badge"
@@ -119,7 +119,7 @@
                   <p id="fiflow-bills-kpi-overdue"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Venceram e ainda não foram pagas
+                    Vencimentos em atraso até hoje
                   </p>
                 </div>
               </div>
@@ -175,7 +175,7 @@
                     <tr>
                       <td colspan="6"
                         class="px-4 py-12 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-                        Nenhuma conta por aqui ainda. Clique em "+ Nova conta a pagar" para cadastrar o próximo vencimento — nada foi apagado.
+                        Nenhuma conta a pagar cadastrada para os filtros selecionados. Clique em "+ Nova conta a pagar" para cadastrar um vencimento.
                       </td>
                     </tr>
                   </tbody>
@@ -232,7 +232,7 @@
                 <div class="flex items-end justify-between">
                   <div class="flex-1">
                     <p id="fiflow-subs-kpi-monthly" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
-                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Quanto essas cobranças somam por mês</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Equivalente mensal das cobranças recorrentes</p>
                   </div>
                 </div>
               </div>
@@ -241,19 +241,19 @@
                   <div class="flex items-center space-x-[7px]">
                     <div class="icon">
                       <span>
-                        <img src="./assets/images/icons/total-earn.svg" alt="Se repetir o ano todo" />
+                        <img src="./assets/images/icons/total-earn.svg" alt="Custo anualizado" />
                       </span>
                     </div>
-                    <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Se repetir o ano todo</span>
+                    <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Custo anual (12×)</span>
                   </div>
                   <div>
-                    <span class="rounded bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">12 meses</span>
+                    <span class="rounded bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-700 dark:bg-amber-400/10 dark:text-amber-300">Impacto anual</span>
                   </div>
                 </div>
                 <div class="flex items-end justify-between">
                   <div class="flex-1">
                     <p id="fiflow-subs-kpi-annual" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
-                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Se os valores continuarem os mesmos por 12 meses</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Projeção de 12 meses mantendo os valores atuais</p>
                   </div>
                 </div>
               </div>
@@ -268,13 +268,13 @@
                     <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Alertas</span>
                   </div>
                   <div>
-                    <span class="rounded bg-error-50 px-2 py-0.5 text-xs font-bold text-error-300 dark:bg-error-500/10">Preço subiu ou cobrou 2×</span>
+                    <span class="rounded bg-error-50 px-2 py-0.5 text-xs font-bold text-error-300 dark:bg-error-500/10">Reajuste / Duplicidade</span>
                   </div>
                 </div>
                 <div class="flex items-end justify-between">
                   <div class="flex-1">
                     <p id="fiflow-subs-kpi-alerts" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">0</p>
-                    <p id="fiflow-subs-kpi-alerts-desc" class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Preço que subiu ou cobrança repetida — confira se foi você mesmo</p>
+                    <p id="fiflow-subs-kpi-alerts-desc" class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Aumentos de preço ou cobranças duplicadas</p>
                   </div>
                 </div>
               </div>
@@ -292,7 +292,7 @@
                       class="w-full border-none bg-bgray-100 px-0 text-sm text-bgray-700 placeholder:text-bgray-500 focus:outline-none focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
                   </div>
                 </div>
-                <p class="text-xs text-bgray-500 dark:text-bgray-50">O FiFlow reconheceu estas cobranças nos seus lançamentos dos últimos 12 meses.</p>
+                <p class="text-xs text-bgray-500 dark:text-bgray-50">Detectadas automaticamente nos últimos 12 meses de transações efetivadas.</p>
               </div>
 
               <div class="table-content w-full overflow-x-auto">
@@ -301,16 +301,16 @@
                     <tr class="border-b border-bgray-300 dark:border-darkblack-400">
                       <th class="py-3.5 pr-3 text-sm font-semibold text-bgray-600 dark:text-bgray-50">Serviço</th>
                       <th class="px-2.5 py-3.5 text-sm font-semibold text-bgray-600 dark:text-bgray-50">Conta / Cartão</th>
-                      <th class="px-2.5 py-3.5 text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">De quanto em quanto tempo</th>
+                      <th class="px-2.5 py-3.5 text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">Periodicidade</th>
                       <th class="px-2.5 py-3.5 text-right text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">Valor atual</th>
-                      <th class="px-2.5 py-3.5 text-right text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">No ano (12×)</th>
-                      <th class="px-2.5 py-3.5 text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">Próxima cobrança</th>
+                      <th class="px-2.5 py-3.5 text-right text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">Anual (12×)</th>
+                      <th class="px-2.5 py-3.5 text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">Próx. cobrança</th>
                       <th class="py-3.5 pl-2.5 text-right text-sm font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap">Ações</th>
                     </tr>
                   </thead>
                   <tbody id="fiflow-subs-tbody">
                     <tr>
-                      <td colspan="7" class="py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma assinatura reconhecida nos últimos 12 meses. Quando uma cobrança se repetir, ela aparece aqui.</td>
+                      <td colspan="7" class="py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma assinatura recorrente detectada nos últimos 12 meses.</td>
                     </tr>
                   </tbody>
                 </table>
@@ -447,7 +447,7 @@
                       </li>
                       <li data-bill-status="aberta"
                         class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
-                        Prevista
+                        Aberta
                       </li>
                       <li data-bill-status="paga"
                         class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
@@ -455,7 +455,7 @@
                       </li>
                       <li data-bill-status="atrasada"
                         class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
-                        Vencida
+                        Atrasada
                       </li>
                     </ul>
                   </div>
