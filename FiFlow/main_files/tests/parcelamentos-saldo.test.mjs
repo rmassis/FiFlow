@@ -126,3 +126,95 @@ test('compras distintas do mesmo estabelecimento com valores diferentes não col
   assert.equal(r.itens.length, 2);
   assert.equal(r.saldoParceladoTotal, 260);
 });
+
+// Evidência real 24/12/2026 (Parcelamentos, saldo total R$ 9.587,30 em
+// 14 linhas): MOVIDA em 4 linhas no mesmo cartão. Contratos mensais
+// sucessivos são plausíveis e não há evidência forte de duplicidade
+// (a parcela de R$ 886,19 aparece com 2 restantes num nome e 1 no
+// outro): as 4 linhas e os saldos têm de ser preservados, distinguidas
+// pelo detalhe (origem/cartão/próxima parcela/restantes).
+test('MOVIDA em 4 linhas (evidência 24/12): preserva linhas e saldos, com detalhe que distingue', () => {
+  const L = [];
+  // MOVIDA RAC GOT6 — 9 restantes x R$ 211,18 = R$ 1.900,62
+  for (let i = 0; i < 9; i += 1) {
+    const ano = 2027 + Math.floor(i / 12);
+    const mes = String((i % 12) + 1).padStart(2, '0');
+    L.push(tx(`${ano}-${mes}-10`, 'MOVIDA RAC GOT6', 211.18));
+  }
+  // MOVIDA PARTICIPACOES — 2 restantes x R$ 886,19 = R$ 1.772,38
+  L.push(tx('2027-01-10', 'MOVIDA PARTICIPACOES', 886.19));
+  L.push(tx('2027-02-10', 'MOVIDA PARTICIPACOES', 886.19));
+  // MOVIDA RAC GOT6 — 1 restante x R$ 886,19 (mesmo valor, outro nome/restantes)
+  L.push(tx('2027-01-10', 'MOVIDA RAC GOT6', 886.19));
+  // MOVIDA RAC GOT6 — 1 restante x R$ 531,64
+  L.push(tx('2027-01-10', 'MOVIDA RAC GOT6', 531.64));
+
+  const r = S.selectInstallmentsOverview(model(L), REF);
+  const movida = r.itens.filter((i) => i.estabelecimento.toUpperCase().includes('MOVIDA'));
+  assert.equal(movida.length, 4);
+  assert.deepEqual(
+    movida.map((i) => [i.estabelecimento, i.parcelasRestantes, i.valorParcela, i.saldoRestante]),
+    [
+      ['MOVIDA RAC GOT6', 9, 211.18, 1900.62],
+      ['MOVIDA PARTICIPACOES', 2, 886.19, 1772.38],
+      ['MOVIDA RAC GOT6', 1, 886.19, 886.19],
+      ['MOVIDA RAC GOT6', 1, 531.64, 531.64]
+    ]
+  );
+  assert.equal(r.saldoParceladoTotal, 5090.83);
+  // Cada linha se distingue sem apagar saldo: origem, cartão, próxima
+  // parcela e restantes no detalhe; os dois R$ 886,19 diferem nele.
+  for (const i of movida) {
+    assert.equal(i.origem, 'fatura_futura');
+    assert.equal(i.proximaParcelaMes, '2027-01');
+    assert.match(i.detalheDistincao, /Fatura futura · Cartão · próxima parcela jan\/2027 · \d+ restante/);
+  }
+  const iguais886 = movida.filter((i) => i.valorParcela === 886.19);
+  assert.equal(iguais886.length, 2);
+  assert.notEqual(iguais886[0].detalheDistincao, iguais886[1].detalheDistincao);
+  assert.match(iguais886[0].detalheDistincao, /2 restantes/);
+  assert.match(iguais886[1].detalheDistincao, /1 restante/);
+});
+
+test('contratos distintos mesmo nome/valor/cartão com total e atual diferentes não colapsam', () => {
+  // Dois grupos explícitos MOVIDA RAC GOT6 de R$ 886,19: um 1/2 (1
+  // restante) e outro 0/3 (3 restantes) — a chave antiga (cartão + nome
+  // contido + valor) apagava o segundo e o saldo dele.
+  const grupos = [
+    {
+      id: 'g-movida-a', descricao: 'MOVIDA RAC GOT6', contaId: 'cc1',
+      valorParcela: 886.19, totalParcelas: 2, primeiraData: '2026-12-10',
+      parcelas: [tx('2026-12-10', 'MOVIDA RAC GOT6', 886.19, { grupoParcelaId: 'g-movida-a', numeroParcela: 1 })]
+    },
+    {
+      id: 'g-movida-b', descricao: 'MOVIDA RAC GOT6', contaId: 'cc1',
+      valorParcela: 886.19, totalParcelas: 3, primeiraData: '2027-01-10', parcelas: []
+    }
+  ];
+  const r = S.selectInstallmentsOverview(model([], grupos), REF);
+  assert.equal(r.itens.length, 2);
+  assert.equal(r.saldoParceladoTotal, 3544.76);
+  assert.deepEqual(r.itens.map((i) => i.detalheDistincao).sort(), [
+    'Grupo explícito · Cartão · próxima parcela jan/2027 · parcela 0/3 (3 restantes)',
+    'Grupo explícito · Cartão · próxima parcela jan/2027 · parcela 1/2 (1 restante)'
+  ]);
+});
+
+test('alias entre origens com evidência forte deduplica (mesmo valor/mês/restantes)', () => {
+  // Mesmo contrato visto como grupo "MOVIDA PARTICIPACOES" e como
+  // fatura futura "MOVIDA RAC GOT6": mesmo cartão, R$ 886,19, próxima
+  // parcela jan/2027 e 2 restantes nas duas origens = duplicidade.
+  const grupo = {
+    id: 'g-movida-alias', descricao: 'MOVIDA PARTICIPACOES', contaId: 'cc1',
+    valorParcela: 886.19, totalParcelas: 2, primeiraData: '2027-01-10', parcelas: []
+  };
+  const L = [
+    tx('2027-01-10', 'MOVIDA RAC GOT6', 886.19),
+    tx('2027-02-10', 'MOVIDA RAC GOT6', 886.19)
+  ];
+  const r = S.selectInstallmentsOverview(model(L, [grupo]), REF);
+  assert.equal(r.itens.length, 1);
+  assert.equal(r.itens[0].origem, 'grupo');
+  assert.equal(r.itens[0].saldoRestante, 1772.38);
+  assert.equal(r.saldoParceladoTotal, 1772.38);
+});

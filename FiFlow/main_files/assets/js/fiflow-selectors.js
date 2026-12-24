@@ -3595,24 +3595,86 @@
 
     // Dedupe entre origens: o mesmo parcelamento pode vir como grupo
     // explícito, detecção "X/Y" e cluster de fatura futura (ex.: MOVIDA
-    // aparecia duas vezes e dobrava o saldo). Mesmo cartão + mesmo
-    // estabelecimento (grafia dobrada/contida) + mesmo valor de parcela
-    // é o mesmo parcelamento; a origem mais confiável (explícito >
-    // detectado > fatura futura) é a que fica.
+    // aparecia duas vezes e dobrava o saldo); a origem mais confiável
+    // (explícito > detectado > fatura futura) é a que fica. Mas mesmo
+    // cartão + nome contido + mesmo valor NÃO basta quando há evidência
+    // que distingue contratos (total de parcelas ou parcela atual
+    // diferentes; na mesma origem, também próximo mês ou restantes
+    // diferentes): contratos mensais sucessivos do mesmo estabelecimento
+    // (ex.: locação MOVIDA renovada todo mês) são distintos e não podem
+    // colapsar nem sumir do saldo.
+    // Grafias-alias do mesmo estabelecimento ("MOVIDA RAC GOT6" x
+    // "MOVIDA PARTICIPACOES": nenhuma contém a outra, só o primeiro token
+    // coincide) só deduplicam com evidência forte entre origens
+    // diferentes: mesmo cartão, mesmo valor, mesmo próximo mês e mesmos
+    // restantes (ou mesma parcela atual/total). Sem isso, ficam as duas
+    // linhas, distinguidas pelo detalheDistincao — nunca apagar saldo
+    // por semelhança de nome/valor.
     const foldName = (v) => foldSearchText(v);
-    const isSameInstallment = (existing, cartaoId, estabelecimento, valorParcela) => {
-      if (String(existing.cartaoId || '') !== String(cartaoId || '')) return false;
-      const a = foldName(existing.estabelecimento);
-      const b = foldName(estabelecimento);
-      if (!a || !b) return false;
-      const sameName = a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b));
-      if (!sameName) return false;
-      const va = Number(existing.valorParcela) || 0;
-      const vb = Number(valorParcela) || 0;
-      return va > 0 && vb > 0 && Math.abs(va - vb) <= Math.max(0.02, va * 0.01);
+    const ORIGEM_LABELS = {
+      grupo: 'Grupo explícito',
+      detectado: 'Detectado na fatura (X/Y)',
+      fatura_futura: 'Fatura futura'
     };
-    const alreadyListed = (cartaoId, estabelecimento, valorParcela) =>
-      Array.from(itemsMap.values()).some((it) => isSameInstallment(it, cartaoId, estabelecimento, valorParcela));
+    const MESES_PT = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+    const fmtMes = (period) => {
+      const m = /^(\d{4})-(\d{2})$/.exec(String(period || ''));
+      return m ? `${MESES_PT[Number(m[2]) - 1] || m[2]}/${m[1]}` : null;
+    };
+    // Rótulo que distingue linhas parecidas na tela: origem, cartão,
+    // próximo vencimento e parcela atual/total (ou restantes).
+    const installmentDetail = (it) => {
+      const parts = [ORIGEM_LABELS[it.origem] || it.origem || 'Origem não informada'];
+      if (it.cartaoNome) parts.push(it.cartaoNome);
+      const prox = fmtMes(it.proximaParcelaMes);
+      if (prox) parts.push(`próxima parcela ${prox}`);
+      if (it.parcelaAtual !== null && it.parcelaAtual !== undefined && it.totalParcelas) {
+        parts.push(`parcela ${it.parcelaAtual}/${it.totalParcelas} (${it.parcelasRestantes} restante${it.parcelasRestantes === 1 ? '' : 's'})`);
+      } else {
+        parts.push(`${it.parcelasRestantes} restante${it.parcelasRestantes === 1 ? '' : 's'}`);
+      }
+      return parts.join(' · ');
+    };
+    const isSameInstallment = (existing, candidate) => {
+      if (String(existing.cartaoId || '') !== String(candidate.cartaoId || '')) return false;
+      const va = Number(existing.valorParcela) || 0;
+      const vb = Number(candidate.valorParcela) || 0;
+      if (!(va > 0 && vb > 0 && Math.abs(va - vb) <= Math.max(0.02, va * 0.01))) return false;
+      const a = foldName(existing.estabelecimento);
+      const b = foldName(candidate.estabelecimento);
+      if (!a || !b) return false;
+      const containedName = a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b));
+      const firstToken = (v) => v.split(' ')[0] || '';
+      const aliasName = !containedName
+        && firstToken(a).length >= 4 && firstToken(a) === firstToken(b);
+      if (!containedName && !aliasName) return false;
+      const known = (v) => v !== null && v !== undefined && v !== '';
+      // Evidência que distingue contratos: não colapsar.
+      if (known(existing.totalParcelas) && known(candidate.totalParcelas)
+        && Number(existing.totalParcelas) !== Number(candidate.totalParcelas)) return false;
+      if (known(existing.parcelaAtual) && known(candidate.parcelaAtual)
+        && Number(existing.parcelaAtual) !== Number(candidate.parcelaAtual)) return false;
+      if (existing.origem && existing.origem === candidate.origem) {
+        // Mesma origem usa a mesma convenção de datas/contagem: próximo
+        // mês ou restantes diferentes são contratos distintos (ids/chaves
+        // distintos já nasceram separados nessa origem).
+        if (known(existing.proximaParcelaMes) && known(candidate.proximaParcelaMes)
+          && existing.proximaParcelaMes !== candidate.proximaParcelaMes) return false;
+        if (known(existing.parcelasRestantes) && known(candidate.parcelasRestantes)
+          && Number(existing.parcelasRestantes) !== Number(candidate.parcelasRestantes)) return false;
+      }
+      if (containedName) return true;
+      // Alias: só com evidência forte entre origens diferentes.
+      if (!existing.origem || !candidate.origem || existing.origem === candidate.origem) return false;
+      if (!known(existing.proximaParcelaMes) || existing.proximaParcelaMes !== candidate.proximaParcelaMes) return false;
+      const sameRestantes = known(existing.parcelasRestantes) && known(candidate.parcelasRestantes)
+        && Number(existing.parcelasRestantes) === Number(candidate.parcelasRestantes);
+      const sameParcela = known(existing.totalParcelas) && known(candidate.totalParcelas)
+        && known(existing.parcelaAtual) && known(candidate.parcelaAtual);
+      return sameRestantes || sameParcela;
+    };
+    const alreadyListed = (candidate) =>
+      Array.from(itemsMap.values()).some((it) => isSameInstallment(it, candidate));
 
     // 1. Grupos explícitos (store.installmentGroups)
     for (const g of model.gruposParcela || []) {
@@ -3645,8 +3707,18 @@
           : today.period);
       const mesConclusao = addMonthsToPeriod(basePeriod, parcelasRestantes);
       const estClean = cleanBankDescription(g.descricao || 'Compra parcelada').cleanName || g.descricao;
-      if (alreadyListed(g.contaId, estClean, valorParcela)) continue;
-      const key = `${g.contaId}::${estClean.toLowerCase()}::${totalParcelas}`;
+      // Próxima parcela: mês seguinte à última paga; sem nenhuma paga,
+      // o mês da primeira parcela (basePeriod já é esse mês). Sem data
+      // conhecida, null — não inventar vencimento.
+      const proximaParcelaMes = parcelasRestantes <= 0 ? null
+        : (latestPaid ? addMonthsToPeriod(basePeriod, 1)
+          : ((g.primeiraData && /^\d{4}-\d{2}/.test(g.primeiraData)) ? basePeriod : null));
+      const candidate = {
+        cartaoId: String(g.contaId || ''), estabelecimento: estClean, valorParcela,
+        parcelaAtual, totalParcelas, parcelasRestantes, proximaParcelaMes, origem: 'grupo'
+      };
+      if (alreadyListed(candidate)) continue;
+      const key = `${g.contaId}::${estClean.toLowerCase()}::${totalParcelas}::${g.id || proximaParcelaMes || ''}`;
 
       itemsMap.set(key, {
         id: g.id,
@@ -3663,7 +3735,9 @@
         saldoRestante: round2(valorParcela * parcelasRestantes),
         ultimoMesLancado: basePeriod,
         mesConclusao,
-        origem: 'grupo'
+        proximaParcelaMes,
+        origem: 'grupo',
+        origemLabel: ORIGEM_LABELS.grupo
       });
     }
 
@@ -3710,7 +3784,6 @@
       const acc = accById.get(String(tx.contaId));
       const valorParcela = round2(tx.valor || 0);
       if (valorParcela <= 0) continue;
-      if (alreadyListed(tx.contaId, refEntry.estClean, valorParcela)) continue;
 
       const futureByMes = {};
       let futureSum = 0;
@@ -3742,6 +3815,15 @@
 
       const calcEndMes = addMonthsToPeriod(ultimoMesLancado, parcelasRestantes);
       const mesConclusao = (maxFutureMes && maxFutureMes > calcEndMes) ? maxFutureMes : calcEndMes;
+      const proximaParcelaMes = futureList.length > 0
+        ? ((futureList[0].tx.period && /^\d{4}-\d{2}$/.test(futureList[0].tx.period))
+          ? futureList[0].tx.period
+          : (String(futureList[0].tx.data || '').slice(0, 7) || addMonthsToPeriod(ultimoMesLancado, 1)))
+        : addMonthsToPeriod(ultimoMesLancado, 1);
+      if (alreadyListed({
+        cartaoId: String(tx.contaId || ''), estabelecimento: refEntry.estClean, valorParcela,
+        parcelaAtual, totalParcelas, parcelasRestantes, proximaParcelaMes, origem: 'detectado'
+      })) continue;
 
       itemsMap.set(key, {
         id: `auto-inst-${tx.id}`,
@@ -3761,7 +3843,9 @@
         futureCount: futureList.length,
         maxFutureMes,
         mesConclusao,
-        origem: 'detectado'
+        proximaParcelaMes,
+        origem: 'detectado',
+        origemLabel: ORIGEM_LABELS.detectado
       });
     }
 
@@ -3793,7 +3877,11 @@
       const fList = Array.from(byPeriod.values());
       fList.sort((a, b) => a.period.localeCompare(b.period));
       const first = fList[0];
-      if (alreadyListed(first.tx.contaId, first.estClean, first.val)) continue;
+      if (alreadyListed({
+        cartaoId: String(first.tx.contaId || ''), estabelecimento: first.estClean, valorParcela: first.val,
+        parcelaAtual: null, totalParcelas: null, parcelasRestantes: fList.length,
+        proximaParcelaMes: first.period, origem: 'fatura_futura'
+      })) continue;
       const acc = accById.get(String(first.tx.contaId));
       const futureByMes = {};
       let saldoRestante = 0;
@@ -3826,13 +3914,16 @@
         futureCount: parcelasRestantes,
         maxFutureMes,
         mesConclusao: maxFutureMes,
-        origem: 'fatura_futura'
+        proximaParcelaMes: first.period,
+        origem: 'fatura_futura',
+        origemLabel: ORIGEM_LABELS.fatura_futura
       });
     }
 
     const itens = Array.from(itemsMap.values())
       .filter((it) => it.parcelasRestantes > 0)
       .sort((a, b) => b.saldoRestante - a.saldoRestante || b.valorParcela - a.valorParcela);
+    for (const it of itens) it.detalheDistincao = installmentDetail(it);
 
     const saldoParceladoTotal = round2(itens.reduce((s, it) => s + it.saldoRestante, 0));
     const saldoRestantePorCartao = {};
