@@ -4089,7 +4089,7 @@
     for (const grp of CATEGORY_GROUPS) {
       const isIncomeGroup = String(grp.group || '').includes('Receitas');
       for (const item of grp.items) {
-        const defaultGrupo = NEUTRAL_CATEGORIES.has(item)
+        const defaultGrupo = Array.from(NEUTRAL_CATEGORIES).some((n) => normalizeSearchFold(n) === normalizeSearchFold(item))
           ? 'neutras'
           : (isIncomeGroup
             ? 'receitas'
@@ -9327,7 +9327,7 @@ ${userName}`;
     if (grpBadgeEl) grpBadgeEl.textContent = EXPENSE_GROUP_DISPLAY_LABELS[catMeta.grupo] || 'Despesas variáveis';
     if (metaEl) {
       const pLabel = getCategoriesPeriodLabel(state.categoriesPeriod);
-      const neutralSuffix = catMeta.grupo === 'neutras' ? ' • Neutra (não entra nas despesas)' : '';
+      const neutralSuffix = catMeta.grupo === 'neutras' ? ' • Neutra (não entra em receitas/despesas)' : '';
       metaEl.textContent = `${catTxs.length} ${catTxs.length === 1 ? 'lançamento' : 'lançamentos'} • ${pLabel}${neutralSuffix}`;
     }
     if (totalEl) {
@@ -9733,7 +9733,17 @@ ${userName}`;
     const periodTxs = filterTransactionsByCategoryPeriod(analytics?.transactions || [], state.categoriesPeriod);
     const aggByCat = new Map();
     for (const t of periodTxs) {
-      const k = String(t.cat || 'Outros').trim().toLowerCase();
+      // Transferência interna é flag estrutural: mesmo com categoria
+      // genérica ('Outros'), não infla receita/despesa da categoria —
+      // agrega na neutra canônica pelo sinal.
+      const isNeutralTx = Boolean(t.isTransfer || t.tipo === 'transferencia' || t.flowType === 'neutral');
+      const rawCat = String(t.cat || 'Outros').trim();
+      const alreadyNeutralCat = Array.from(NEUTRAL_CATEGORIES)
+        .some((n) => normalizeSearchFold(n) === normalizeSearchFold(rawCat));
+      const catName = (isNeutralTx && !alreadyNeutralCat)
+        ? ((Number(t.signedDisplayAmount) || 0) >= 0 ? 'Transferência Recebida' : 'Transferência Enviada')
+        : rawCat;
+      const k = catName.toLowerCase();
       if (!aggByCat.has(k)) aggByCat.set(k, { txs: [], signedSum: 0 });
       const entry = aggByCat.get(k);
       entry.txs.push(t);
@@ -9780,7 +9790,7 @@ ${userName}`;
           const groupLabel = EXPENSE_GROUP_DISPLAY_LABELS[c.grupo] || 'Despesas variáveis';
           const isPositive = !isNeutral && ((c.grupo === 'receitas' && c.signedSum >= 0) || c.signedSum > 0);
           const valCls = isNeutral ? 'text-bgray-600 dark:text-bgray-50' : (isPositive ? 'text-success-300' : 'text-bgray-900 dark:text-white');
-          const neutralNote = isNeutral ? ' • fora das despesas' : '';
+          const neutralNote = isNeutral ? ' • fora de receitas/despesas' : '';
           const archivedBadge = c.archived
             ? `<span class="rounded-full bg-bgray-200 px-2 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-400 dark:text-bgray-50">Arquivada</span>`
             : '';

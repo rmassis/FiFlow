@@ -102,22 +102,34 @@
     return false;
   }
 
+  // Transferência interna é decisão estrutural (flag/par/tipo), não grafia
+  // de categoria: a categoria só entra como fallback dobrado (sem acento,
+  // caixa ou espaço duplicado), para legado sem flag não inflar
+  // receita/despesa por uma grafia fora da lista exata.
   function isTransferTransaction(tx, isYield) {
     if (isYield) return false;
-    if (tx?.tipo === 'transferencia') return true;
-    if (tx?.isTransfer || tx?.transferenciaParId) return true;
-    if (tx?.transferPairId && String(tx.transferPairId).includes('encontro')) return true;
-    const cat = String(tx?.cat || tx?.categoriaId || '').trim();
+    if (!tx) return false;
+    if (tx.isTransfer || tx.transferenciaParId || tx.transferPairId || tx.relatedAccountId) return true;
+    if (tx.isInvestment || tx.excludedFromAnalytics || tx.isReconciled) return true;
+    const tipo = foldSearchText(tx.tipo || tx.type);
+    if (tipo === 'transferencia' || tipo === 'transfer') return true;
+    if (foldSearchText(tx.flowType) === 'neutral') return true;
+    const reconciliation = String(tx.reconciliationType || '').toUpperCase();
+    if (reconciliation === 'OWN_ACCOUNT_TRANSFER' || reconciliation === 'INVOICE_SETTLEMENT') return true;
+    const cat = foldSearchText(tx.cat || tx.categoriaId);
     if (
-      cat === 'Pagamento de Fatura' ||
-      cat === 'Transferência Enviada' ||
-      cat === 'Transferência Recebida' ||
-      cat === 'Mesada / Transferência Familiar' ||
-      cat === 'Investimento / Aplicação'
+      cat === 'pagamento de fatura' ||
+      cat === 'fatura de cartao' ||
+      cat === 'transferencia' ||
+      cat === 'transferencia enviada' ||
+      cat === 'transferencia recebida' ||
+      cat === 'mesada transferencia familiar' ||
+      cat === 'investimento aplicacao'
     ) {
       return true;
     }
-    if (tx?.isInvestment || tx?.excludedFromAnalytics) return true;
+    const desc = foldSearchText(tx.descricao || tx.description);
+    if (/\b(transferencia entre contas|mesma titularidade|mesmo titular|conta propria|contas proprias)\b/.test(desc)) return true;
     return false;
   }
 
@@ -652,6 +664,46 @@
       });
     }
 
+    // Par estrutural débito/crédito: saída numa conta e entrada de mesmo
+    // valor em outra conta do usuário, em até 2 dias, ambas com descrição
+    // de transferência e sem categoria forte de receita/despesa, é
+    // transferência interna mesmo sem flag/categoria canônica na origem.
+    // Salário x aluguel de mesmo valor não casa: categoria forte barra.
+    {
+      const strongCat = (l) => {
+        const cat = foldSearchText(l.cat || l.categoriaId);
+        return cat && !['outros', 'outros recebimentos', 'pix recebido', 'transferencia', 'transferencia enviada', 'transferencia recebida', 'sem categoria'].includes(cat);
+      };
+      const transferWord = (l) => /\b(pix|ted|doc|tef|transf|transferencia)\b/.test(foldSearchText(l.descricao || l.description))
+        || ['PIX', 'TED', 'DOC', 'TEF'].includes(String(l.operationType || '').toUpperCase());
+      const candidates = lancamentos.filter((l) =>
+        !l.isTransfer && l.accountType !== 'credit' && l.contaId && l.valor > 0 && transferWord(l) && !strongCat(l));
+      const used = new Set();
+      const dayMs = (l) => {
+        const parts = parseIsoDayParts(l.data);
+        return parts ? parts.ms : null;
+      };
+      for (const out of candidates) {
+        if (used.has(out.id) || !(out.rawAmount < 0)) continue;
+        const match = candidates.find((inn) =>
+          inn.id !== out.id && !used.has(inn.id) && inn.rawAmount > 0
+          && inn.contaId !== out.contaId
+          && round2(inn.valor) === round2(out.valor)
+          && dayMs(out) !== null && dayMs(inn) !== null
+          && Math.abs(Math.round((dayMs(inn) - dayMs(out)) / 86400000)) <= 2);
+        if (!match) continue;
+        const pairId = `par-estrutural-${out.id}-${match.id}`;
+        for (const l of [out, match]) {
+          l.isTransfer = true;
+          l.tipo = 'transferencia';
+          l.flowType = 'neutral';
+          l.transferenciaParId = pairId;
+          l.transferPairId = pairId;
+          used.add(l.id);
+        }
+      }
+    }
+
     lancamentos.sort((a, b) => String(b.data).localeCompare(String(a.data)));
 
     // 4. Contas normalizadas (saldo apenas realizado; previsto nunca entra em saldo realizado)
@@ -1027,7 +1079,7 @@
     const periodSet = resolvePeriodoFilter(model, periodo);
     return round2(
       model.lancamentos
-        .filter((l) => l.status === 'efetivado' && l.tipo === 'receita' && (!periodSet || periodSet.has(l.period)))
+        .filter((l) => l.status === 'efetivado' && l.tipo === 'receita' && !l.isTransfer && (!periodSet || periodSet.has(l.period)))
         .reduce((sum, l) => sum + (Number(l.valor) || 0), 0)
     );
   }
@@ -1037,7 +1089,7 @@
     const periodSet = resolvePeriodoFilter(model, periodo);
     return round2(
       model.lancamentos
-        .filter((l) => l.status === 'efetivado' && l.tipo === 'despesa' && (!periodSet || periodSet.has(l.period)))
+        .filter((l) => l.status === 'efetivado' && l.tipo === 'despesa' && !l.isTransfer && (!periodSet || periodSet.has(l.period)))
         .reduce((sum, l) => sum + (Number(l.valor) || 0), 0)
     );
   }
