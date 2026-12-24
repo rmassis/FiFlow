@@ -11,7 +11,7 @@ $(function () {
     }
   });
   //drawer
-  $(".drawer-btn, #fiflow-mobile-menu-trigger").on("click", (e) => {
+  $(".drawer-btn, #fiflow-mobile-menu-trigger, .fiflow-mobile-menu-trigger").on("click", (e) => {
     e.preventDefault();
     const checkClassExits = $(".layout-wrapper");
     if (checkClassExits.hasClass("active")) {
