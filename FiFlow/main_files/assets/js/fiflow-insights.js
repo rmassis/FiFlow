@@ -211,7 +211,7 @@
         iso: `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`,
         period: `${y}-${String(m).padStart(2, '0')}`
       },
-      lancamentos: Array.isArray(rawInput?.transactions) ? rawInput.transactions : [],
+      lancamentos: Array.isArray(rawInput?.transactions) ? rawInput.transactions.filter((t) => t && !t.deletedAt) : [],
       contas: Array.isArray(rawInput?.accounts) ? rawInput.accounts : [],
       contasPagar: Array.isArray(rawInput?.contasPagar) ? rawInput.contasPagar : [],
       orcamentos: Array.isArray(rawInput?.orcamentos) ? rawInput.orcamentos : []

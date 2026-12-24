@@ -353,6 +353,31 @@ export default async function handler(req, res) {
       if (Array.isArray(prevCloudStore?.referrals) && !incoming.referrals) {
         normalized.referrals = prevCloudStore.referrals;
       }
+      // Snapshots de undo são gerenciados pelo servidor: cliente desatualizado
+      // não pode apagá-los. União por batchId, versão do servidor vence.
+      if (Array.isArray(prevCloudStore?.operationSnapshots)) {
+        const byBatch = new Map(normalized.operationSnapshots?.map((s) => [s.batchId, s]) || []);
+        for (const snap of prevCloudStore.operationSnapshots) byBatch.set(snap.batchId, snap);
+        normalized.operationSnapshots = [...byBatch.values()];
+      }
+      // Soft-delete é decisão do servidor: save de aba antiga não ressuscita
+      // nem remove de vez o lançamento apagado (restauração é por lote).
+      if (Array.isArray(prevCloudStore?.transactions)) {
+        const prevDeleted = prevCloudStore.transactions.filter((t) => t && t.deletedAt);
+        if (prevDeleted.length > 0) {
+          const incomingById = new Map(normalized.transactions.map((t) => [String(t?.id), t]));
+          for (const prevTx of prevDeleted) {
+            const cur = incomingById.get(String(prevTx.id));
+            if (!cur) normalized.transactions.push(prevTx);
+            else if (!cur.deletedAt) {
+              cur.deletedAt = prevTx.deletedAt;
+              cur.deletedBy = prevTx.deletedBy || null;
+              cur.deleteReason = prevTx.deleteReason || null;
+              cur.deleteBatchId = prevTx.deleteBatchId || null;
+            }
+          }
+        }
+      }
       if (Number(req.body?.ofxImportedCount) > 0) {
         const ofxCheck = checkOfxImportAllowance(normalized, user.id, Number(req.body.ofxImportedCount));
         if (!ofxCheck.allowed) {

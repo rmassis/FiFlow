@@ -3,6 +3,7 @@
 
 import { getAuthenticatedUser, getUserStore } from '..//supabase.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
+import safeOps from '../../../assets/js/fiflow-safe-operations.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -78,17 +79,31 @@ export default async function handler(req, res) {
         affectedCount++;
       }
     } else if (action === 'delete') {
-      const before = store.transactions.length;
-      store.transactions = store.transactions.filter((tx) => {
-        if (!tx) return false;
+      // Exclusão em lote virou soft-delete restaurável com snapshot.
+      // Pluggy/Open Finance é recusado no servidor mesmo se o ID vier;
+      // seleção explícita na UI vale como seleção dos baldes não-Pluggy.
+      const eligibleCount = safeOps.activeTransactions(store).filter((tx) => {
         const match = idSet.has(String(tx.id)) || (tx.pluggyTransactionId && idSet.has(String(tx.pluggyTransactionId))) || (tx.hash && idSet.has(String(tx.hash)));
-        return !match;
+        return match && !safeOps.isPluggyProtected(tx);
+      }).length;
+      const result = safeOps.softDeleteByBuckets(store, {
+        userId: user.id,
+        buckets: [...safeOps.DELETABLE_BUCKETS],
+        transactionIds,
+        confirmationText: `APAGAR ${eligibleCount}`,
+        reason: 'Exclusão em lote pela UI (soft-delete restaurável)'
       });
-      affectedCount = before - store.transactions.length;
+      affectedCount = result.deletedCount;
+      store.__safeDeleteBatchId = result.batchId;
+      store.__safeDeleteRefusedProtected = result.refusedProtected;
     } else {
       return res.status(400).json({ error: 'Ação em lote inválida.' });
     }
 
+    const safeDeleteBatchId = store.__safeDeleteBatchId || null;
+    const refusedProtected = store.__safeDeleteRefusedProtected || 0;
+    delete store.__safeDeleteBatchId;
+    delete store.__safeDeleteRefusedProtected;
     const persistRes = await persistFullUserDataToSupabase(user, store);
     if (!persistRes.ok) {
       return res.status(500).json({ error: 'Falha ao persistir alterações em lote no Supabase' });
@@ -97,7 +112,8 @@ export default async function handler(req, res) {
     return res.status(200).json({
       success: true,
       action,
-      affectedCount
+      affectedCount,
+      ...(action === 'delete' ? { softDelete: true, batchId: safeDeleteBatchId, refusedProtected } : {})
     });
   } catch (err) {
     console.error('[Transactions Batch Error]:', err);

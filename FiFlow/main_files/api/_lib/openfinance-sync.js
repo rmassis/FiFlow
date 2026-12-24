@@ -129,6 +129,8 @@ export function normalizeStoreShape(rawStore, userId) {
   store.financialXraySnapshots = Array.isArray(store.financialXraySnapshots) ? store.financialXraySnapshots : [];
   store.proactiveInsights = Array.isArray(store.proactiveInsights) ? store.proactiveInsights : [];
   store.recurringBills = Array.isArray(store.recurringBills) ? store.recurringBills : [];
+  // Snapshots de operações seguras (undo): nunca descartar na normalização.
+  store.operationSnapshots = Array.isArray(store.operationSnapshots) ? store.operationSnapshots : [];
   const rawSubPrefs = store.subscriptionPrefs && typeof store.subscriptionPrefs === 'object' ? store.subscriptionPrefs : {};
   store.subscriptionPrefs = {
     ignoredKeys: Array.isArray(rawSubPrefs.ignoredKeys)

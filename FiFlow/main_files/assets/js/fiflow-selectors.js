@@ -662,7 +662,7 @@
     const realizedTxCountByAccount = new Map();
 
     for (const t of rawTransactions) {
-      if (!t || t.isDemo) continue;
+      if (!t || t.isDemo || t.deletedAt) continue; // soft-delete: fora de seletores/Radar/contas/parcelamentos
       const contaId = String(t.contaId || t.accountId || '');
       const acc = rawAccById.get(contaId);
       const isCard = (acc ? mapContaTipo(acc) === 'cartao' : false) || isCardPurchaseTx(t, null);
@@ -936,7 +936,13 @@
     }
 
     // 6. Contas a Pagar normalizadas (ContaPagar)
+    // Conta vinculada a lançamento soft-deletado some junto com ele.
+    const softDeletedTxIds = new Set(rawTransactions.filter((t) => t && t.deletedAt).map((t) => String(t.id)));
     const contasPagar = rawContasPagar
+      .filter((item) => {
+        const linked = String(item?.transactionId || item?.transacaoId || item?.lancamentoId || item?.txId || '');
+        return !linked || !softDeletedTxIds.has(linked);
+      })
       .filter((item) => item && typeof item === 'object')
       .map((item, idx) => {
         const vencimentoRaw = item.vencimento || item.dataVencimento || item.dueDate || item.vencimentoEm || item.data_vencimento || '';

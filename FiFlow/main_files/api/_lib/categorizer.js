@@ -600,6 +600,18 @@ export function deduplicateTransactions(transactions) {
   if (!Array.isArray(transactions) || transactions.length === 0) {
     return { deduplicated: [], removedCount: 0, removedIds: [] };
   }
+  // Soft-deletados ficam fora da deduplicação: nunca são removidos de vez
+  // (undo precisa deles) e nunca eliminam o registro Pluggy canônico.
+  const softDeleted = transactions.filter((t) => t && t.deletedAt);
+  if (softDeleted.length > 0) {
+    const active = transactions.filter((t) => !(t && t.deletedAt));
+    const inner = deduplicateTransactions(active);
+    return {
+      deduplicated: [...inner.deduplicated, ...softDeleted],
+      removedCount: inner.removedCount,
+      removedIds: inner.removedIds
+    };
+  }
 
   const groups = new Map();
   for (const t of transactions) {
@@ -703,9 +715,10 @@ export function reconcileInterAccountTransfers(store) {
     return { reconciledTransfers: 0, reconciledInvoices: 0, removedDuplicates: 0 };
   }
 
-  // 0. Deduplicação Bancária Preventiva
+  // 0. Deduplicação Bancária Preventiva (soft-deletados isolados, intactos)
+  const softDeletedTxs = store.transactions.filter((t) => t && t.deletedAt);
   const dedupResult = deduplicateTransactions(store.transactions);
-  store.transactions = dedupResult.deduplicated;
+  store.transactions = dedupResult.deduplicated.filter((t) => !(t && t.deletedAt));
 
   const accounts = store.accounts;
   const txs = store.transactions;
@@ -1013,5 +1026,7 @@ export function reconcileInterAccountTransfers(store) {
     }
   }
 
+  // Soft-deletados voltam intactos: sync/reconcile não ressuscita nem apaga.
+  if (softDeletedTxs.length > 0) store.transactions.push(...softDeletedTxs);
   return { reconciledTransfers, reconciledInvoices };
 }

@@ -359,7 +359,8 @@ export async function loadUserFinancialContext(user, reqJwt = null) {
 
   const store = buildWritableStoreShape(rawStore, user.id);
   const dedup = deduplicateTransactions(store.transactions);
-  const transactions = dedup.deduplicated;
+  // Copiloto ignora soft-deletados na leitura; a store os mantém p/ restauração.
+  const transactions = dedup.deduplicated.filter((t) => t && !t.deletedAt);
 
   const todayISO = new Date().toISOString().slice(0, 10);
   const accountMap = new Map();
