@@ -1,6 +1,7 @@
 // api/_lib/oaas-engine.js
 // Motor Determinístico de Decisão OaaS (Outcome-as-a-Service) do FiFlow
 // Roda sobre os dados do Open Finance / Supabase para gerar diagnósticos,
+import categorizationEngine from '../../assets/js/fiflow-categorization-engine.js';
 // alertas executivos com 1 clique, detecção de vazamentos e orçamentos sugeridos.
 
 function round2(val) {
@@ -268,53 +269,59 @@ export function computeProactiveInsights(store = {}) {
     });
   }
 
-  // 4. DESPESAS ÓRFÃS / NÃO CATEGORIZADAS (APROVAÇÃO EXECUTIVA DE REGRA)
-  const orphanTxs = txs.filter(t => (t.cat === 'Outros' || !t.cat) && Number(t.amount) < -50 && !t.isTransfer);
-  if (orphanTxs.length > 0) {
-    // Agrupa por estabelecimento limpo
-    const countByClean = new Map();
-    for (const ot of orphanTxs) {
-      const cl = cleanBankDescription(ot.description).cleanName;
-      const cur = countByClean.get(cl) || { count: 0, total: 0, sampleTx: ot };
-      cur.count += 1;
-      cur.total += Math.abs(Number(ot.amount) || 0);
-      countByClean.set(cl, cur);
-    }
-
-    for (const [cleanName, grp] of countByClean.entries()) {
-      if (grp.count >= 2 || grp.total >= 100) {
-        // Tenta inferir categoria
-        let suggestedCat = 'Despesas Gerais';
-        if (/posto|ipiranga|shell|combustivel/i.test(cleanName)) suggestedCat = 'Combustível';
-        else if (/supermercado|carrefour|pao de acucar|assai/i.test(cleanName)) suggestedCat = 'Supermercado';
-        else if (/farmacia|droga|drogasil|raia/i.test(cleanName)) suggestedCat = 'Farmácia';
-        else if (/restaurante|bar|lanche|burger/i.test(cleanName)) suggestedCat = 'Restaurante';
-
-        insights.push({
-          id: `orphan_${cleanName.replace(/\s+/g, '_').toLowerCase()}`,
-          type: 'orphan_expenses',
-          priority: 'medium',
-          title: `Categorizar ${grp.count} gastos em "${cleanName}"`,
-          description: `Identificamos R$ ${grp.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })} não categorizados em ${cleanName}. Sugerimos a regra automática para "${suggestedCat}".`,
-          impact_amount: round2(grp.total),
-          impact_period: 'monthly',
-          action_label: `Aprovar Regra: ${cleanName} → ${suggestedCat}`,
-          action_payload: {
-            keyword: cleanName,
-            categoryName: suggestedCat,
-            totalAmount: round2(grp.total),
-            affectedTransactionsCount: grp.count
-          },
-          status: 'pending'
-        });
-        break; // Apenas 1 proposta de regra por vez para não poluir o sino
-      }
-    }
+  // 4. ORGANIZAÇÃO: sugestões e fila de identificação pelo motor único.
+  // Sem chute genérico e sem misturar com alertas de ação.
+  const genericCats = new Set(['outros', 'outros recebimentos', 'serviços', 'servicos', 'sem categoria', '']);
+  const history = txs.filter((t) => t.cat && !genericCats.has(String(t.cat).toLowerCase()))
+    .map((t) => ({ description: t.description, cat: t.cat, userEditedCat: t.userEditedCat, categorySource: t.categorySource }));
+  const clusters = new Map();
+  for (const t of txs) {
+    if (t.isTransfer || !genericCats.has(String(t.cat || '').trim().toLowerCase())) continue;
+    const normalized = categorizationEngine.normalizeDescription(t.description || '');
+    if (!normalized.merchantKey) continue;
+    if (!clusters.has(normalized.merchantKey)) clusters.set(normalized.merchantKey, { normalized, count: 0, total: 0, sampleTx: t, lastDate: null });
+    const grp = clusters.get(normalized.merchantKey);
+    grp.count += 1;
+    grp.total += Math.abs(Number(t.amount) || 0);
+    const date = t.date || t.transaction_date || null;
+    if (date && (!grp.lastDate || date > grp.lastDate)) grp.lastDate = date;
+  }
+  for (const grp of clusters.values()) {
+    if (grp.count < 2 && grp.total < 50) continue;
+    const classified = categorizationEngine.classifyTransaction(
+      { description: grp.sampleTx.description, amount: grp.sampleTx.amount },
+      { rules: store.userRules || [], history }
+    );
+    const isQuestion = !classified.category;
+    insights.push({
+      id: `${isQuestion ? 'identify' : 'orphan'}_${grp.normalized.merchantKey.toLowerCase()}`,
+      type: isQuestion ? 'identification_queue' : 'orphan_expenses',
+      section: 'organization',
+      priority: 'low',
+      title: isQuestion ? `Precisa da sua identificação: ${grp.normalized.displayName}` : `Categorizar ${grp.count} gasto(s) em "${grp.normalized.displayName}"`,
+      description: isQuestion
+        ? `${grp.count} lançamento(s), R$ ${grp.total.toLocaleString('pt-BR', { minimumFractionDigits: 2 })}. ${classified.justification}`
+        : `Sugestão "${classified.category}" com ${Math.round(classified.confidence * 100)}% de confiança. ${classified.justification}`,
+      impact_amount: round2(grp.total),
+      impact_period: 'monthly',
+      action_label: isQuestion ? 'Identificar' : `Aprovar Regra: ${grp.normalized.displayName} → ${classified.category}`,
+      action_payload: {
+        keyword: grp.normalized.displayName,
+        categoryName: classified.category,
+        confidence: classified.confidence,
+        justification: classified.justification,
+        source: classified.source,
+        totalAmount: round2(grp.total),
+        affectedTransactionsCount: grp.count,
+        lastDate: grp.lastDate
+      },
+      status: 'pending'
+    });
   }
 
   // Define insight prioritário do dia (ordem: critical > high > medium > low)
   const priorityOrder = { critical: 4, high: 3, medium: 2, low: 1 };
-  insights.sort((a, b) => (priorityOrder[b.priority] || 0) - (priorityOrder[a.priority] || 0));
+  insights.sort((a, b) => ((a.section === 'organization') - (b.section === 'organization')) || ((priorityOrder[b.priority] || 0) - (priorityOrder[a.priority] || 0)));
   const priorityInsight = insights.length > 0 ? insights[0] : null;
 
   return {

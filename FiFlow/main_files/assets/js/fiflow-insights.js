@@ -23,6 +23,9 @@
     cashFlowHorizonDays: 7
   };
 
+  const categorizationEngine = global.FiFlowCategorization ||
+    (typeof require !== 'undefined' ? require('./fiflow-categorization-engine.js') : null);
+
   const MONTH_NAMES_PT = [
     'Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho',
     'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
@@ -182,20 +185,8 @@
   }
 
   function cleanMerchantDescription(rawDesc) {
-    let s = String(rawDesc || '').trim();
-    // Remove prefixos comuns de maquininhas/pagamentos no Brasil
-    s = s.replace(/^(?:PG\s*\*|PAG\s*\*|MP\s*\*|PAGTO\s+|COMPRA\s+(?:CARTAO\s+)?(?:DEB|CRED)\s+(?:MC|VISA|ELO)?\s*)/i, '');
-    s = s.replace(/^(?:PIX\s+(?:ENVIADO|RECEBIDO|TRANSF)\s+)/i, '');
-    s = s.replace(/^(?:TRANSFERENCIA\s+(?:PIX|TEF|DOC|TED)\s+)/i, '');
-    // Remove sufixos de parcelamento como "(Parcela 01 de 12)"
-    s = s.replace(/\s*\(?\s*Parcela\s+\d+\s+de\s+\d+\s*\)?/gi, '');
-    // Remove cidades/países comuns no final
-    s = s.replace(/\s+(?:SAO PAULO|RIO DE JANEIRO|GOIANIA|BRASILIA|BELO HORIZONTE|CURITIBA|PORTO ALEGRE|BRA|CYP|USA)\b/gi, '');
-    // Remove datas embutidas "27/11", "03/12"
-    s = s.replace(/\b\d{1,2}\/\d{1,2}\b/g, '');
-    // Limpa múltiplos espaços
-    s = s.replace(/\s+/g, ' ').trim();
-    return s || String(rawDesc || '').trim();
+    if (categorizationEngine) return categorizationEngine.normalizeDescription(rawDesc).displayName;
+    return String(rawDesc || '').trim();
   }
 
   function resolveModel(input, referenceDate) {
@@ -764,111 +755,100 @@
   // Identifica clusters de transações em "Outros" compartilhando padrões de
   // estabelecimento e sugere regra automática com execução em 1 clique.
   // =========================================================================
-  function inferSuggestedCategory(merchant, txs = []) {
-    const m = String(merchant || '').toLowerCase();
+  function inferSuggestedCategory(merchant, txs = [], options = {}) {
+    if (!categorizationEngine) return { category: null, confidence: 0, source: 'identification', justification: 'Motor de categorização indisponível.' };
+    const representative = txs[0] || { description: merchant };
+    return categorizationEngine.classifyTransaction(
+      { ...representative, description: representative.descricao || representative.description || merchant },
+      options
+    );
+  }
 
-    // Transporte / Combustível
-    if (/\b(?:uber|99|t[aá]xi|cabify|motorista|corrida)\b/i.test(m)) return 'Uber / 99 / Táxi';
-    if (/\b(?:posto|combustivel|gasolina|etanol|shell|ipiranga|petrobras|br\s+distribuidora|ale\s+comb|auto\s*posto)\b/i.test(m)) return 'Combustível';
-    if (/\b(?:pedagio|pedágio|sem\s*parar|veloe|conectcar|estapar|estacionamento|garagem)\b/i.test(m)) return 'Pedágio';
-
-    // Alimentação / Restaurante / Supermercado
-    if (/\b(?:supermercado|mercado|atacadao|atacad[aã]o|assai|assa[ií]|carrefour|p[aã]o\s*de\s*a[cç][uú]car|extra|hortifruti|a[cç]ougue|peixaria)\b/i.test(m)) return 'Supermercado';
-    if (/\b(?:ifood|rappi|aiqfome|restaurante|pizzaria|bar|churrascaria|lanchonete|burger|mcdonald|bk|burger\s*king|subway|habibs|starbucks|caf[eé]|padaria|panificadora|p[aã]es|confeitaria|pamonha|sorvete|doceria|a[cç]a[ií])\b/i.test(m)) return 'Alimentação';
-
-    // Saúde & Farmácia
-    if (/\b(?:farm[aá]cia|farma|droga|drogasil|raia|drogaria|pague\s*menos|panvel|hospital|laborat[oó]rio|cl[ií]nica|m[eé]dico|dentista|odonto|consulta|exame|oftalmo|vacina)\b/i.test(m)) return 'Saúde';
-
-    // Assinaturas & Tech
-    if (/\b(?:netflix|spotify|amazon\s*prime|disney|hbo|max|apple|youtube|deezer|globo|paramount|hostinger|aws|google|github|chatgpt|openai|claude|adobe|software|topmediai|cloud|hospedagem)\b/i.test(m)) return 'Tech / IA / Software';
-
-    // Educação
-    if (/\b(?:escola|colegio|col[eé]gio|faculdade|universidade|curso|udemy|alura|livraria|educa[cç][aã]o|mensalidade|ensino)\b/i.test(m)) return 'Educação';
-
-    // Moradia & Contas
-    if (/\b(?:enel|equatorial|copel|cemig|light|energia|sabesp|sanepar|copasa|embasa|agua|saneamento|gas|comgas|ultragaz|supergasbras|aluguel|condominio|condom[ií]nio|iptu)\b/i.test(m)) return 'Moradia';
-    if (/\b(?:claro|vivo|tim|oi|net\s*servicos|internet|fibra|telecom)\b/i.test(m)) return 'Internet / TV a Cabo';
-
-    // Compras & Vestuário
-    if (/\b(?:zara|renner|riachuelo|c&a|marisa|centauro|decathlon|nike|adidas|calcados|sapatos|roupas|moda|vestuario|shopee|mercado\s*livre|aliexpress|shein|magalu|magazine|casas\s*bahia)\b/i.test(m)) return 'Compras Online';
-
-    // Lazer & Viagem
-    if (/\b(?:cinema|cinemark|ingresso|teatro|show|sympla|eventim|hotel|pousada|airbnb|booking|decolar|gol|latam|azul|passagem|turismo|viagem)\b/i.test(m)) return 'Lazer';
-
-    return 'Serviços';
+  function insightSection(ins) {
+    if (ins.section) return ins.section;
+    return ['orphan_expenses', 'identification_queue'].includes(ins.type) ? 'organization' : 'action';
   }
 
   function detectOrphanExpensesInOthers(inputModel, options = {}) {
     const model = resolveModel(inputModel, options.referenceDate);
+    if (!categorizationEngine) return [];
+    const generic = new Set(['', 'outros', 'outro', 'outros recebimentos', 'serviços', 'servicos', 'sem categoria', 'sem_categoria', 'geral', 'não categorizado', 'nao categorizado']);
+    const history = (model.lancamentos || []).filter((l) => {
+      const cat = String(l.categoriaId || l.cat || '').trim().toLowerCase();
+      return cat && !generic.has(cat);
+    }).map((l) => ({ description: l.descricao || l.description, cat: l.categoriaId || l.cat, userEditedCat: l.userEditedCat, categorySource: l.categorySource }));
+    const rules = options.rules || model.userRules || [];
+    const clusters = new Map();
 
-    // Filtra despesas efetivadas sem categoria ou marcadas como "Outros" / "Sem Categoria" / "Geral"
-    const uncatExpenses = (model.lancamentos || []).filter((l) => {
-      if (l.tipo !== 'despesa' || l.status !== 'efetivado' || l.isTransfer) return false;
-      const cat = String(l.categoriaId || '').trim().toLowerCase();
-      return !cat || cat === 'outros' || cat === 'outro' || cat === 'sem categoria' || cat === 'sem_categoria' || cat === 'geral' || cat === 'não categorizado';
-    });
-
-    const clustersByMerchant = new Map();
-    for (const l of uncatExpenses) {
-      const rawDesc = l.descricao || '';
-      const clean = cleanMerchantDescription(rawDesc);
-      const key = clean.toLowerCase();
-      if (!key || key.length < 3) continue;
-
-      if (!clustersByMerchant.has(key)) {
-        clustersByMerchant.set(key, {
-          cleanMerchant: clean,
+    for (const l of model.lancamentos || []) {
+      if (l.status !== 'efetivado' || l.isTransfer || l.tipo === 'transferencia') continue;
+      const cat = String(l.categoriaId || l.cat || '').trim().toLowerCase();
+      if (!generic.has(cat)) continue;
+      const normalized = categorizationEngine.normalizeDescription(l.descricao || l.description || '');
+      if (!normalized.merchantKey) continue;
+      if (!clusters.has(normalized.merchantKey)) {
+        clusters.set(normalized.merchantKey, {
+          key: normalized.merchantKey,
+          cleanMerchant: normalized.displayName,
+          originalDescription: l.descricao || l.description || '',
           transactions: [],
-          total: 0
+          total: 0,
+          lastDate: null
         });
       }
-      const entry = clustersByMerchant.get(key);
-      entry.transactions.push(l);
-      entry.total = round2(entry.total + (Number(l.valor) || 0));
+      const cluster = clusters.get(normalized.merchantKey);
+      cluster.transactions.push(l);
+      cluster.total = round2(cluster.total + (Number(l.valor) || 0));
+      if (l.data && (!cluster.lastDate || l.data > cluster.lastDate)) cluster.lastDate = l.data;
     }
 
     const insights = [];
-
-    for (const [key, cluster] of clustersByMerchant.entries()) {
-      // Critério: cluster com 2 ou mais transações OU total >= R$ 50,00
-      if (cluster.transactions.length >= 2 || cluster.total >= 50.00) {
-        const suggestedCategory = inferSuggestedCategory(cluster.cleanMerchant, cluster.transactions);
-        const title = `Regra sugerida: ${cluster.cleanMerchant}`;
-        const message = `Identificamos ${cluster.transactions.length} lançamentos de "${cluster.cleanMerchant}" (totalizando ${formatBRL(cluster.total)}) classificados como "Outros". Sugerimos criar regra para categorizar automaticamente como "${suggestedCategory}".`;
-        const aiPrompt = `Identifiquei lançamentos sem categorização adequada no FiFlow:\n- Estabelecimento: "${cluster.cleanMerchant}"\n- Lançamentos em "Outros": ${cluster.transactions.length}\n- Valor total acumulado: ${formatBRL(cluster.total)}\n- Categoria sugerida pela IA: "${suggestedCategory}"\n\nEssa classificação está adequada ou há outra categoria mais indicada? Como criar a regra automática de categorização?`;
-
-        insights.push({
-          id: `orphan_${key.replace(/[^a-z0-9]/gi, '_')}`,
-          type: 'orphan_expenses',
-          severity: 'info',
-          badgeLabel: 'Lançamentos Órfãos',
-          title,
-          message,
-          aiPrompt,
-          suggestedCategory,
-          pattern: cluster.cleanMerchant,
-          clusterCount: cluster.transactions.length,
-          totalAmount: cluster.total,
-          ruleProposal: {
-            descriptionPattern: cluster.cleanMerchant,
-            targetCategory: suggestedCategory,
-            matchType: 'contains'
-          },
-          actions: [
-            { label: 'Aprovar Regra', type: 'approve_rule', primary: true },
-            { label: 'Ignorar', type: 'dismiss', primary: false }
-          ],
-          metrics: {
-            merchant: cluster.cleanMerchant,
-            count: cluster.transactions.length,
-            total: cluster.total,
-            suggestedCategory
-          },
-          createdAt: Date.now()
-        });
-      }
+    for (const cluster of clusters.values()) {
+      if (cluster.transactions.length < 2 && cluster.total < 50) continue;
+      const classified = inferSuggestedCategory(cluster.originalDescription, cluster.transactions, { rules, history });
+      const isQuestion = !classified.category;
+      const confidencePct = Math.round((classified.confidence || 0) * 100);
+      const title = isQuestion
+        ? `Precisa da sua identificação: ${cluster.cleanMerchant}`
+        : `Regra sugerida: ${cluster.cleanMerchant}`;
+      const message = isQuestion
+        ? `${cluster.transactions.length} lançamento(s) de "${cluster.cleanMerchant}" (${formatBRL(cluster.total)}${cluster.lastDate ? `, último em ${formatDateBR(cluster.lastDate)}` : ''}) precisam da sua identificação. ${classified.justification}`
+        : `${cluster.transactions.length} lançamento(s) de "${cluster.cleanMerchant}" (${formatBRL(cluster.total)}) podem ir para "${classified.category}" com ${confidencePct}% de confiança. ${classified.justification}`;
+      insights.push({
+        id: `${isQuestion ? 'identify' : 'orphan'}_${cluster.key.toLowerCase()}`,
+        type: isQuestion ? 'identification_queue' : 'orphan_expenses',
+        section: 'organization',
+        severity: 'info',
+        badgeLabel: isQuestion ? 'Precisa da sua identificação' : 'Organização',
+        title,
+        message,
+        aiPrompt: isQuestion
+          ? `Ajude-me a identificar "${cluster.cleanMerchant}" (${cluster.transactions.length} lançamento(s), ${formatBRL(cluster.total)}). Não chute categoria pelo nome; pergunte o que é.`
+          : `Avalie a sugestão de categorizar "${cluster.cleanMerchant}" como "${classified.category}" (${confidencePct}% de confiança). Evidência: ${classified.justification}`,
+        suggestedCategory: classified.category,
+        confidence: classified.confidence,
+        justification: classified.justification,
+        categorySource: classified.source,
+        pattern: cluster.cleanMerchant,
+        merchantKey: cluster.key,
+        clusterCount: cluster.transactions.length,
+        totalAmount: cluster.total,
+        lastDate: cluster.lastDate,
+        ruleProposal: isQuestion ? null : {
+          descriptionPattern: cluster.cleanMerchant,
+          targetCategory: classified.category,
+          matchType: 'contains',
+          confidence: classified.confidence,
+          justification: classified.justification,
+          source: classified.source
+        },
+        actions: isQuestion
+          ? [{ label: 'Identificar', type: 'identify', primary: true }, { label: 'Ignorar', type: 'dismiss', primary: false }]
+          : [{ label: 'Aprovar Regra', type: 'approve_rule', primary: true }, { label: 'Ignorar', type: 'dismiss', primary: false }],
+        metrics: { merchant: cluster.cleanMerchant, count: cluster.transactions.length, total: cluster.total, suggestedCategory: classified.category, confidence: classified.confidence },
+        createdAt: Date.now()
+      });
     }
-
     insights.sort((a, b) => b.totalAmount - a.totalAmount);
     return insights;
   }
@@ -990,11 +970,8 @@
     const criticalBurn = active.find((i) => i.type === 'burn_rate' && i.severity === 'danger');
     if (criticalBurn) return criticalBurn;
 
-    // 2. Oportunidade de Ação Rápida (Lançamentos Órfãos)
-    const orphan = active.find((i) => i.type === 'orphan_expenses');
-    if (orphan) return orphan;
-
-    // 3. Saldo Ocioso com Potencial de Remuneração
+    // Organização nunca passa na frente de ação.
+    // 2. Saldo Ocioso com Potencial de Remuneração
     const idle = active.find((i) => i.type === 'idle_balance');
     if (idle) return idle;
 
@@ -1005,7 +982,7 @@
     const inc = active.find((i) => i.type === 'silent_increase');
     if (inc) return inc;
 
-    return active[0];
+    return active.find((i) => insightSection(i) === 'action') || active[0];
   }
 
   // =========================================================================
@@ -1021,7 +998,7 @@
     const dupeOrIncreaseInsights = detectDuplicateOrIncreasedCharges(model, options);
     const idleInsights = detectIdleBalances(model, options);
     const cashFlowInsights = detectCashFlowRisk(model, options);
-    const orphanInsights = detectOrphanExpensesInOthers(model, options);
+    const orphanInsights = detectOrphanExpensesInOthers(model, { ...options, rules: options.rules || storeOrModel?.userRules || model.userRules || [] });
 
     const allInsights = [
       ...cashFlowInsights,
@@ -1029,7 +1006,7 @@
       ...dupeOrIncreaseInsights,
       ...orphanInsights,
       ...idleInsights
-    ];
+    ].map((ins) => ({ ...ins, section: insightSection(ins) }));
 
     // Separa ativos vs resolvidos (dispensados pelo usuário)
     const activeInsights = allInsights.filter((ins) => !dismissedMap[ins.id]);
@@ -1042,10 +1019,15 @@
       // Ignora erro de cota
     }
 
+    const actionInsights = activeInsights.filter((ins) => insightSection(ins) === 'action');
+    const organizationInsights = activeInsights.filter((ins) => insightSection(ins) === 'organization');
     return {
       model,
       allInsights,
       insights: activeInsights,
+      actionInsights,
+      organizationInsights,
+      counts: { action: actionInsights.length, organization: organizationInsights.length, total: activeInsights.length },
       resolvedInsights,
       activeCount: activeInsights.length,
       resolvedCount: resolvedInsights.length,
@@ -1114,6 +1096,7 @@
           <p class="text-xs text-bgray-600 dark:text-bgray-50 leading-relaxed mb-4">
             ${escapeHtml(ins.message)}
           </p>
+          ${ins.confidence != null ? `<p class="text-[11px] text-bgray-500 dark:text-bgray-50 mb-3">Confiança: <strong>${Math.round(ins.confidence * 100)}%</strong>${ins.justification ? ` • ${escapeHtml(ins.justification)}` : ''}</p>` : ''}
         </div>
         <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-bgray-100 dark:border-darkblack-400">
           ${ins.type === 'orphan_expenses' && ins.ruleProposal ? `
@@ -1210,7 +1193,7 @@
                   Atenção (<span id="fiflowTabCountWarning">0</span>)
                 </button>
                 <button type="button" data-radar-tab="orphan" class="fiflow-radar-tab-btn rounded-lg px-2.5 py-1 text-xs font-semibold bg-bgray-100 text-bgray-600 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-bgray-50 transition-colors">
-                  Regras (<span id="fiflowTabCountOrphan">0</span>)
+                  Organizar (<span id="fiflowTabCountOrphan">0</span>)
                 </button>
                 <button type="button" data-radar-tab="idle" class="fiflow-radar-tab-btn rounded-lg px-2.5 py-1 text-xs font-semibold bg-bgray-100 text-bgray-600 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-bgray-50 transition-colors">
                   Saldos (<span id="fiflowTabCountIdle">0</span>)
@@ -1321,7 +1304,7 @@
     // Atualiza contadores dos tabs
     const dangerCount = activeInsights.filter((i) => i.severity === 'danger').length;
     const warningCount = activeInsights.filter((i) => i.severity === 'warning').length;
-    const orphanCount = activeInsights.filter((i) => i.type === 'orphan_expenses').length;
+    const orphanCount = activeInsights.filter((i) => insightSection(i) === 'organization').length;
     const idleCount = activeInsights.filter((i) => i.type === 'idle_balance').length;
 
     const countAllEl = modal.querySelector('#fiflowTabCountAll');
@@ -1363,7 +1346,7 @@
     } else if (activeRadarModalTab === 'warning') {
       filtered = filtered.filter((i) => i.severity === 'warning');
     } else if (activeRadarModalTab === 'orphan') {
-      filtered = filtered.filter((i) => i.type === 'orphan_expenses');
+      filtered = filtered.filter((i) => insightSection(i) === 'organization');
     } else if (activeRadarModalTab === 'idle') {
       filtered = filtered.filter((i) => i.type === 'idle_balance');
     }
@@ -1653,7 +1636,7 @@
               <div class="flex flex-wrap items-center gap-2">
                 <h3 class="text-base font-bold text-bgray-900 dark:text-white leading-none">Radar Financeiro FiFlow</h3>
                 <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold ${hasDanger ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'}">
-                  ${activeInsights.length} ${activeInsights.length === 1 ? 'alerta requer atenção' : 'alertas requerem atenção'}
+                  ${data.counts?.action ?? activeInsights.length} precisam de ação • ${data.counts?.organization ?? 0} para organizar
                 </span>
                 ${resolvedCount > 0 ? `
                   <span class="text-[11px] font-medium text-bgray-400 dark:text-bgray-50">
@@ -1687,7 +1670,7 @@
                 <path d="M21 3l-7 7"/>
                 <path d="M3 21l7-7"/>
               </svg>
-              <span>Ver todos os alertas (${activeInsights.length})</span>
+              <span>Ver Radar (${data.counts?.action ?? 0} ação • ${data.counts?.organization ?? 0} organização)</span>
             </button>
           </div>
         </div>
@@ -1814,6 +1797,7 @@
     detectCashFlowRisk,
     detectOrphanExpensesInOthers,
     inferSuggestedCategory,
+    insightSection,
     getPriorityInsight,
     getConfirmedAiSavings,
     addConfirmedAiSavings,
