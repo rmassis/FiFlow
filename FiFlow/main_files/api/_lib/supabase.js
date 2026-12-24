@@ -6,6 +6,17 @@ export const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 export const ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 export const DEFAULT_USER_ID = '75d64592-aac8-4098-b612-450a0bfde759';
 
+// Timeout padrão das chamadas ao Supabase: sem ele, uma chamada travada
+// (auth ou PostgREST) segura a Serverless Function até a plataforma
+// derrubá-la com erro não-JSON (HTTP 500 da plataforma), sem chance de o
+// handler degradar para uma resposta útil. Quem chama pode passar
+// `signal` próprio para sobrescrever.
+function defaultTimeoutSignal(ms) {
+  return (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
+    ? AbortSignal.timeout(ms)
+    : undefined;
+}
+
 /**
  * Busca o perfil público do usuário em public.user_profiles para compor sessão local/metadados.
  */
@@ -70,6 +81,7 @@ export async function getAuthenticatedUser(req) {
     if (token) {
       try {
         const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+          signal: defaultTimeoutSignal(8000),
           headers: {
             apikey: ANON_KEY,
             Authorization: `Bearer ${token}`
@@ -110,6 +122,7 @@ export async function supabaseAdminAuthRequest(path, options = {}) {
   };
 
   return fetch(url, {
+    signal: defaultTimeoutSignal(15000),
     ...options,
     headers
   });
@@ -131,6 +144,7 @@ export async function supabaseRequest(path, options = {}) {
   };
 
   return fetch(url, {
+    signal: defaultTimeoutSignal(15000),
     ...options,
     headers
   });
