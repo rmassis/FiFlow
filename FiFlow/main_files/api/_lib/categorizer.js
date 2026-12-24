@@ -320,6 +320,10 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   let merchantKey = null;
   let merchantDisplayName = null;
   let needsIdentification = false;
+  let ruleAppliedId = null;
+  const normalizedMerchant = categorizationEngine.normalizeDescription(desc);
+  merchantKey = normalizedMerchant.merchantKey;
+  merchantDisplayName = normalizedMerchant.displayName;
 
   // 1. Regras do Usuário personalizadas (ordenadas por prioridade, com condições opcionais)
   const orderedRules = [...(Array.isArray(userRules) ? userRules : [])]
@@ -357,6 +361,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
       categorySource = 'rule';
       categoryConfidence = 0.99;
       categoryJustification = 'Regra manual do usuário.';
+      ruleAppliedId = rule.id || null;
       break;
     }
   }
@@ -394,9 +399,15 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     if (isYield) {
       assignedCat = 'Rendimento Financeiro';
       isInvestment = true;
+      categorySource = 'keyword';
+      categoryConfidence = 0.92;
+      categoryJustification = 'Rendimento de aplicação identificado na descrição.';
     } else if (/APLICACAO AUTOMATICA|RESGATE.*(APLICAC|CDB|RDB|INVEST|POUPANCA)|APLICACAO.*(CDB|RDB|LCI|LCA|POUPANCA|INVEST)/i.test(normalizedDesc)) {
       assignedCat = 'Investimento / Aplicação';
       isInvestment = true;
+      categorySource = 'keyword';
+      categoryConfidence = 0.92;
+      categoryJustification = 'Movimentação de investimento identificada na descrição.';
     }
   }
 
@@ -458,6 +469,11 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   // Garantia estrita de conformidade com CATEGORY_TAXONOMY
   if (!VALID_CATEGORIES.has(assignedCat)) {
     assignedCat = rawAmount > 0 && !isCreditCard ? 'Outros Recebimentos' : 'Outros';
+    categorySource = 'identification';
+    categoryConfidence = 0.3;
+    categoryJustification = 'Categoria fora da taxonomia; precisa de identificação.';
+    needsIdentification = true;
+    ruleAppliedId = null;
   }
 
   // Convenção de valor FiFlow:
@@ -491,6 +507,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     merchantKey,
     merchantDisplayName,
     needsIdentification,
+    ruleAppliedId,
     isTransfer: Boolean(isTransfer),
     isInvestment: Boolean(isInvestment),
     hash: `of-${cleanId}`,
@@ -635,9 +652,24 @@ export function deduplicateTransactions(transactions) {
           isDuplicate = true;
           removedIds.push(candidate.id);
           // Herda tags/metadados se o canônico não tiver
+          if (canonical.userEditedCat) {
+            canonical.categorySource = canonical.categorySource || 'manual';
+            canonical.categoryLayer = canonical.categoryLayer || canonical.categorySource;
+            canonical.categoryConfidence = canonical.categoryConfidence ?? 1;
+            canonical.categoryJustification = canonical.categoryJustification || 'Categoria definida manualmente pelo usuário.';
+            canonical.needsIdentification = false;
+          }
           if (!canonical.userEditedCat && candidate.userEditedCat) {
             canonical.cat = candidate.cat;
             canonical.userEditedCat = true;
+            canonical.categorySource = candidate.categorySource || 'manual';
+            canonical.categoryLayer = candidate.categoryLayer || canonical.categorySource;
+            canonical.categoryConfidence = candidate.categoryConfidence ?? 1;
+            canonical.categoryJustification = candidate.categoryJustification || 'Categoria definida manualmente pelo usuário.';
+            canonical.ruleAppliedId = candidate.ruleAppliedId || null;
+            canonical.merchantKey = candidate.merchantKey || canonical.merchantKey || null;
+            canonical.merchantDisplayName = candidate.merchantDisplayName || canonical.merchantDisplayName || null;
+            canonical.needsIdentification = false;
           }
           break;
         }
@@ -700,11 +732,21 @@ export function reconcileInterAccountTransfers(store) {
       t.cat = 'Pagamento de Fatura';
       t.isTransfer = true;
       t.isInvestment = false;
+      t.categorySource = 'keyword';
+      t.categoryLayer = 'keyword';
+      t.categoryConfidence = 0.95;
+      t.categoryJustification = 'Pagamento de fatura identificado estruturalmente.';
+      t.needsIdentification = false;
       reconciledInvoices++;
     } else if (INTER_ACCOUNT_PATTERNS.some(p => p.test(desc) || p.test(norm))) {
       t.cat = isCredit ? 'Pagamento de Fatura' : (amount < 0 ? 'Transferência Enviada' : 'Transferência Recebida');
       t.isTransfer = true;
       t.isInvestment = false;
+      t.categorySource = 'keyword';
+      t.categoryLayer = 'keyword';
+      t.categoryConfidence = 0.95;
+      t.categoryJustification = 'Transferência própria identificada estruturalmente.';
+      t.needsIdentification = false;
       reconciledTransfers++;
     }
   }

@@ -711,6 +711,12 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
               existingTx.description !== normTx.description ||
               existingTx.status !== normTx.status ||
               existingTx.cat !== nextCat ||
+              (!existingTx.userEditedCat && (
+                existingTx.categorySource !== normTx.categorySource ||
+                existingTx.categoryConfidence !== normTx.categoryConfidence ||
+                Boolean(existingTx.needsIdentification) !== Boolean(normTx.needsIdentification) ||
+                String(existingTx.ruleAppliedId || '') !== String(normTx.ruleAppliedId || '')
+              )) ||
               existingTx.billId !== (normTx.billId || existingTx.billId || null);
 
             const updatedTx = {
@@ -729,6 +735,14 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
               installmentNumber: normTx.installmentNumber ?? existingTx.installmentNumber ?? null,
               totalInstallments: normTx.totalInstallments ?? existingTx.totalInstallments ?? null,
               cat: nextCat,
+              categorySource: existingTx.userEditedCat ? (existingTx.categorySource || 'manual') : normTx.categorySource,
+              categoryLayer: existingTx.userEditedCat ? (existingTx.categoryLayer || existingTx.categorySource || 'manual') : normTx.categoryLayer,
+              categoryConfidence: existingTx.userEditedCat ? (existingTx.categoryConfidence ?? 1) : normTx.categoryConfidence,
+              categoryJustification: existingTx.userEditedCat ? (existingTx.categoryJustification || 'Categoria definida manualmente pelo usuário.') : normTx.categoryJustification,
+              merchantKey: normTx.merchantKey || existingTx.merchantKey || null,
+              merchantDisplayName: normTx.merchantDisplayName || existingTx.merchantDisplayName || null,
+              needsIdentification: existingTx.userEditedCat ? false : Boolean(normTx.needsIdentification),
+              ruleAppliedId: existingTx.userEditedCat ? (existingTx.ruleAppliedId || null) : (normTx.ruleAppliedId || null),
               isTransfer: existingTx.userEditedCat ? Boolean(existingTx.isTransfer) : normTx.isTransfer,
               isInvestment: existingTx.userEditedCat ? Boolean(existingTx.isInvestment) : normTx.isInvestment
             };
