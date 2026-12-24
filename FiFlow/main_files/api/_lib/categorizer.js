@@ -5,8 +5,10 @@ export const DEFAULT_USER_RULES = [
   { id: 'legacy-salary-name', pattern: 'JALLES MACHADO', cat: 'Salário', isRegex: false, isTransfer: false },
   { id: 'legacy-salary-cnpj', pattern: '002635522000195', cat: 'Salário', isRegex: false, isTransfer: false },
   { id: 'legacy-rent', pattern: 'DULCINEIA', cat: 'Aluguel', isRegex: false, isTransfer: false },
-  { id: 'legacy-family', pattern: 'MYCKAELLY', cat: 'Mesada / Transferência Familiar', isRegex: false, isTransfer: true },
-  { id: 'legacy-own-pix', pattern: 'PIX.*RODRIGO\\b', cat: 'Transferência Recebida', isRegex: true, isTransfer: true }
+  { id: 'legacy-family', pattern: 'MYCKAELLY', cat: 'Mesada / Transferência Familiar', isRegex: false, isTransfer: true }
+  // Sem padrão pessoal fixo (nome do titular): transferência própria é
+  // detectada estruturalmente (mesmo documento, par débito/crédito,
+  // mesma titularidade), não pelo nome de um usuário específico.
 ];
 
 export const VALID_CATEGORIES = new Set([
@@ -300,7 +302,6 @@ const INTER_ACCOUNT_PATTERNS = [
   /MESMA TITULARIDADE/i, /MESMO TITULAR/i, /CONTA PROPRIA/i, /CONTAS PROPRIAS/i,
   /TRANSF.*MESMA TIT/i, /PIX.*MESMA TIT/i, /TED.*MESMA TIT/i, /TEF.*MESMA TIT/i, /DOC.*MESMA TIT/i,
   /PIX.*CONTA PROPRIA/i, /PIX.*MESMO TITULAR/i, /TRANSF.*ENTRE.*MINHAS.*CONTAS/i,
-  /PIX.*RODRIGO\b/i, /RODRIGO.*MAGALHAES/i,
   /PIX.*TRANSF.*(INTER|NUBANK|NU PAGAMENTOS|ITAU|BRADESCO|SANTANDER|BANCO DO BRASIL|BB|CAIXA|C6|BTG|XP|CLEAR|RICO)/i,
   /TRANSF.*(INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BANCO DO BRASIL|BB|CAIXA|C6|BTG|XP|CLEAR|RICO)/i,
   /TED.*(INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BB|CAIXA|C6|BTG|XP)/i,
@@ -947,8 +948,9 @@ export function reconcileInterAccountTransfers(store) {
 
       if (cardLastDigits.length === 4 && descNorm.includes(cardLastDigits)) score += 15;
 
-      // Transferência para si mesmo (ex.: PIX ENVIADO Rodrigo) para cobertura do cartão
-      const mentionsSelfTransfer = /RODRIGO|TITULARIDADE|TRANSFERENCIA ENVIADA/i.test(descNorm);
+      // Transferência para si mesmo para cobertura do cartão (sem nome
+      // pessoal fixo: vale a marca estrutural de titularidade)
+      const mentionsSelfTransfer = /TITULARIDADE|MESMO TITULAR|CONTA PROPRIA|TRANSFERENCIA ENVIADA/i.test(descNorm);
       if (mentionsSelfTransfer) score += 15;
 
       candidateCardPairs.push({ cTx, debitTx, score, diffDays, valDiff, cAmt, debitAmt });
