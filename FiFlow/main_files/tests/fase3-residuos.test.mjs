@@ -82,7 +82,7 @@ test('links internos apontam para páginas existentes e legados redirecionam', (
     for (const m of text.matchAll(/href=["']\/?([a-z0-9-]+\.html)(?:\?[^"']*)?["']/gi)) {
       if (!known.has(m[1].toLowerCase())) bad.push(`${path.relative(root, file)} -> ${m[1]}`);
     }
-    assert.doesNotMatch(text, /(?<!my-)wallet\.html|payables\.html|open-finance\.html/,
+    assert.doesNotMatch(text, /(?<!my-)wallet\.html|payables\.html|open-finance\.html|transactions\.html|categorias\.html/,
       `${path.relative(root, file)} contém link legado quebrado`);
   }
   assert.deepEqual(bad, []);
@@ -92,6 +92,8 @@ test('links internos apontam para páginas existentes e legados redirecionam', (
   assert.equal(redirects['/wallet.html'], '/my-wallet.html');
   assert.equal(redirects['/payables.html'], '/bills.html');
   assert.equal(redirects['/open-finance.html'], '/integrations.html');
+  assert.equal(redirects['/transactions.html'], '/transaction.html');
+  assert.equal(redirects['/categorias.html'], '/categories.html');
 });
 
 test('barra inferior: só o espaço atual fica ativo', () => {
