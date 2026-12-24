@@ -538,9 +538,18 @@
         c.displayAmount = c.faturaAberta;
       }
       // Fonte única de vencimento: Carteira (dueInfo), Próximos 30 dias e
-      // Cartões mostram o vencimento da MESMA fatura atual. Sem dados reais
-      // de fatura, mantém o dueInfo saneado (Pluggy plausível ou ciclo).
-      const faturaDue = (hasRealBillData || c.dueInfo?.hasDueDate)
+      // Cartões mostram o vencimento da MESMA fatura atual. Cartão Open
+      // Finance conectado também adota o vencimento do ciclo mesmo sem
+      // lançamentos/faturas sincronizados (ex.: Santander/PicPay recém-
+      // conectados): era esse o resíduo em que a lista "Contas e
+      // lançamentos" dizia "Vencimento não informado" e as outras telas
+      // mostravam a data. Sem nenhuma fonte derivável (ex.: cartão manual
+      // sem dia de vencimento nem dados de fatura), mantém o dueInfo
+      // saneado — e aí sim "não informado" é o correto em todas as telas.
+      // Obs.: isOpenFinance/currentBill entram só no vencimento, não em
+      // hasRealBillData, para não zerar faturaAberta/displayAmount de
+      // cartão conectado ainda sem compras sincronizadas.
+      const faturaDue = (hasRealBillData || c.dueInfo?.hasDueDate || c.isOpenFinance || c.currentBill)
         ? saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)
         : null;
       if (faturaDue) {
@@ -899,7 +908,11 @@
       .map((a) => {
         const faturaAtual = getFaturaAtualCartao(model, a.id, referenceDate);
         const faturaDueISO = saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)?.iso || null;
-        const dueISO = faturaDueISO || a.dueInfo?.dueDateISO || null;
+        // Fonte única: dueInfo decide se há vencimento derivável; sem ele,
+        // não inventar data pelo ciclo (mesma regra da lista da Carteira).
+        const dueISO = (a.dueInfo && !a.dueInfo.hasDueDate)
+          ? null
+          : (faturaDueISO || a.dueInfo?.dueDateISO || null);
         let days = a.dueInfo?.daysUntilDue;
         if (dueISO) {
           const diff = diffIsoDays(dueISO, today.iso);
@@ -3328,9 +3341,13 @@
         [inst?.ultimaSync, acc.ultimaSync, acc.updatedAt, ultimaTransacaoISO],
         referenceDate
       );
-      const vencimentoSaneadoISO = saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)?.iso
-        || acc.dueInfo?.dueDateISO
-        || null;
+      // Fonte única: dueInfo decide se há vencimento derivável; sem ele,
+      // não inventar data pelo ciclo (mesma regra da lista da Carteira).
+      const vencimentoSaneadoISO = (acc.dueInfo && !acc.dueInfo.hasDueDate)
+        ? null
+        : (saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)?.iso
+          || acc.dueInfo?.dueDateISO
+          || null);
 
       const faturaValor = round2(faturaAtual?.total ?? acc.faturaAberta ?? 0);
       const limiteTotal = round2(acc.limite || 0);
