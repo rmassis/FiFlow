@@ -1325,13 +1325,26 @@
     const paidItems = inPeriod.filter((o) => o.status === 'paga');
     const overdueItems = inPeriod.filter((o) => o.status === 'atrasada');
 
+    // Coerência KPI × lista: a lista mistura contas cadastradas com sugestões
+    // previstas (Open Finance). Prevista ABERTA é só sugestão — nunca entra em
+    // aPagar/atrasadas sem confirmação. Já a prevista PAGA exibida na lista é
+    // pagamento observado no extrato neste mês; incluí-la no KPI "Pago" faz o
+    // KPI bater com as linhas "Paga" da lista (antes: Pago R$ 0 com "Escola —
+    // Paga" na lista). Ao confirmar a sugestão ela vira conta cadastrada e sai
+    // da detecção, sem dupla contagem.
+    let predictedPaidItems = [];
+    if (!targetPeriodo || targetPeriodo === model.today.period) {
+      predictedPaidItems = detectRecurringBillsForecast(model, { activePeriod: model.today.period }, referenceDate)
+        .filter((pb) => pb.status === 'paga');
+    }
+
     return {
       periodo: targetPeriodo || 'all',
       aPagarNoMes: round2(openItems.reduce((s, o) => s + o.valor, 0)),
-      pago: round2(paidItems.reduce((s, o) => s + o.valor, 0)),
+      pago: round2(paidItems.reduce((s, o) => s + o.valor, 0) + predictedPaidItems.reduce((s, o) => s + o.valor, 0)),
       atrasadas: round2(overdueItems.reduce((s, o) => s + o.valor, 0)),
       openCount: openItems.length,
-      paidCount: paidItems.length,
+      paidCount: paidItems.length + predictedPaidItems.length,
       overdueCount: overdueItems.length
     };
   }
@@ -2158,9 +2171,16 @@
 
     const NON_RECURRING_DESC_RX = /\b(?:JUROS|IOF|TARIFA|MULTA|ENCARGO|ROTATIVO|CREDITO\s*PARCELADO|REMUNERACAO\s*APLICACAO|RENDIMENTO|SALARIO|PRO\s*LABORE|DECOLAR|AMAZONMKTPLC|AMAZON\s*MARKET|MERCADOLIVRE|MERCADO\s*LIVRE|ALIEXPRESS|SHOPEE|SHEIN|TIKTOK\s*SHOP|MAGALU|MAGAZINE\s*LUIZA|MOVIDA|RENTCARS|UNIDAS|LANCHONETE|CONVENIENCIA|SUPERMERCADO|ATACAD|SHOPPING|SAMSUNG|UBER|99APP|IFOOD|PIX\s*ENVIADO|PIX\s*AGENDADO|PIX\s*RECEBIDO)|LOCALIZA(?:FAST|BR|RAC|_|\b)|^\d{6,}/i;
 
-    // Despesas efetivadas nos últimos 90 a 120 dias (excluindo transferências e varejo/juros)
+    // Compra no cartão de crédito nunca vira conta prevista: ela já está na
+    // fatura do cartão (que é a conta a pagar). Sem isso, compra repetida no
+    // cartão aparecia duplicada como conta prevista/atrasada.
+    const isCreditCardTx = (l) => l.accountType === 'credit'
+      || contaById.get(String(l.contaId || ''))?.tipo === 'cartao';
+
+    // Despesas efetivadas nos últimos 90 a 120 dias (excluindo transferências, cartão e varejo/juros)
     const recentExpenses = (model.lancamentos || []).filter((l) => {
       if (l.tipo !== 'despesa' || l.status !== 'efetivado' || l.isTransfer) return false;
+      if (isCreditCardTx(l)) return false;
       const rawDesc = String(l.descricao || l.description || '');
       if (NON_RECURRING_DESC_RX.test(rawDesc)) return false;
       const p = l.period || String(l.data || '').slice(0, 7);
@@ -2273,12 +2293,16 @@
       // Verifica se já houve pagamento efetuado deste merchant neste período ativo
       const alreadyPaidThisMonth = (model.lancamentos || []).some((l) => {
         if (l.tipo !== 'despesa' || l.status !== 'efetivado') return false;
+        if (isCreditCardTx(l)) return false;
         const p = l.period || String(l.data || '').slice(0, 7);
         if (p !== activePeriod) return false;
         const c = cleanMerchantDescription(l.descricao).toLowerCase();
         return c === key || c.includes(key) || key.includes(c);
       });
 
+      // Sugestão prevista nunca é 'atrasada': sem confirmação do usuário ela é
+      // só 'aberta' (mesmo se o dia típico já passou) ou 'paga' quando o
+      // pagamento já foi observado no extrato neste período.
       const predictedStatus = alreadyPaidThisMonth ? 'paga' : 'aberta';
 
       predicted.push({
