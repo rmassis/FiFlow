@@ -119,6 +119,67 @@
     return false;
   }
 
+  function foldSearchText(value) {
+    return String(value || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+
+  // Fatura/pagamento de fatura de cartão de crédito (não confundir com fatura
+  // de energia/telecom, que é conta real). O PR #5 excluiu a compra no cartão
+  // da detecção de previstas, mas o PAGAMENTO da fatura sai da conta corrente
+  // e, com categoria fora do texto exato 'Pagamento de Fatura', continuava
+  // virando conta prevista — e, ao ser confirmado, conta a pagar persistida
+  // duplicada que depois aparecia como 'atrasada'.
+  const CARD_BILL_BANKS_RX = 'inter|santander|nubank|itau|bradesco|banco do brasil|caixa|c6|btg|xp|porto|will|neon|original|pan|picpay|mercado pago|renner|riachuelo|cea|magalu|amazon';
+  function isCardBillPaymentText(descricao, categoriaId) {
+    const desc = foldSearchText(descricao);
+    const cat = foldSearchText(categoriaId);
+    if (cat === 'pagamento de fatura' || cat === 'fatura de cartao' || cat === 'cartao de credito') return true;
+    if (/\b(pagamento|pagto|pgto|debito automatico|deb aut|autopagamento|liquidacao|credito de pagamento)\b.{0,40}\b(fatura|cartao)\b/.test(desc)) return true;
+    if (new RegExp('\\bfatura\\s+(?:do\\s+|da\\s+)?(?:cartao|' + CARD_BILL_BANKS_RX + ')\\b').test(desc)) return true;
+    if (/\bcartao de credito\b/.test(desc) && /\b(fatura|pagamento|pagto|pgto)\b/.test(desc)) return true;
+    return false;
+  }
+
+  // Reconciliação na leitura (sem apagar nada do store): ocorrência já vencida
+  // de conta a pagar que é fatura/pagamento de fatura de cartão E já tem o
+  // pagamento lançado no extrato (mesmo valor, mesmo período ou ±15 dias) é
+  // duplicidade do lançamento — não aparece na lista nem nos KPIs. Conta real
+  // continua: fatura futura, fatura vencida ainda sem pagamento lançado e
+  // contas como 'Fatura de energia' (sem casamento com pagamento de cartão)
+  // seguem aparecendo normalmente. Idempotente e reversível: o dado
+  // persistido não é alterado; reverter este commit restaura a exibição.
+  function isSettledCardBillDuplicate(item, occDate, todayIso, settlementTxs, conta) {
+    if (!item || !occDate || occDate > todayIso) return false;
+    const descFold = foldSearchText(item.descricao);
+    const strongDesc = isCardBillPaymentText(item.descricao, null)
+      || (conta?.tipo === 'cartao' && /\bfatura\b/.test(descFold));
+    const catIndicates = isCardBillPaymentText(null, item.categoriaId) || conta?.tipo === 'cartao';
+    const stopwords = new Set(['fatura', 'pagamento', 'pagto', 'pgto', 'cartao', 'credito', 'debito', 'automatico', 'conta', 'de', 'do', 'da']);
+    const itemTokens = descFold.split(' ').filter((t) => t.length >= 3 && !stopwords.has(t));
+    const occParts = parseIsoDayParts(occDate);
+
+    for (const tx of settlementTxs || []) {
+      if (round2(tx.valor) !== round2(item.valor)) continue;
+      const txPeriod = tx.period || String(tx.data || '').slice(0, 7);
+      const samePeriod = txPeriod === occDate.slice(0, 7);
+      const txParts = parseIsoDayParts(tx.data);
+      const nearDue = occParts && txParts
+        && Math.abs(Math.round((txParts.ms - occParts.ms) / 86400000)) <= 15;
+      if (!samePeriod && !nearDue) continue;
+
+      if (strongDesc) return true;
+      const txHay = foldSearchText(`${tx.descricao || ''} ${tx.accountName || ''} ${tx.bankName || ''}`);
+      if (catIndicates && (itemTokens.length === 0 || itemTokens.some((t) => txHay.includes(t)))) return true;
+      if (!catIndicates && itemTokens.length > 0 && itemTokens.every((t) => txHay.includes(t))) return true;
+    }
+    return false;
+  }
+
   // Data ISO válida de calendário (rejeita 2026-02-31, texto solto etc.)
   function parseIsoDayParts(value) {
     const cleanIso = String(value || '').slice(0, 10);
@@ -1359,6 +1420,12 @@
       }
     }
 
+    // Pagamentos de fatura já lançados no extrato (qualquer conta/categoria):
+    // são a evidência para reconciliar contas a pagar duplicadas de cartão.
+    const settlementTxs = (model.lancamentos || []).filter((l) => l.status === 'efetivado'
+      && isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat));
+    const itemById = new Map((model.contasPagar || []).map((cp) => [String(cp.id), cp]));
+
     const filterPeriodo = options.periodo && options.periodo !== 'all' ? String(options.periodo) : null;
     const filterCat = options.categoriaId && options.categoriaId !== 'all' ? String(options.categoriaId) : null;
     const filterStatus = options.status && options.status !== 'all' ? String(options.status) : null;
@@ -1366,6 +1433,7 @@
 
     return ocorrencias
       .filter((o) => {
+        if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
@@ -2265,6 +2333,9 @@
       if (l.tipo !== 'despesa' || l.status !== 'efetivado' || l.isTransfer) return false;
       if (isCreditCardTx(l)) return false;
       const rawDesc = String(l.descricao || l.description || '');
+      // Pagamento de fatura sai da conta corrente (não é compra no cartão) e
+      // também nunca vira conta prevista: a fatura já é acompanhada no cartão.
+      if (isCardBillPaymentText(rawDesc, l.categoriaId || l.cat)) return false;
       if (NON_RECURRING_DESC_RX.test(rawDesc)) return false;
       const p = l.period || String(l.data || '').slice(0, 7);
       return p >= minPeriod && p <= today.period && Number(l.valor) > 5.00;
@@ -2377,6 +2448,7 @@
       const alreadyPaidThisMonth = (model.lancamentos || []).some((l) => {
         if (l.tipo !== 'despesa' || l.status !== 'efetivado') return false;
         if (isCreditCardTx(l)) return false;
+        if (isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat)) return false;
         const p = l.period || String(l.data || '').slice(0, 7);
         if (p !== activePeriod) return false;
         const c = cleanMerchantDescription(l.descricao).toLowerCase();
@@ -3419,6 +3491,7 @@
     const byMerchant = new Map();
     for (const l of model.lancamentos || []) {
       if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.isTransfer || l.isInvestment) continue;
+      if (isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat)) continue;
       if (!l.data || l.data < minIso) continue;
       if (extractInstallmentInfoFromDesc(l.descricao || l.description)) continue;
 
