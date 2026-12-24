@@ -326,6 +326,8 @@ export async function getUserAiContextStats(user, reqJwt = null) {
   return {
     userFirstName,
     transactionsCount: ctx.transactions.length,
+    transactionsEfetivadosCount: ctx.transactions.length - ctx.transactions.filter((t) => t.status === 'previsto').length,
+    transactionsPrevistosCount: ctx.transactions.filter((t) => t.status === 'previsto').length,
     rulesCount: Array.isArray(ctx.store.userRules) ? ctx.store.userRules.length : 0,
     accountsCount: ctx.accounts.length
   };
@@ -879,6 +881,8 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
           balance: a.computedBalance
         })),
         totalTransactionsInBase: ctx.transactions.length,
+        transactionsEfetivadosInBase: ctx.transactions.filter((t) => t.status !== 'previsto').length,
+        transactionsPrevistosInBase: ctx.transactions.filter((t) => t.status === 'previsto').length,
         activeRulesCount: (ctx.store.userRules || []).length
       };
     }

@@ -292,6 +292,8 @@
       // Placeholder/vazio do backend nunca apaga um nome real já conhecido.
       userFirstName: cleanFirstName(stats.userFirstName) || cleanFirstName(liveContextStats.userFirstName),
       transactionsCount: Number(stats.transactionsCount ?? liveContextStats.transactionsCount ?? 0),
+      transactionsEfetivadosCount: Number(stats.transactionsEfetivadosCount ?? liveContextStats.transactionsEfetivadosCount ?? 0),
+      transactionsPrevistosCount: Number(stats.transactionsPrevistosCount ?? liveContextStats.transactionsPrevistosCount ?? 0),
       rulesCount: Number(stats.rulesCount ?? liveContextStats.rulesCount ?? 0),
       accountsCount: Number(stats.accountsCount ?? liveContextStats.accountsCount ?? 0)
     };
@@ -304,8 +306,11 @@
     const ruleCount = Number(liveContextStats.rulesCount) || 0;
     const leftSpan = bar.querySelector('span:first-child');
     if (leftSpan) {
+      const efetivadosCount = Number(liveContextStats.transactionsEfetivadosCount) || 0;
       leftSpan.textContent = txCount > 0
-        ? `${txCount.toLocaleString('pt-BR')} lanç. • ${ruleCount} regras`
+        ? (efetivadosCount > 0 && efetivadosCount < txCount
+          ? `${efetivadosCount.toLocaleString('pt-BR')} efetivados de ${txCount.toLocaleString('pt-BR')} lanç. • ${ruleCount} regras`
+          : `${txCount.toLocaleString('pt-BR')} lanç. efetivados • ${ruleCount} regras`)
         : 'Conectado ao banco de dados';
     }
   }
