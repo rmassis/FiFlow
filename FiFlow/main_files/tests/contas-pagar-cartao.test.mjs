@@ -98,3 +98,95 @@ test('conta mensal duplicada: meses já lançados somem, mês futuro permanece',
   assert.ok(!vencimentos.includes('2026-12-20'));
   assert.ok(vencimentos.includes('2027-01-20'));
 });
+
+// Resíduo 2 (24/12/2026): 5 "Atrasadas" duplicadas somando R$ 390,82 eram
+// COMPRAS INDIVIDUAIS no cartão persistidas em store.contasPagar (não fatura/
+// pagamento de fatura, que o PR #11 já reconciliava). Compra individual no
+// cartão nunca é conta a pagar: a fatura é a conta.
+function residuo2Store() {
+  const compras = [
+    { descricao: 'DECOLAR.COM', valor: 91.97, vencimento: '2026-12-01', contaId: 'acc-inter-cc' },
+    { descricao: 'AMAZON', valor: 56.45, vencimento: '2026-12-02', contaId: 'acc-inter-cc' },
+    { descricao: 'HOSTINGER', valor: 62.31, vencimento: '2026-12-03', contaId: 'acc-inter-cc' },
+    { descricao: 'LANCHONETE JARDINS 1', valor: 12.10, vencimento: '2026-12-04', contaId: 'acc-sant-cc' },
+    { descricao: 'STP PAY', valor: 167.99, vencimento: '2026-12-04', contaId: 'acc-inter-cc' }
+  ];
+  return {
+    accounts: [
+      { id: 'acc-inter-cc', name: 'Cartão Inter', bank: 'Inter', type: 'credit', tipo: 'cartao' },
+      { id: 'acc-sant-cc', name: 'Cartão Santander', bank: 'Santander', type: 'credit', tipo: 'cartao' },
+      { id: 'acc-inter', name: 'Conta Inter', bank: 'Inter', type: 'checking' }
+    ],
+    transactions: [
+      // As compras individuais já lançadas no cartão (entram na fatura)
+      ...compras.map((c, i) => ({
+        id: `tx-compra-${i}`, contaId: c.contaId, data: c.vencimento, period: '2026-12',
+        amount: c.valor, descricao: c.descricao, cat: 'Compras', status: 'efetivado', operationType: 'CARTAO'
+      })),
+      { id: 'tx-escola', contaId: 'acc-inter', data: '2026-12-05', period: '2026-12', amount: -500, descricao: 'Escola Municipal', cat: 'Educação', status: 'efetivado' }
+    ],
+    contasPagar: [
+      ...compras.map((c, i) => ({
+        id: `cp-compra-${i}`, descricao: c.descricao, valor: c.valor, vencimento: c.vencimento,
+        recorrencia: 'unica', categoriaId: 'Compras', contaId: c.contaId, status: 'aberta'
+      })),
+      // Contas reais preservadas
+      { id: 'cp-escola', descricao: 'Escola', valor: 500, vencimento: '2026-12-05', recorrencia: 'mensal', categoriaId: 'Educação', contaId: 'acc-inter', status: 'aberta', pagamentosPorData: { '2026-12-05': 'paga' } },
+      { id: 'cp-energia', descricao: 'Fatura de energia Equatorial', valor: 180.40, vencimento: '2026-12-15', recorrencia: 'unica', categoriaId: 'Moradia', contaId: 'acc-inter', status: 'aberta' },
+      { id: 'cp-aluguel', descricao: 'Aluguel', valor: 1500, vencimento: '2026-12-28', recorrencia: 'unica', categoriaId: 'Moradia', contaId: 'acc-inter', status: 'aberta' },
+      { id: 'cp-fatura-futura', descricao: 'Fatura Inter', valor: 320, vencimento: '2027-01-10', recorrencia: 'unica', categoriaId: 'Cartão de Crédito', contaId: 'acc-inter-cc', status: 'aberta' },
+      { id: 'cp-fatura-vencida', descricao: 'Fatura Nubank', valor: 300, vencimento: '2026-12-10', recorrencia: 'unica', categoriaId: 'Cartão de Crédito', contaId: '', status: 'aberta' },
+      // Vinculada ao cartão, mas SEM compra correspondente lançada: continua visível
+      { id: 'cp-sem-lancamento', descricao: 'Seguro do carro', valor: 210, vencimento: '2026-12-08', recorrencia: 'unica', categoriaId: 'Seguros', contaId: 'acc-inter-cc', status: 'aberta' }
+    ]
+  };
+}
+
+test('resíduo 2: compras individuais no cartão somem de Atrasadas/KPIs; contas reais ficam', () => {
+  const model = S.buildNormalizedModel(residuo2Store(), REF);
+  const occ = S.getContasPagarOcorrencias(model, { periodo: '2026-12' }, REF);
+  const descricoes = occ.map((o) => o.descricao);
+  for (const dup of ['DECOLAR.COM', 'AMAZON', 'HOSTINGER', 'LANCHONETE JARDINS 1', 'STP PAY']) {
+    assert.ok(!descricoes.includes(dup), `${dup} não deveria aparecer`);
+  }
+  for (const real of ['Escola', 'Fatura de energia Equatorial', 'Aluguel', 'Fatura Nubank', 'Seguro do carro']) {
+    assert.ok(descricoes.includes(real), `${real} deveria continuar`);
+  }
+  const jan = S.getContasPagarOcorrencias(model, { periodo: '2027-01' }, REF);
+  assert.ok(jan.some((o) => o.descricao === 'Fatura Inter' && o.status === 'aberta'));
+
+  const kpis = S.selectContasPagarKPIs(model, '2026-12', REF);
+  // Atrasadas = energia 180,40 + fatura vencida sem pagamento 300 + seguro 210
+  assert.equal(kpis.atrasadas, 690.40);
+  assert.equal(kpis.overdueCount, 3);
+  const pagasLista = occ.filter((o) => o.status === 'paga').reduce((s, o) => s + o.valor, 0);
+  assert.equal(kpis.pago, pagasLista);
+  assert.equal(kpis.pago, 500);
+});
+
+test('resíduo 2: conta mensal vinculada ao cartão — mês já lançado some, mês futuro fica', () => {
+  const store = residuo2Store();
+  store.contasPagar = [
+    { id: 'cp-hostinger', descricao: 'HOSTINGER', valor: 62.31, vencimento: '2026-12-03', recorrencia: 'mensal', categoriaId: 'Assinaturas Digitais', contaId: 'acc-inter-cc', status: 'aberta' }
+  ];
+  const model = S.buildNormalizedModel(store, REF);
+  const occ = S.getContasPagarOcorrencias(model, { monthsAhead: 12 }, REF);
+  const vencimentos = occ.map((o) => o.vencimento);
+  assert.ok(!vencimentos.includes('2026-12-03'));
+  assert.ok(vencimentos.includes('2027-01-03'));
+});
+
+test('resíduo 2 (raiz): compra no cartão não vira conta prevista, mesmo com operationType CARTAO', () => {
+  const store = residuo2Store();
+  store.contasPagar = [];
+  store.transactions = [
+    { id: 'a1', contaId: 'acc-inter-cc', data: '2026-11-03', period: '2026-11', amount: 62.31, descricao: 'HOSTINGER', cat: 'Assinaturas Digitais', status: 'efetivado', operationType: 'CARTAO' },
+    { id: 'a2', contaId: 'acc-inter-cc', data: '2026-12-03', period: '2026-12', amount: 62.31, descricao: 'HOSTINGER', cat: 'Assinaturas Digitais', status: 'efetivado', operationType: 'CARTAO' },
+    // Conta cuja classificação não veio como cartão, mas o lançamento é de cartão
+    { id: 'a3', contaId: 'acc-inter', data: '2026-11-04', period: '2026-11', amount: -167.99, descricao: 'STP PAY', cat: 'Serviços', status: 'efetivado', operationType: 'CARTAO' },
+    { id: 'a4', contaId: 'acc-inter', data: '2026-12-04', period: '2026-12', amount: -167.99, descricao: 'STP PAY', cat: 'Serviços', status: 'efetivado', operationType: 'CARTAO' }
+  ];
+  const model = S.buildNormalizedModel(store, REF);
+  const predicted = S.detectRecurringBillsForecast(model, { activePeriod: '2026-12' }, REF);
+  assert.ok(!predicted.some((p) => /hostinger|stp/i.test(p.descricao)));
+});

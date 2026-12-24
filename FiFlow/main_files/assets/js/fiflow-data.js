@@ -7507,6 +7507,15 @@ ${userName}`;
             const item = predictedBills.find((b) => b.predictedKey === key);
             if (!item) return;
 
+            // Compra no cartão nunca vira conta a pagar persistida: ela já
+            // entra na fatura do cartão (que é a conta). A detecção de
+            // previstas já exclui cartão; esta é a trava na persistência.
+            const predictedAcc = (state.store.accounts || []).find((a) => String(a.id) === String(item.contaId || ''));
+            if (predictedAcc && (predictedAcc.type === 'credit' || predictedAcc.tipo === 'cartao')) {
+              showToast('Compra no cartão já entra na fatura do cartão — não precisa virar conta a pagar.', 'error');
+              return;
+            }
+
             btn.disabled = true;
             btn.textContent = 'Salvando...';
 
