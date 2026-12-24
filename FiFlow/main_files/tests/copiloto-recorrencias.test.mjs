@@ -118,3 +118,53 @@ test('computeNextChargeDate: futura, clamp de fim de mês, antiga e inválida', 
   assert.equal(computeNextChargeDate('lixo', '2026-12-24'), null);
   assert.equal(computeNextChargeDate(null, '2026-12-24'), null);
 });
+
+// Parcial Fase 1 (24/12/2026): se o servidor degradar, o front entrega o
+// resumo nativo local (mesma fonte da aba "Assinaturas e recorrências").
+test('resumo local do front: nº de assinaturas, total mensal/anual e próximas cobranças futuras', async () => {
+  const { readFileSync } = await import('node:fs');
+  const vm = (await import('node:vm')).default;
+  const chatSrc = readFileSync(new URL('../assets/js/fiflow-ai-chat.js', import.meta.url), 'utf8');
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    document: { readyState: 'loading', addEventListener: () => {}, querySelector: () => null },
+    navigator: {},
+    URLSearchParams
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.addEventListener = () => {};
+  vm.createContext(sandbox);
+  vm.runInContext(chatSrc, sandbox);
+  const { buildLocalRecurringSummaryText } = sandbox.FiFlowAiChatText;
+
+  const future = new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+  const past = new Date(Date.now() - 10 * 86400000).toISOString().slice(0, 10);
+  const text = buildLocalRecurringSummaryText({
+    count: 2,
+    totalMensal: 79.8,
+    totalAnual: 957.6,
+    items: [
+      { nome: 'NETFLIX.COM', categoria: 'Assinaturas Digitais', custoMensal: 39.9, proximaCobrancaISO: future },
+      { nome: 'SPOTIFY', categoria: 'Assinaturas Digitais', custoMensal: 39.9, proximaCobrancaISO: past }
+    ]
+  });
+  assert.match(text, /2 assinaturas recorrentes/);
+  assert.match(text, /Total mensal estimado/);
+  assert.match(text, /\/ano/);
+  assert.match(text, /Próximas cobranças estimadas/);
+  assert.match(text, /NETFLIX\.COM/);
+  // Cobrança no passado não entra na lista de próximas
+  const nextSection = text.split('Próximas cobranças estimadas:')[1].split('Principais assinaturas:')[0];
+  assert.doesNotMatch(nextSection, /SPOTIFY/);
+
+  assert.equal(buildLocalRecurringSummaryText(null), null, 'sem dados locais, sem resumo inventado');
+  assert.match(
+    buildLocalRecurringSummaryText({ count: 0, totalMensal: 0, totalAnual: 0, items: [] }),
+    /Não encontrei assinaturas recorrentes/
+  );
+});

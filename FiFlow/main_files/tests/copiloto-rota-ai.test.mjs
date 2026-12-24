@@ -14,6 +14,13 @@ process.env.SUPABASE_ANON_KEY = 'dummy-anon';
 process.env.OPENAI_API_KEY = 'dummy-openai';
 
 let hangAuth = false;
+// Parcial Fase 1 (24/12/2026): provedor com chave inválida (502), endpoints
+// auxiliares (config/entitlements) falhando e quota de IA esgotada não podem
+// bloquear o resumo nativo de Recorrências.
+let failAuxiliary = false;
+let llmCalls = 0;
+let auxCalls = 0;
+let storeWrites = 0;
 
 function makeStore() {
   const tx = [];
@@ -39,12 +46,24 @@ global.fetch = async (url, opts = {}) => {
     if (hangAuth) return new Promise(() => {}); // nunca resolve: simula travamento
     return jsonRes({ id: 'user-1', email: 't@t.com', user_metadata: { full_name: 'Teste Silva' } });
   }
-  if (u.includes('system_configurations')) return jsonRes([]);
-  if (u.includes('plan_access_grants') || u.includes('user_subscriptions')) return jsonRes([]);
+  if (u.includes('api.openai.com')) {
+    llmCalls += 1;
+    return jsonRes({ error: { message: 'chave inválida (sintético)' } }, false, 502);
+  }
+  if (u.includes('system_configurations') || u.includes('plan_access_grants') || u.includes('user_subscriptions')) {
+    if (failAuxiliary) {
+      auxCalls += 1;
+      throw new Error('endpoint auxiliar indisponível (sintético)');
+    }
+    return jsonRes([]);
+  }
   if (u.includes('fiflow_stores')) {
     const method = opts.method || 'GET';
     if (u.includes('select=id')) return jsonRes([{ id: 1 }]);
-    if (method === 'PATCH' || method === 'POST') return jsonRes([]);
+    if (method === 'PATCH' || method === 'POST') {
+      storeWrites += 1;
+      return jsonRes([]);
+    }
     return jsonRes([{ data: JSON.parse(JSON.stringify(store)) }]);
   }
   throw new Error(`fetch não mockado: ${u}`);
@@ -175,4 +194,36 @@ test('ai-config com falha de import cai para motor local (200), como no catch or
   assert.equal(calls.status, 200);
   assert.equal(calls.payload.useLocalEngine, true);
   assert.equal(calls.payload.degraded, true);
+});
+
+test('parcial Fase 1: Recorrências entrega resumo nativo com provedor 502, auxiliares falhando e quota esgotada', async () => {
+  failAuxiliary = true;
+  llmCalls = 0;
+  auxCalls = 0;
+  storeWrites = 0;
+  const ym = new Date().toISOString().slice(0, 7);
+  store.usage = { [ym]: { aiManagedRequestsCount: 99999, aiByokRequestsCount: 0, ofxImportedCount: 0 } };
+  try {
+    const { res, calls } = mockRes();
+    await handler(recurringReq(), res);
+    assert.equal(calls.status, 200);
+    assert.equal(calls.payload.engineMode, 'native-agent');
+    assert.equal(calls.payload.degraded, undefined, 'resumo nativo não é resposta degradada');
+    assert.equal(llmCalls, 0, 'provedor externo não é chamado para Recorrências');
+    assert.equal(auxCalls, 0, 'config/entitlements não são consultados no caminho nativo');
+    assert.equal(storeWrites, 0, 'resumo nativo não grava o store');
+    assert.match(calls.payload.reply, /despesas recorrentes/);
+    assert.match(calls.payload.reply, /NETFLIX\.COM/);
+    assert.match(calls.payload.reply, /Total mensal estimado/);
+    assert.match(calls.payload.reply, /\/ano/);
+    assert.match(calls.payload.reply, /Próximas cobranças estimadas/);
+    const m = calls.payload.reply.match(/próxima cobrança estimada em \*\*(\d{2})\/(\d{2})\/(\d{4})\*\*/);
+    assert.ok(m, 'deve exibir próxima cobrança estimada');
+    const next = new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])));
+    const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+    assert.ok(next > today, 'próxima cobrança deve ser futura');
+  } finally {
+    failAuxiliary = false;
+    delete store.usage;
+  }
 });
