@@ -119,6 +119,51 @@
     return false;
   }
 
+  // Data ISO válida de calendário (rejeita 2026-02-31, texto solto etc.)
+  function parseIsoDayParts(value) {
+    const cleanIso = String(value || '').slice(0, 10);
+    const m = cleanIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const d = Number(m[3]);
+    const ms = buildUtcDayMs(y, mo, d);
+    const check = new Date(ms);
+    if (check.getUTCFullYear() !== y || check.getUTCMonth() + 1 !== mo || check.getUTCDate() !== d) return null;
+    return { y, mo, d, iso: cleanIso, ms };
+  }
+
+  // Vencimento de fatura vigente só é plausível numa janela curta em volta de
+  // hoje; fora dela (ex.: 2027) é dado absurdo da fonte e deve ser rejeitado.
+  function saneDueDateParts(value, referenceDate, minDays = -62, maxDays = 92) {
+    const parts = parseIsoDayParts(value);
+    if (!parts) return null;
+    const today = getTodayParts(referenceDate);
+    const days = Math.round((parts.ms - buildUtcDayMs(today.year, today.month, today.day)) / 86400000);
+    if (days < minDays || days > maxDays) return null;
+    return { ...parts, daysUntilDue: days };
+  }
+
+  // Timestamp de sincronização nunca pode estar no futuro (além de tolerância
+  // de relógio de 1 dia) nem ser absurdo; retorna null nesses casos.
+  function sanitizeSyncTimestamp(value, referenceDate) {
+    if (!value) return null;
+    const dt = new Date(value);
+    if (Number.isNaN(dt.getTime())) return null;
+    const refMs = (referenceDate instanceof Date ? referenceDate : new Date()).getTime();
+    if (dt.getTime() > refMs + 86400000) return null;
+    if (dt.getTime() < Date.UTC(2000, 0, 1)) return null;
+    return value;
+  }
+
+  function firstSaneSyncTimestamp(values, referenceDate) {
+    for (const v of values || []) {
+      const sane = sanitizeSyncTimestamp(v, referenceDate);
+      if (sane) return sane;
+    }
+    return null;
+  }
+
   function resolveNextDueDateInfo(acc, referenceDate) {
     const tipo = mapContaTipo(acc);
     if (!acc || tipo !== 'cartao') {
@@ -135,27 +180,23 @@
     const today = getTodayParts(referenceDate);
     const todayMs = buildUtcDayMs(today.year, today.month, today.day);
 
-    if (acc.balanceDueDate) {
-      const cleanIso = String(acc.balanceDueDate).slice(0, 10);
-      const m = cleanIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-      if (m) {
-        const y = Number(m[1]);
-        const mo = Number(m[2]);
-        const d = Number(m[3]);
-        const dueMs = buildUtcDayMs(y, mo, d);
-        const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
-        return {
-          hasDueDate: true,
-          dueDateISO: cleanIso,
-          dueDateFormatted: formatIsoDateBR(cleanIso),
-          daysUntilDue,
-          dueDay: d,
-          source: 'pluggy'
-        };
-      }
+    // Fonte Pluggy só vale se plausível (janela de um ciclo em volta de hoje);
+    // data absurda (passado distante ou 2027) é rejeitada e o vencimento é
+    // recalculado pelo dia de vencimento, como nas demais telas.
+    const pluggyDue = saneDueDateParts(acc.balanceDueDate, referenceDate);
+    if (pluggyDue) {
+      return {
+        hasDueDate: true,
+        dueDateISO: pluggyDue.iso,
+        dueDateFormatted: formatIsoDateBR(pluggyDue.iso),
+        daysUntilDue: pluggyDue.daysUntilDue,
+        dueDay: pluggyDue.d,
+        source: 'pluggy'
+      };
     }
 
-    const dueDayNum = Number(acc.diaVencimento ?? acc.dueDay);
+    const pluggyDueDay = parseIsoDayParts(acc.balanceDueDate)?.d;
+    const dueDayNum = Number(acc.diaVencimento ?? acc.dueDay ?? pluggyDueDay);
     if (Number.isFinite(dueDayNum) && dueDayNum >= 1 && dueDayNum <= 31) {
       let targetYear = today.year;
       let targetMonth = today.month;
@@ -263,7 +304,10 @@
         nome,
         origem: 'open_finance',
         status,
-        ultimaSync: conn.last_sync_at || conn.lastSyncAt || conn.metadata?.lastUpdatedAt || conn.created_at || null,
+        ultimaSync: firstSaneSyncTimestamp(
+          [conn.last_sync_at, conn.lastSyncAt, conn.metadata?.lastUpdatedAt, conn.created_at],
+          referenceDate
+        ),
         consentimentoExpiraEm: conn.expires_at || conn.expiresAt || conn.metadata?.consentExpiresAt || null,
         ultimoErro,
         primaryColor: connectorMeta.primaryColor || '#22C55E',
@@ -483,15 +527,31 @@
     for (const c of contas) {
       if (c.tipo !== 'cartao') continue;
       const faturaAtual = getFaturaAtualCartao(partialCardModel, c.id, referenceDate);
-      if (
-        faturaAtual &&
-        (faturaAtual.compras.length > 0 ||
-          faturaAtual.origem === 'open_finance' ||
-          c.totalTxCount > 0 ||
-          (Array.isArray(c.bills) && c.bills.length > 0))
-      ) {
+      const hasRealBillData = Boolean(faturaAtual) && (
+        faturaAtual.compras.length > 0 ||
+        faturaAtual.origem === 'open_finance' ||
+        c.totalTxCount > 0 ||
+        (Array.isArray(c.bills) && c.bills.length > 0)
+      );
+      if (hasRealBillData) {
         c.faturaAberta = round2(Math.max(0, Number(faturaAtual.total) || 0));
         c.displayAmount = c.faturaAberta;
+      }
+      // Fonte única de vencimento: Carteira (dueInfo), Próximos 30 dias e
+      // Cartões mostram o vencimento da MESMA fatura atual. Sem dados reais
+      // de fatura, mantém o dueInfo saneado (Pluggy plausível ou ciclo).
+      const faturaDue = (hasRealBillData || c.dueInfo?.hasDueDate)
+        ? saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)
+        : null;
+      if (faturaDue) {
+        c.dueInfo = {
+          hasDueDate: true,
+          dueDateISO: faturaDue.iso,
+          dueDateFormatted: formatIsoDateBR(faturaDue.iso),
+          daysUntilDue: faturaDue.daysUntilDue,
+          dueDay: faturaDue.d,
+          source: 'fatura'
+        };
       }
     }
 
@@ -838,7 +898,8 @@
       .filter((a) => a.tipo === 'cartao')
       .map((a) => {
         const faturaAtual = getFaturaAtualCartao(model, a.id, referenceDate);
-        const dueISO = faturaAtual?.vencimento || a.dueInfo?.dueDateISO || null;
+        const faturaDueISO = saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)?.iso || null;
+        const dueISO = faturaDueISO || a.dueInfo?.dueDateISO || null;
         let days = a.dueInfo?.daysUntilDue;
         if (dueISO) {
           const diff = diffIsoDays(dueISO, today.iso);
@@ -891,8 +952,10 @@
         status: inst.status,
         statusLabel: isManual ? 'Manual' : (hasError ? 'Atenção' : (inst.status === 'pendente' ? 'Sincronizando' : 'Conectado')),
         hasError,
-        lastSyncAt: inst.ultimaSync,
-        lastSyncFormatted: isManual ? 'Sem sincronização automática' : formatDateTimeBR(inst.ultimaSync),
+        lastSyncAt: sanitizeSyncTimestamp(inst.ultimaSync, referenceDate),
+        lastSyncFormatted: isManual
+          ? 'Sem sincronização automática'
+          : formatDateTimeBR(sanitizeSyncTimestamp(inst.ultimaSync, referenceDate)),
         expiresAt: inst.consentimentoExpiraEm,
         expiresFormatted: isManual
           ? 'Não aplicável (conta manual)'
@@ -1395,10 +1458,13 @@
       : (acc.currentBill ? [acc.currentBill] : []);
     for (const b of rawOfBills) {
       if (!b || typeof b !== 'object') continue;
-      const dueIso = String(b.dueDate || b.vencimento || '').slice(0, 10);
-      const closeIso = String(b.billClosingDate || b.closeDate || b.fechamento || '').slice(0, 10);
+      // Datas absurdas da fonte (ex.: vencimento em 2027) são rejeitadas e a
+      // fatura usa o ciclo calculado; fatura com mês absurdo é ignorada.
+      const dueIso = saneDueDateParts(b.dueDate || b.vencimento, referenceDate, -1825, 92)?.iso || '';
+      const closeIso = saneDueDateParts(b.billClosingDate || b.closeDate || b.fechamento, referenceDate, -1825, 62)?.iso || '';
       const mes = String(b.mes || dueIso.slice(0, 7) || closeIso.slice(0, 7) || '');
       if (!/^\d{4}-\d{2}$/.test(mes)) continue;
+      if (mes < addMonthsToPeriod(today.period, -60) || mes > addMonthsToPeriod(today.period, 3)) continue;
       if (b.id) billIdToMes.set(String(b.id), mes);
       ofBillsByMes.set(mes, {
         mes,
@@ -2847,11 +2913,24 @@
 
     const refMs = (referenceDate instanceof Date ? referenceDate : new Date()).getTime();
     let hoursSinceSync = null;
+    let hasAbsurdSyncDate = false;
     if (lastSyncAt) {
       const parsedMs = new Date(lastSyncAt).getTime();
       if (!Number.isNaN(parsedMs)) {
-        hoursSinceSync = (refMs - parsedMs) / 3600000;
+        if (parsedMs > refMs + 86400000) {
+          hasAbsurdSyncDate = true;
+        } else {
+          hoursSinceSync = (refMs - parsedMs) / 3600000;
+        }
       }
+    }
+    if (isOpenFinance && hasAbsurdSyncDate && !hasError && !isPending) {
+      return {
+        state: 'desatualizado',
+        label: 'Desatualizado',
+        badgeClass: 'bg-error-50 text-error-300 dark:bg-error-500/10',
+        detail: 'Data de sincronização inválida recebida da fonte.'
+      };
     }
 
     if (hasError || (isOpenFinance && hoursSinceSync !== null && hoursSinceSync > 48)) {
@@ -3187,7 +3266,18 @@
       const faturaAtual = getFaturaAtualCartao(model, acc.id, referenceDate) || faturas[0] || null;
       const inst = instById.get(String(acc.instituicaoId)) || null;
       const cardTxs = (model.lancamentos || []).filter((l) => String(l.contaId) === String(acc.id));
-      const ultimaTransacaoISO = cardTxs.length > 0 ? cardTxs[0].data : null;
+      // Última compra é lançamento efetivado até hoje — parcela futura (2027)
+      // não é "última transação" nem serve de fallback de sincronização.
+      const ultimaTransacaoISO = cardTxs.find(
+        (l) => l.status === 'efetivado' && l.data && l.data <= today.iso
+      )?.data || null;
+      const ultimaSyncSaneada = firstSaneSyncTimestamp(
+        [inst?.ultimaSync, acc.ultimaSync, acc.updatedAt, ultimaTransacaoISO],
+        referenceDate
+      );
+      const vencimentoSaneadoISO = saneDueDateParts(faturaAtual?.vencimento, referenceDate, -1825, 92)?.iso
+        || acc.dueInfo?.dueDateISO
+        || null;
 
       const faturaValor = round2(faturaAtual?.total ?? acc.faturaAberta ?? 0);
       const limiteTotal = round2(acc.limite || 0);
@@ -3225,9 +3315,9 @@
         faturaAtualValor: faturaValor,
         faturaAtualMes: faturaAtual?.mes || today.period,
         faturaAtualStatus: faturaAtual?.status || 'aberta',
-        vencimentoISO: faturaAtual?.vencimento || acc.dueInfo?.dueDateISO || null,
-        vencimentoFormatado: (faturaAtual?.vencimento || acc.dueInfo?.dueDateISO)
-          ? formatIsoDateBR(faturaAtual?.vencimento || acc.dueInfo?.dueDateISO)
+        vencimentoISO: vencimentoSaneadoISO,
+        vencimentoFormatado: vencimentoSaneadoISO
+          ? formatIsoDateBR(vencimentoSaneadoISO)
           : 'Não informado',
         limiteTotal,
         limiteUtilizado,
@@ -3237,11 +3327,13 @@
         saldoParceladoFuturo,
         ultimaTransacaoISO,
         ultimaTransacaoFormatada: ultimaTransacaoISO ? formatIsoDateBR(ultimaTransacaoISO) : 'Sem lançamentos',
-        ultimaSync: inst?.ultimaSync || acc.ultimaSync || acc.updatedAt || ultimaTransacaoISO || null,
+        ultimaSync: ultimaSyncSaneada,
         ultimaSyncFormatada: acc.isOpenFinance
-          ? ((inst?.ultimaSync || acc.ultimaSync || acc.updatedAt || ultimaTransacaoISO)
-            ? formatDateTimeBR(inst?.ultimaSync || acc.ultimaSync || acc.updatedAt || ultimaTransacaoISO)
-            : 'Sincronizado')
+          ? (ultimaSyncSaneada
+            ? (/^\d{4}-\d{2}-\d{2}$/.test(String(ultimaSyncSaneada))
+              ? formatIsoDateBR(ultimaSyncSaneada)
+              : formatDateTimeBR(ultimaSyncSaneada))
+            : 'Não informado')
           : 'Controle manual',
         trustState,
         faturas,

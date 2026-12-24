@@ -36,16 +36,39 @@ function getTodayBrazilIso() {
   }
 }
 
-function normalizePluggyBills(rawBills = [], todayIso = getTodayBrazilIso()) {
+// Data ISO plausível em volta de hoje; fora da janela (ex.: vencimento em
+// 2027 ou passado distante) é dado absurdo da fonte e vira null na ingestão,
+// para a exibição recalcular pelo ciclo em vez de mostrar a data errada.
+function saneIsoDateOrNull(value, todayIso, minDays, maxDays) {
+  const clean = String(value || '').slice(0, 10);
+  const m = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  const ms = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const check = new Date(ms);
+  if (check.getUTCFullYear() !== Number(m[1]) || check.getUTCMonth() + 1 !== Number(m[2]) || check.getUTCDate() !== Number(m[3])) return null;
+  const todayMs = Date.parse(`${todayIso}T00:00:00Z`);
+  if (Number.isNaN(todayMs)) return clean;
+  const days = Math.round((ms - todayMs) / 86400000);
+  return days >= minDays && days <= maxDays ? clean : null;
+}
+
+function addMonthsToPeriodStr(period, months) {
+  const [y, m] = String(period).split('-').map(Number);
+  const total = y * 12 + (m - 1) + months;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+export function normalizePluggyBills(rawBills = [], todayIso = getTodayBrazilIso()) {
   if (!Array.isArray(rawBills) || rawBills.length === 0) return [];
   const normalized = [];
   for (const b of rawBills) {
     if (!b || typeof b !== 'object') continue;
-    const dueDate = b.dueDate ? String(b.dueDate).slice(0, 10) : null;
-    const closeDateRaw = b.billClosingDate || b.closeDate;
-    const closeDate = closeDateRaw ? String(closeDateRaw).slice(0, 10) : null;
+    const dueDate = saneIsoDateOrNull(b.dueDate, todayIso, -1825, 92);
+    const closeDate = saneIsoDateOrNull(b.billClosingDate || b.closeDate, todayIso, -1825, 62);
     const mes = (dueDate || closeDate || '').slice(0, 7);
     if (!/^\d{4}-\d{2}$/.test(mes)) continue;
+    const todayPeriod = String(todayIso).slice(0, 7);
+    if (mes < addMonthsToPeriodStr(todayPeriod, -60) || mes > addMonthsToPeriodStr(todayPeriod, 3)) continue;
 
     const totalAmount = round2(Math.max(0, Number(b.totalAmount) || 0));
     const minimumPaymentAmount = round2(Math.max(0, Number(b.minimumPaymentAmount) || 0));
@@ -574,8 +597,15 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
           availableCreditLimit: isCard ? availableCreditLimit : null,
           usedCreditLimit: isCard ? usedCreditLimit : null,
           bills: isCard ? (normalizedBills.length > 0 ? normalizedBills : (prevAcc?.bills || [])) : undefined,
-          balanceDueDate: isCard ? (pa.creditData?.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
-          balanceCloseDate: isCard ? (pa.creditData?.balanceCloseDate || normalizedBills[0]?.closeDate || prevAcc?.balanceCloseDate || null) : null,
+          balanceDueDate: isCard
+            ? (saneIsoDateOrNull(pa.creditData?.balanceDueDate, getTodayBrazilIso(), -62, 92)
+              || saneIsoDateOrNull(prevAcc?.balanceDueDate, getTodayBrazilIso(), -62, 92))
+            : null,
+          balanceCloseDate: isCard
+            ? (saneIsoDateOrNull(pa.creditData?.balanceCloseDate, getTodayBrazilIso(), -92, 62)
+              || normalizedBills[0]?.closeDate
+              || saneIsoDateOrNull(prevAcc?.balanceCloseDate, getTodayBrazilIso(), -92, 62))
+            : null,
           lastDigits: isCard && pa.number ? String(pa.number).replace(/\D/g, '').slice(-4) : (prevAcc?.lastDigits || ''),
           itemId: itemId,
           pluggyAccountId: pa.id,
