@@ -137,6 +137,9 @@
   function isTransferTransaction(tx, isYield) {
     if (isYield) return false;
     if (!tx) return false;
+    // Ponte Casa ⇄ Negócio (Fase 3): retirada/pró-labore entre espaços é
+    // neutra — fora de receita/despesa dos dois lados, sem dupla contagem.
+    if (tx.spaceBridge && typeof tx.spaceBridge === 'object') return true;
     if (tx.isTransfer || tx.transferenciaParId || tx.transferPairId || tx.relatedAccountId) return true;
     if (tx.isInvestment || tx.excludedFromAnalytics || tx.isReconciled) return true;
     const tipo = foldSearchText(tx.tipo || tx.type);
@@ -985,7 +988,9 @@
           paymentMethod: item.paymentMethod || item.paymentData?.paymentMethod || '',
           billId: item.billId || item.creditCardMetadata?.billId || null,
           origem: item.origem || '',
-          source: item.source || ''
+          source: item.source || '',
+          // Fase 3: espaço explícito da conta a pagar (override) preservado.
+          spaceId: item.spaceId || ''
         };
       });
 
@@ -999,6 +1004,8 @@
           id: String(o.id || `orc-${idx + 1}`),
           categoriaId: String(o.categoriaId || o.category).trim(),
           mes,
+          // Fase 3: espaço explícito do orçamento (override) preservado.
+          spaceId: o.spaceId || '',
           valorLimite: round2(Math.max(0, Number(o.valorLimite ?? o.limit ?? 0)))
         };
       });
@@ -1039,6 +1046,10 @@
           ? Array.from(new Set(store.notificationState.readIds.map((x) => String(x)).filter(Boolean)))
           : []
       },
+      // Fase 3: configuração de espaços + escopo PF/PJ explícito, para os
+      // resumos Casa/Negócio resolverem sem reler o store bruto.
+      spaces: (store?.spaces && typeof store.spaces === 'object') ? store.spaces : null,
+      txScopesMap: (store?.txScopesMap && typeof store.txScopesMap === 'object') ? store.txScopesMap : {},
       gruposParcela: Array.from(gruposMap.values()),
       gruposMap,
       subscriptionPrefs: {
