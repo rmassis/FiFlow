@@ -323,12 +323,11 @@ export async function getUserAiContextStats(user, reqJwt = null) {
   ).trim();
   // Sem nome conhecido, devolve vazio: o front saúda sem nome, nunca "Titular".
   const userFirstName = fullName ? fullName.split(/\s+/)[0] : '';
-  const previstosCount = ctx.transactions.filter((t) => t.status === 'previsto').length;
   return {
     userFirstName,
     transactionsCount: ctx.transactions.length,
-    transactionsEfetivadosCount: ctx.transactions.length - previstosCount,
-    transactionsPrevistosCount: previstosCount,
+    transactionsEfetivadosCount: ctx.transactions.length - ctx.transactions.filter((t) => t.status === 'previsto').length,
+    transactionsPrevistosCount: ctx.transactions.filter((t) => t.status === 'previsto').length,
     rulesCount: Array.isArray(ctx.store.userRules) ? ctx.store.userRules.length : 0,
     accountsCount: ctx.accounts.length
   };

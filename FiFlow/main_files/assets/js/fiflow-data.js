@@ -5445,25 +5445,13 @@ ${userName}`;
         countEl.textContent = formatCount(txCount);
       }
       if (countBadgeEl) {
-        // Selo combina os dois rótulos: "filtrados de total" (sem percentual
-        // solto) + percentual do recorte sobre a base efetivados+previstos,
-        // sem arredondar para 100% quando falta lançamento fora do recorte.
-        const pct = global.FiFlowSelectors?.percentOfTotal
-          ? global.FiFlowSelectors.percentOfTotal(txCount, totalAll)
-          : (totalAll > 0 && txCount < totalAll
-            ? Math.min(99, Math.max(1, Math.round((txCount / totalAll) * 100)))
-            : (totalAll > 0 ? 100 : 0));
-        const badgeLabel = global.FiFlowSelectors?.txCountBadgeLabel
+        // Selo sempre "filtrados de total": percentual solto ("100%"/"96%")
+        // sem legenda era incorreto/confuso em busca e filtros.
+        countBadgeEl.textContent = global.FiFlowSelectors?.txCountBadgeLabel
           ? global.FiFlowSelectors.txCountBadgeLabel(txCount, totalAll)
           : `${txCount.toLocaleString('pt-BR')} de ${totalAll.toLocaleString('pt-BR')}`;
-        countBadgeEl.textContent =
-          txCount === 0
-            ? '0 itens'
-            : totalAll > 0
-              ? `${badgeLabel} (${pct}% do total)`
-              : `${formatCount(txCount)} itens`;
-        const previstosAll = (analytics.transactions || []).filter((t) => t.status === 'previsto').length;
-        countBadgeEl.title = `Base: ${formatCount(totalAll - previstosAll)} efetivados + ${formatCount(previstosAll)} previstos = ${formatCount(totalAll)} lançamentos`;
+        countBadgeEl.title = 'Lançamentos exibidos com os filtros atuais, de um total de '
+          + `${totalAll.toLocaleString('pt-BR')} lançamentos.`;
       }
       if (avgEl) {
         avgEl.removeAttribute('data-money-raw');
@@ -5474,6 +5462,18 @@ ${userName}`;
           txCount > 0
             ? (sumTotal >= 0 ? 'Positiva' : 'Negativa')
             : 'Média';
+      }
+      if (countBadgeEl && txCount > 0 && totalAll > 0) {
+        // Percentual do recorte sobre a base (efetivados + previstos), sem
+        // arredondar para 100% quando falta lançamento fora do recorte.
+        const pct = global.FiFlowSelectors?.percentOfTotal
+          ? global.FiFlowSelectors.percentOfTotal(txCount, totalAll)
+          : (txCount < totalAll
+            ? Math.min(99, Math.max(1, Math.round((txCount / totalAll) * 100)))
+            : 100);
+        countBadgeEl.textContent = `${countBadgeEl.textContent} (${pct}% do total)`;
+        const previstosAll = (analytics.transactions || []).filter((t) => t.status === 'previsto').length;
+        countBadgeEl.title = `Base: ${formatCount(totalAll - previstosAll)} efetivados + ${formatCount(previstosAll)} previstos = ${formatCount(totalAll)} lançamentos`;
       }
     }
 
