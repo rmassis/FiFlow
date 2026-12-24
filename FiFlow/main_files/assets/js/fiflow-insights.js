@@ -1478,6 +1478,16 @@
         const target = list.find((ins) => ins.id === id);
         if (!target || !target.ruleProposal) return;
 
+        if (global.FiFlowConfirmAction) {
+          const okApprove = await global.FiFlowConfirmAction({
+            title: 'Aprovar esta regra?',
+            message: `A regra "${target.ruleProposal.descriptionPattern || target.ruleProposal.pattern || ''}" será criada e aplicada retroativamente à categoria "${target.ruleProposal.targetCategory || target.ruleProposal.cat || ''}", recategorizando os lançamentos atingidos. Você pode editar ou excluir a regra depois em Categorias e regras.`,
+            confirmLabel: 'Aprovar regra',
+            danger: false
+          });
+          if (!okApprove) return;
+        }
+
         btn.disabled = true;
         const origHtml = btn.innerHTML;
         btn.innerHTML = `<span>Aplicando...</span>`;
@@ -1510,10 +1520,18 @@
 
     // Ação: Marcar como resolvido
     container.querySelectorAll('.fiflow-radar-resolve-btn').forEach((btn) => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('click', async (e) => {
         e.preventDefault();
         const id = btn.getAttribute('data-insight-id');
         if (!id) return;
+        if (global.FiFlowConfirmAction) {
+          const okDismiss = await global.FiFlowConfirmAction({
+            title: 'Dispensar este alerta?',
+            message: 'O alerta sai da sua lista e não volta a ser exibido. Nenhum lançamento é alterado e nenhuma regra é criada.',
+            confirmLabel: 'Dispensar alerta'
+          });
+          if (!okDismiss) return;
+        }
         const card = btn.closest('.fiflow-radar-card');
         if (card) {
           card.style.opacity = '0';

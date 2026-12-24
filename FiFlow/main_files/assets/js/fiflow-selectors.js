@@ -4143,6 +4143,69 @@
     };
   }
 
+  // ===== Fase 1 (item 9): máscaras de perfil e sessões consolidadas =====
+
+  // Telefone BR: (00) 00000-0000 (celular) ou (00) 0000-0000 (fixo).
+  // Só formata a exibição/digitação; não altera o dado salvo além do texto
+  // que o próprio usuário confirma ao salvar o perfil.
+  function formatPhoneBR(raw) {
+    let digits = String(raw || '').replace(/\D/g, '');
+    if (digits.startsWith('55') && digits.length > 11) digits = digits.slice(2);
+    digits = digits.slice(0, 11);
+    if (digits.length <= 2) return digits ? `(${digits}` : '';
+    const ddd = digits.slice(0, 2);
+    const rest = digits.slice(2);
+    if (rest.length <= 4) return `(${ddd}) ${rest}`;
+    const cut = rest.length > 8 ? 5 : 4;
+    return `(${ddd}) ${rest.slice(0, cut)}-${rest.slice(cut)}`;
+  }
+
+  // CEP: 00000-000.
+  function formatCepBR(raw) {
+    const digits = String(raw || '').replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 5) return digits;
+    return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  }
+
+  // Consolida sessões repetidas do mesmo dispositivo/navegador/SO numa linha
+  // só (a lista chegava a 20 linhas iguais: cada navegador/perfil/limpeza de
+  // dados gera um id novo). Apenas exibição: nenhum dado é apagado aqui;
+  // encerrar continua sendo ação explícita do usuário, por grupo.
+  function consolidateActiveSessions(sessions, currentSessionId = '') {
+    const groups = new Map();
+    for (const sess of Array.isArray(sessions) ? sessions : []) {
+      if (!sess) continue;
+      const device = String(sess.device || 'Navegador Web').trim() || 'Navegador Web';
+      const key = [device, sess.browser || '', sess.os || '']
+        .map((part) => String(part).trim().toLowerCase()).join('|');
+      const lastActiveAt = sess.lastActiveAt || sess.createdAt || null;
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          key,
+          device,
+          browser: sess.browser || '',
+          os: sess.os || '',
+          ids: [String(sess.id)],
+          count: 1,
+          lastActiveAt,
+          isCurrent: String(sess.id) === String(currentSessionId)
+        });
+      } else {
+        existing.ids.push(String(sess.id));
+        existing.count += 1;
+        if (String(sess.id) === String(currentSessionId)) existing.isCurrent = true;
+        if (lastActiveAt && (!existing.lastActiveAt || lastActiveAt > existing.lastActiveAt)) {
+          existing.lastActiveAt = lastActiveAt;
+        }
+      }
+    }
+    return Array.from(groups.values()).sort((a, b) => {
+      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+      return String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || ''));
+    });
+  }
+
   const api = {
     autoSuggestTxScope,
     getTxEffectiveScope,
@@ -4209,7 +4272,10 @@
     percentOfTotal,
     selectInstallmentsOverview,
     selectCreditCardsOverview,
-    selectSubscriptionsOverview
+    selectSubscriptionsOverview,
+    formatPhoneBR,
+    formatCepBR,
+    consolidateActiveSessions
   };
 
   if (typeof module !== 'undefined' && module.exports) {

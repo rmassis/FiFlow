@@ -235,6 +235,73 @@
     }, 3600);
   }
 
+  // Diálogo de confirmação próprio (Fase 1, item 8): toda ação destrutiva
+  // ou irreversível mostra a consequência escrita ANTES de executar.
+  // Nunca usa o confirm nativo (que navegador automatizado cancela em
+  // silêncio). Resolve true só no clique explícito em confirmar;
+  // Cancelar, clique fora e Esc resolvem false e nada é executado.
+  function confirmActionDialog({ title, message, confirmLabel = 'Confirmar', cancelLabel = 'Cancelar', danger = true } = {}) {
+    return new Promise((resolve) => {
+      let modal = document.getElementById('fiflowConfirmActionModal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'fiflowConfirmActionModal';
+        modal.className = 'fixed inset-0 z-[100] hidden items-center justify-center bg-black/60 p-4 backdrop-blur-sm';
+        modal.setAttribute('role', 'alertdialog');
+        modal.setAttribute('aria-modal', 'true');
+        modal.setAttribute('aria-labelledby', 'fiflowConfirmActionTitle');
+        modal.setAttribute('aria-describedby', 'fiflowConfirmActionMessage');
+        modal.innerHTML = `
+          <div class="w-full max-w-md rounded-2xl border border-bgray-200 bg-white p-6 shadow-2xl dark:border-darkblack-400 dark:bg-darkblack-600">
+            <h3 id="fiflowConfirmActionTitle" class="text-lg font-bold text-bgray-900 dark:text-white"></h3>
+            <p id="fiflowConfirmActionMessage" class="mt-2 text-sm leading-relaxed text-bgray-600 dark:text-bgray-50"></p>
+            <div class="mt-5 flex items-center gap-2.5">
+              <button type="button" id="fiflowConfirmActionCancel"
+                class="flex-1 rounded-xl border border-bgray-300 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500"></button>
+              <button type="button" id="fiflowConfirmActionConfirm"
+                class="flex-1 rounded-xl py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90"></button>
+            </div>
+          </div>`;
+        document.body.appendChild(modal);
+      }
+      const titleEl = modal.querySelector('#fiflowConfirmActionTitle');
+      const messageEl = modal.querySelector('#fiflowConfirmActionMessage');
+      const cancelBtn = modal.querySelector('#fiflowConfirmActionCancel');
+      const confirmBtn = modal.querySelector('#fiflowConfirmActionConfirm');
+      titleEl.textContent = title || 'Confirmar ação';
+      messageEl.textContent = message || '';
+      cancelBtn.textContent = cancelLabel;
+      confirmBtn.textContent = confirmLabel;
+      confirmBtn.className = 'flex-1 rounded-xl py-2.5 text-sm font-bold text-white shadow-sm transition hover:opacity-90 '
+        + (danger ? 'bg-error-300 hover:bg-error-400' : 'bg-success-300 hover:bg-success-400');
+
+      const previouslyFocused = document.activeElement;
+      const close = (result) => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        document.removeEventListener('keydown', onKeydown, true);
+        modal.removeEventListener('click', onBackdrop);
+        cancelBtn.onclick = null;
+        confirmBtn.onclick = null;
+        if (previouslyFocused?.focus) previouslyFocused.focus();
+        resolve(result);
+      };
+      const onKeydown = (ev) => {
+        if (ev.key === 'Escape') { ev.preventDefault(); close(false); }
+      };
+      const onBackdrop = (ev) => { if (ev.target === modal) close(false); };
+      cancelBtn.onclick = () => close(false);
+      confirmBtn.onclick = () => close(true);
+      document.addEventListener('keydown', onKeydown, true);
+      modal.addEventListener('click', onBackdrop);
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      // Foco inicial no Cancelar: Enter acidental não executa a ação.
+      cancelBtn.focus();
+    });
+  }
+  global.FiFlowConfirmAction = confirmActionDialog;
+
   // Grupos macro de despesas para o Gráfico Apache ECharts (Fixas, Variáveis, Lazer)
   const EXPENSE_GROUP_FIXAS = new Set([
     'Aluguel',
@@ -1360,6 +1427,14 @@
               const target = proactiveApprovals.find((p) => p.id === nid);
               if (!target || !target.ruleProposal) return;
 
+              const okApprove = await confirmActionDialog({
+                title: 'Aprovar esta regra?',
+                message: `A regra "${target.ruleProposal.descriptionPattern || target.ruleProposal.pattern || ''}" será criada e aplicada retroativamente à categoria "${target.ruleProposal.targetCategory || target.ruleProposal.cat || ''}", recategorizando os lançamentos atingidos. Você pode editar ou excluir a regra depois em Categorias e regras.`,
+                confirmLabel: 'Aprovar regra',
+                danger: false
+              });
+              if (!okApprove) return;
+
               btn.disabled = true;
               btn.innerHTML = `<span>Aplicando...</span>`;
 
@@ -1395,10 +1470,16 @@
           });
 
           list.querySelectorAll('.fiflow-bell-dismiss-btn').forEach((btn) => {
-            btn.addEventListener('click', (e) => {
+            btn.addEventListener('click', async (e) => {
               e.preventDefault();
               e.stopPropagation();
               const nid = btn.getAttribute('data-insight-id');
+              const okDismiss = await confirmActionDialog({
+                title: 'Dispensar este alerta?',
+                message: 'O alerta sai da sua lista e a regra sugerida não será criada. Nenhum lançamento é alterado.',
+                confirmLabel: 'Dispensar alerta'
+              });
+              if (!okDismiss) return;
               if (nid) {
                 fetch('/api/oaas', {
                   method: 'POST',
@@ -7254,6 +7335,15 @@ ${userName}`;
     const map = (item.pagamentosPorData && typeof item.pagamentosPorData === 'object') ? { ...item.pagamentosPorData } : {};
     const curState = map[occDate] || (occDate === item.vencimento ? item.status : 'aberta');
     const nextState = curState === 'paga' ? 'aberta' : 'paga';
+    const okToggle = await confirmActionDialog({
+      title: nextState === 'paga' ? 'Marcar como paga?' : 'Reabrir esta conta?',
+      message: nextState === 'paga'
+        ? `"${item.descricao}" (${formatBRL(item.valor)}, vencimento ${formatDateBR(occDate)}) será marcada como paga e sai das contas em aberto/atrasadas. Isso não paga o boleto no banco; é só o registro no FiFlow.`
+        : `"${item.descricao}" (${formatBRL(item.valor)}, vencimento ${formatDateBR(occDate)}) volta para em aberto e pode aparecer como atrasada.`,
+      confirmLabel: nextState === 'paga' ? 'Marcar como paga' : 'Reabrir conta',
+      danger: false
+    });
+    if (!okToggle) return;
     map[occDate] = nextState;
     item.pagamentosPorData = map;
     if (occDate === item.vencimento || item.recorrencia === 'unica') {
@@ -7267,6 +7357,16 @@ ${userName}`;
 
   async function deleteBillPayable(contaPagarId) {
     if (!state.store) return;
+    const target = (Array.isArray(state.store.contasPagar) ? state.store.contasPagar : [])
+      .find((b) => String(b.id) === String(contaPagarId));
+    if (!target) return;
+    const recorrente = target.recorrencia && target.recorrencia !== 'unica';
+    const okDelete = await confirmActionDialog({
+      title: 'Excluir esta conta a pagar?',
+      message: `"${target.descricao}" (${formatBRL(target.valor)}, vencimento ${formatDateBR(target.vencimento)}) será removida${recorrente ? ' com todas as ocorrências futuras da recorrência' : ''} e deixa de aparecer em Contas a pagar, atrasadas e lembretes. Os lançamentos já efetivados no banco não são apagados. Esta exclusão não tem desfazer.`,
+      confirmLabel: 'Excluir conta'
+    });
+    if (!okDelete) return;
     const list = (Array.isArray(state.store.contasPagar) ? state.store.contasPagar : [])
       .filter((b) => String(b.id) !== String(contaPagarId));
     await saveStoreMutation({ ...state.store, contasPagar: list });
@@ -7593,6 +7693,14 @@ ${userName}`;
               return;
             }
 
+            const okConfirmPredicted = await confirmActionDialog({
+              title: 'Confirmar esta conta recorrente?',
+              message: `"${item.descricao}" (${formatBRL(item.valor)}/mês) passa a ser uma conta a pagar cadastrada, com vencimento mensal e lembretes. Você pode editar ou excluir depois.`,
+              confirmLabel: 'Confirmar conta',
+              danger: false
+            });
+            if (!okConfirmPredicted) return;
+
             btn.disabled = true;
             btn.textContent = 'Salvando...';
 
@@ -7622,9 +7730,16 @@ ${userName}`;
         });
 
         tbody.querySelectorAll('button[data-bill-discard-predicted]').forEach((btn) => {
-          btn.onclick = () => {
+          btn.onclick = async () => {
             const key = btn.getAttribute('data-bill-discard-predicted');
             if (!key) return;
+            const item = predictedBills.find((b) => b.predictedKey === key);
+            const okDiscard = await confirmActionDialog({
+              title: 'Descartar esta previsão?',
+              message: `A previsão "${item?.descricao || 'conta recorrente'}"${item ? ` (${formatBRL(item.valor)}/mês)` : ''} deixa de ser sugerida em Contas a pagar. Nenhum lançamento é apagado e nenhuma conta é criada.`,
+              confirmLabel: 'Descartar previsão'
+            });
+            if (!okDiscard) return;
             try {
               const raw = localStorage.getItem('fiflow_discarded_predicted_bills');
               const list = raw ? JSON.parse(raw) : [];
@@ -7810,6 +7925,13 @@ ${userName}`;
       btn.onclick = async () => {
         const key = btn.getAttribute('data-sub-ignore');
         if (!key) return;
+        const item = filtered.find((x) => x.key === key);
+        const okIgnore = await confirmActionDialog({
+          title: 'Ignorar esta assinatura?',
+          message: `"${item?.nome || 'Assinatura'}" sai da lista de recorrências e dos alertas de reajuste/duplicidade. A cobrança real não é cancelada no banco ou no serviço.`,
+          confirmLabel: 'Ignorar assinatura'
+        });
+        if (!okIgnore) return;
         btn.disabled = true;
         try {
           const prevIgnored = Array.isArray(state.store?.subscriptionPrefs?.ignoredKeys)
@@ -8246,6 +8368,13 @@ ${userName}`;
     const currentList = Array.isArray(state.store.orcamentos) && state.store.orcamentos.length > 0
       ? [...state.store.orcamentos]
       : [...(model?.orcamentos || [])];
+    const targetBudget = currentList.find((o) => String(o.id) === String(budgetId));
+    const okDeleteBudget = await confirmActionDialog({
+      title: 'Excluir este orçamento?',
+      message: `O orçamento de "${targetBudget?.categoriaId || targetBudget?.categoria || 'categoria'}"${targetBudget?.valorLimite ? ` (${formatBRL(targetBudget.valorLimite)})` : ''} será removido e os alertas de teto dessa categoria param. Os lançamentos não são apagados.`,
+      confirmLabel: 'Excluir orçamento'
+    });
+    if (!okDeleteBudget) return;
     const nextList = currentList.filter((o) => String(o.id) !== String(budgetId));
     const nextMap = syncLegacyBudgetsMap(nextList);
     await saveStoreMutation({ ...state.store, orcamentos: nextList, budgets: nextMap });
@@ -8410,6 +8539,14 @@ ${userName}`;
 
   async function deleteGoalItem(goalId) {
     if (!state.store) return;
+    const targetGoal = (Array.isArray(state.store.savingsGoals) ? state.store.savingsGoals : [])
+      .find((g) => String(g.id) === String(goalId));
+    const okDeleteGoal = await confirmActionDialog({
+      title: 'Excluir esta meta?',
+      message: `A meta "${targetGoal?.nome || targetGoal?.name || 'de economia'}"${targetGoal?.valorAlvo ? ` (${formatBRL(targetGoal.valorAlvo)})` : ''} e seu acompanhamento serão removidos. Nenhum dinheiro é movimentado e os lançamentos não são apagados.`,
+      confirmLabel: 'Excluir meta'
+    });
+    if (!okDeleteGoal) return;
     const list = (Array.isArray(state.store.savingsGoals) ? state.store.savingsGoals : [])
       .filter((g) => String(g.id) !== String(goalId));
     await saveStoreMutation({ ...state.store, savingsGoals: list });
@@ -8813,7 +8950,7 @@ ${userName}`;
     const modal = document.getElementById('fiflowBatchDeleteModal');
     const info = document.getElementById('fiflowBatchDeleteInfo');
     const confirmBtn = document.getElementById('fiflowBatchDeleteConfirm');
-    info.textContent = `Confirmar exclusão de ${state.selectedTxIds.size} lançamento(s) selecionado(s)?`;
+    info.textContent = `${state.selectedTxIds.size} lançamento(s) selecionado(s) serão excluídos permanentemente e deixam de entrar em saldos, gráficos e relatórios. Esta exclusão não tem desfazer.`;
     modal.classList.remove('hidden');
     modal.classList.add('flex');
     confirmBtn.onclick = async () => {
@@ -9940,6 +10077,14 @@ ${userName}`;
             const isArchived = btn.getAttribute('data-cat-archived') === 'true';
             const found = getCatalogCategories(state.store).find((c) => c.nome === name);
             if (!found) return;
+            if (!isArchived) {
+              const okArchive = await confirmActionDialog({
+                title: 'Arquivar esta categoria?',
+                message: `"${name}" sai das listas de seleção e dos orçamentos ativos. Os lançamentos já categorizados continuam existindo e você pode reativar a categoria depois.`,
+                confirmLabel: 'Arquivar categoria'
+              });
+              if (!okArchive) return;
+            }
             try {
               const res = await fetch('/api/categories', {
                 method: 'POST',
@@ -10104,6 +10249,13 @@ ${userName}`;
         rulesTbody.querySelectorAll('button[data-rule-delete]').forEach((btn) => {
           btn.onclick = async () => {
             const rId = btn.getAttribute('data-rule-delete');
+            const rule = rulesSorted.find((x) => String(x.id || x.pattern) === String(rId));
+            const okDeleteRule = await confirmActionDialog({
+              title: 'Excluir esta regra?',
+              message: `A regra "${rule?.pattern || rId}" -> "${rule?.cat || ''}" para de categorizar novos lançamentos automaticamente. Os lançamentos já categorizados por ela não mudam.`,
+              confirmLabel: 'Excluir regra'
+            });
+            if (!okDeleteRule) return;
             try {
               const res = await fetch('/api/rules', {
                 method: 'POST',
@@ -10976,6 +11128,12 @@ ${userName}`;
 
   async function disconnectConnection(itemId, bankName) {
     if (!itemId) return;
+    const okDisconnect = await confirmActionDialog({
+      title: 'Revogar consentimento e desconectar?',
+      message: `A conexão Open Finance com ${bankName || 'esta instituição'} será encerrada e o FiFlow para de sincronizar saldos, faturas e novos lançamentos dela. O histórico já sincronizado permanece na sua conta; para voltar a sincronizar, será preciso conectar e autorizar de novo no banco.`,
+      confirmLabel: 'Revogar e desconectar'
+    });
+    if (!okDisconnect) return;
     showToast(`Desconectando ${bankName || 'instituição'}...`, 'info');
     try {
       const res = await fetch(apiUrl('/api/pluggy/disconnect'), {
@@ -11784,12 +11942,12 @@ ${userName}`;
     setInputVal('profile-fname', fname);
     setInputVal('profile-lname', lname);
     setInputVal('profile-email', p.email || user.email || '');
-    setInputVal('profile-phone', p.phone || '');
+    setInputVal('profile-phone', global.FiFlowSelectors?.formatPhoneBR ? global.FiFlowSelectors.formatPhoneBR(p.phone || '') : (p.phone || ''));
     setInputVal('profile-cpf', global.FiFlowSelectors?.formatCPF ? global.FiFlowSelectors.formatCPF(p.cpf || '') : (p.cpf || ''));
     setInputVal('profile-country', p.country || '');
     setInputVal('profile-city', p.city || '');
     setInputVal('profile-address', p.address || '');
-    setInputVal('profile-postcode', p.postcode || '');
+    setInputVal('profile-postcode', global.FiFlowSelectors?.formatCepBR ? global.FiFlowSelectors.formatCepBR(p.postcode || '') : (p.postcode || ''));
     setInputVal('profile-currency', p.currency || 'BRL');
     setInputVal('profile-timezone', p.timezone || 'America/Sao_Paulo');
     setInputVal('profile-language', p.language || 'pt-BR');
@@ -11861,6 +12019,19 @@ ${userName}`;
           updateProfileCompletenessCard();
         });
         cpfEl.addEventListener('blur', validateCpfField);
+      }
+
+      const phoneEl = document.getElementById('profile-phone');
+      if (phoneEl) {
+        phoneEl.addEventListener('input', () => {
+          if (global.FiFlowSelectors?.formatPhoneBR) phoneEl.value = global.FiFlowSelectors.formatPhoneBR(phoneEl.value);
+        });
+      }
+      const cepEl = document.getElementById('profile-postcode');
+      if (cepEl) {
+        cepEl.addEventListener('input', () => {
+          if (global.FiFlowSelectors?.formatCepBR) cepEl.value = global.FiFlowSelectors.formatCepBR(cepEl.value);
+        });
       }
 
       ['profile-fname', 'profile-lname', 'profile-email', 'profile-phone', 'profile-city', 'profile-postcode'].forEach((id) => {
@@ -12056,6 +12227,13 @@ ${userName}`;
         btn.onclick = async () => {
           const id = btn.getAttribute('data-doc-delete');
           if (!id) return;
+          const doc = (state.store?.userDocuments || []).find((d) => String(d.id) === String(id));
+          const okDeleteDoc = await confirmActionDialog({
+            title: 'Excluir este documento?',
+            message: `"${doc?.name || 'Documento'}" será removido permanentemente da sua conta. Baixe uma cópia antes se ainda precisar dele.`,
+            confirmLabel: 'Excluir documento'
+          });
+          if (!okDeleteDoc) return;
           try {
             const res = await fetch('/api/settings', {
               method: 'POST',
@@ -12324,10 +12502,11 @@ ${userName}`;
         ? 'inline-block rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-bold text-success-300 dark:bg-success-300/10'
         : 'inline-block rounded-full bg-bgray-200 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-50';
     }
+    if (badge && !twoFaEnabled) badge.textContent = 'Desativada — recomendado ativar';
     if (desc) {
       desc.textContent = twoFaEnabled && sec.twoFactorEnabledAt
-        ? `Ativada desde ${global.FiFlowSelectors?.formatDateTimeBR ? global.FiFlowSelectors.formatDateTimeBR(sec.twoFactorEnabledAt) : sec.twoFactorEnabledAt}.`
-        : 'Adicione uma camada extra de proteção usando um aplicativo autenticador (TOTP).';
+        ? `Ativada desde ${global.FiFlowSelectors?.formatDateTimeBR ? global.FiFlowSelectors.formatDateTimeBR(sec.twoFactorEnabledAt) : sec.twoFactorEnabledAt}. Guarde os códigos de recuperação em local seguro: sem o aplicativo autenticador, são eles que recuperam o acesso.`
+        : 'Recomendado: clique em "Configurar 2FA", cadastre a chave num aplicativo autenticador (Google Authenticator, Authy ou 1Password), confirme com o código de 6 dígitos e guarde os códigos de recuperação. Atenção: hoje o código ainda não é exigido na tela de login; ativar registra a chave na sua conta, mas a exigência no login é um passo seguinte da nossa equipe — não conte só com isso e mantenha a senha da conta Google/e-mail forte e única.';
     }
     if (setupBtn) setupBtn.classList.toggle('hidden', twoFaEnabled);
     if (disableBtn) disableBtn.classList.toggle('hidden', !twoFaEnabled);
@@ -12337,25 +12516,37 @@ ${userName}`;
     const curSessionId = getOrCreateDeviceSessionId();
     if (sessionsTbody) {
       const sessions = Array.isArray(s.activeSessions) ? s.activeSessions : [];
-      if (sessions.length === 0) {
+      // Linhas repetidas do mesmo dispositivo são consolidadas na exibição
+      // (cada navegador/perfil gera um registro; nada é apagado sem você
+      // clicar em Encerrar). O contador mostra quantos registros foram agrupados.
+      const groups = global.FiFlowSelectors?.consolidateActiveSessions
+        ? global.FiFlowSelectors.consolidateActiveSessions(sessions, curSessionId)
+        : sessions.map((sess) => ({
+            device: sess.device || 'Navegador Web', ids: [String(sess.id)], count: 1,
+            lastActiveAt: sess.lastActiveAt || sess.createdAt,
+            isCurrent: String(sess.id) === String(curSessionId)
+          }));
+      if (groups.length === 0) {
         sessionsTbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma sessão ativa registrada.</td></tr>`;
       } else {
-        sessionsTbody.innerHTML = sessions.map((sess) => {
-          const isCur = String(sess.id) === String(curSessionId);
+        sessionsTbody.innerHTML = groups.map((grp, grpIdx) => {
           const dtLabel = global.FiFlowSelectors?.formatDateTimeBR
-            ? global.FiFlowSelectors.formatDateTimeBR(sess.lastActiveAt || sess.createdAt)
-            : (sess.lastActiveAt || '---');
+            ? global.FiFlowSelectors.formatDateTimeBR(grp.lastActiveAt)
+            : (grp.lastActiveAt || '---');
+          const dupNote = grp.count > 1
+            ? `<span class="block text-xs font-normal text-bgray-500 dark:text-bgray-50">${grp.count} registros deste dispositivo agrupados</span>`
+            : '';
           return `
             <tr class="border-b border-bgray-200 dark:border-darkblack-400">
-              <td class="py-3 pr-4 text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(sess.device || 'Navegador Web')}</td>
+              <td class="py-3 pr-4 text-sm font-semibold text-bgray-900 dark:text-white">${escapeHtml(grp.device)}${dupNote}</td>
               <td class="px-4 py-3 text-sm text-bgray-600 dark:text-bgray-50">${escapeHtml(dtLabel)}</td>
               <td class="px-4 py-3">
-                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${isCur ? 'bg-success-50 text-success-300 dark:bg-success-300/10' : 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50'}">
-                  ${isCur ? 'Sessão atual' : 'Ativa'}
+                <span class="inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${grp.isCurrent ? 'bg-success-50 text-success-300 dark:bg-success-300/10' : 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50'}">
+                  ${grp.isCurrent ? 'Sessão atual' : 'Ativa'}
                 </span>
               </td>
               <td class="py-3 pl-4 text-right">
-                <button type="button" data-revoke-session="${escapeHtml(sess.id)}"
+                <button type="button" data-revoke-session-group="${grpIdx}"
                   class="rounded-lg border border-bgray-300 px-3 py-1 text-xs font-semibold text-bgray-700 hover:bg-bgray-100 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
                   Encerrar
                 </button>
@@ -12363,24 +12554,38 @@ ${userName}`;
             </tr>`;
         }).join('');
 
-        sessionsTbody.querySelectorAll('button[data-revoke-session]').forEach((btn) => {
+        sessionsTbody.querySelectorAll('button[data-revoke-session-group]').forEach((btn) => {
           btn.onclick = async () => {
-            const sessionId = btn.getAttribute('data-revoke-session');
+            const grp = groups[Number(btn.getAttribute('data-revoke-session-group'))];
+            if (!grp) return;
+            const okRevoke = await confirmActionDialog({
+              title: 'Encerrar esta sessão?',
+              message: grp.isCurrent
+                ? `Esta é a sessão atual (${grp.device}). Encerrar remove ${grp.count > 1 ? `os ${grp.count} registros agrupados deste dispositivo` : 'este registro'} da lista de sessões ativas; você pode precisar entrar de novo neste navegador.`
+                : `Os acessos de ${grp.device}${grp.count > 1 ? ` (${grp.count} registros agrupados)` : ''} serão encerrados e esse dispositivo precisará entrar de novo para usar a conta.`,
+              confirmLabel: 'Encerrar sessão'
+            });
+            if (!okRevoke) return;
+            btn.disabled = true;
             try {
-              const res = await fetch('/api/settings', {
-                method: 'POST',
-                headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
-                body: JSON.stringify({ action: 'revoke_session', sessionId })
-              });
-              const data = await res.json();
-              if (!res.ok) throw new Error(data.error || 'Erro ao encerrar sessão');
-              if (state.store) {
+              let data = null;
+              for (const sessionId of grp.ids) {
+                const res = await fetch('/api/settings', {
+                  method: 'POST',
+                  headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+                  body: JSON.stringify({ action: 'revoke_session', sessionId })
+                });
+                data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Erro ao encerrar sessão');
+              }
+              if (state.store && data) {
                 state.store.activeSessions = data.activeSessions;
                 state.store.accessHistory = data.accessHistory;
               }
               renderSecurityTables(state.store, analytics);
               showToast('Sessão encerrada.');
             } catch (err) {
+              btn.disabled = false;
               showToast(err.message || 'Erro ao encerrar sessão', 'error');
             }
           };
@@ -12455,6 +12660,24 @@ ${userName}`;
   function hydrateSettingsSecurity(store, analytics) {
     const tab6 = document.getElementById('tab6');
     if (!tab6 || currentPageName() !== 'settings.html') return;
+
+    // Login com Google não tem "senha atual" do FiFlow: explicar em vez de
+    // pedir um campo que a pessoa não tem como preencher.
+    const pwHint = document.getElementById('fiflowPasswordProviderHint');
+    if (pwHint) {
+      let provider = String(store?._user?.authProvider || '').toLowerCase();
+      if (!provider) {
+        try {
+          const authUser = JSON.parse(localStorage.getItem('fiflow_auth_user') || 'null');
+          provider = String(authUser?.app_metadata?.provider || '').toLowerCase();
+        } catch { }
+      }
+      if (provider === 'google') {
+        pwHint.textContent = 'Você entra com o Google, então provavelmente não tem uma senha do FiFlow: deixe "Senha atual" em branco. Preencha a nova senha só se quiser também entrar com e-mail e senha; o login com o Google continua funcionando do mesmo jeito.';
+        const oldPwEl = document.getElementById('sec-old-password');
+        if (oldPwEl) oldPwEl.placeholder = 'Deixe em branco (login com Google)';
+      }
+    }
 
     renderSecurityTables(store, analytics);
 
@@ -12584,6 +12807,12 @@ ${userName}`;
       });
 
       document.getElementById('fiflowDisable2faBtn')?.addEventListener('click', async () => {
+        const okDisable = await confirmActionDialog({
+          title: 'Desativar a autenticação em duas etapas?',
+          message: 'A chave do aplicativo autenticador e os códigos de recuperação serão removidos da sua conta. Para reativar, será preciso configurar de novo e guardar novos códigos.',
+          confirmLabel: 'Desativar 2FA'
+        });
+        if (!okDisable) return;
         try {
           const res = await fetch('/api/settings', {
             method: 'POST',
@@ -12605,6 +12834,12 @@ ${userName}`;
       });
 
       document.getElementById('fiflowRevokeOtherSessionsBtn')?.addEventListener('click', async () => {
+        const okRevokeOthers = await confirmActionDialog({
+          title: 'Encerrar as outras sessões?',
+          message: 'Todos os outros dispositivos/navegadores serão desconectados da lista de sessões ativas e precisarão entrar de novo. Esta sessão atual continua ativa.',
+          confirmLabel: 'Encerrar outras sessões'
+        });
+        if (!okRevokeOthers) return;
         try {
           const res = await fetch('/api/settings', {
             method: 'POST',

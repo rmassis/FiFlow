@@ -823,6 +823,15 @@
         if (!action) return;
 
         if (action.type === 'approve_rule' && action.rule) {
+          if (global.FiFlowConfirmAction) {
+            const okApprove = await global.FiFlowConfirmAction({
+              title: 'Aprovar esta regra?',
+              message: `A regra "${action.rule.descriptionPattern || action.rule.pattern || ''}" será criada e aplicada retroativamente à categoria "${action.rule.targetCategory || action.rule.cat || ''}", recategorizando os lançamentos atingidos. Você pode editar ou excluir a regra depois em Categorias e regras.`,
+              confirmLabel: 'Aprovar regra',
+              danger: false
+            });
+            if (!okApprove) return;
+          }
           btn.disabled = true;
           const origText = btn.innerHTML;
           btn.innerHTML = `<span>Aplicando regra...</span>`;
