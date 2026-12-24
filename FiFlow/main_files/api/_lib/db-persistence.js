@@ -1264,22 +1264,52 @@ export async function syncSavingsVault(userId, savingsVault = []) {
   if (!userId) return;
   const now = new Date().toISOString();
   const items = Array.isArray(savingsVault) ? savingsVault : [];
-  if (items.length === 0) return;
-
-  const toInsert = items.map(it => ({
-    user_id: String(userId),
-    title: String(it.title || 'Economia FiFlow').slice(0, 200),
-    category_name: it.categoryName || it.cat || 'Geral',
-    monthly_amount: round2(it.monthlyAmount || it.amount || 0),
-    annualized_amount: round2(it.annualizedAmount || (Number(it.monthlyAmount || it.amount || 0) * 12)),
-    action_type: it.actionType || 'subscription_cancel',
-    status: it.status || 'confirmed',
-    resolution_details: it.resolutionDetails || it.details || {},
-    confirmed_at: it.confirmedAt || now,
-    updated_at: now
-  }));
+  // Só sincroniza economia com confirmação explícita do usuário (procedência
+  // gravada pelo servidor). Registros antigos sem a marca ficam preservados
+  // no store, mas não são somados nem replicados para a tabela.
+  const confirmed = items.filter(it => {
+    const details = it?.resolution_details || it?.resolutionDetails || {};
+    return it?.status !== 'reverted' && details.provenance === 'explicit_user_confirmation_v1';
+  });
+  if (confirmed.length === 0) return;
 
   try {
+    // Idempotente: não reinsere registro já presente na tabela (antes cada
+    // persistência inseria duplicatas, com valores zerados por ler campos
+    // camelCase de itens gravados em snake_case).
+    const existingRes = await supabaseRequest(
+      `/savings_vault?user_id=eq.${encodeURIComponent(userId)}&select=resolution_details&limit=1000`
+    );
+    if (!existingRes.ok) return;
+    const existingRows = await existingRes.json();
+    const existingIds = new Set((Array.isArray(existingRows) ? existingRows : [])
+      .map(r => r?.resolution_details?.vault_entry_id)
+      .filter(Boolean));
+
+    const toInsert = confirmed
+      .filter(it => {
+        const entryId = (it.resolution_details || it.resolutionDetails || {}).vault_entry_id || it.id;
+        return entryId && !existingIds.has(entryId);
+      })
+      .map(it => {
+        const details = it.resolution_details || it.resolutionDetails || {};
+        const monthly = Number(it.monthly_amount ?? it.monthlyAmount ?? it.amount) || 0;
+        return {
+          user_id: String(userId),
+          source_transaction_id: it.source_transaction_id ?? it.sourceTransactionId ?? null,
+          title: String(it.title || 'Economia FiFlow').slice(0, 200),
+          category_name: it.category_name || it.categoryName || it.cat || 'Geral',
+          monthly_amount: round2(monthly),
+          annualized_amount: round2(it.annualized_amount ?? it.annualizedAmount ?? (monthly * 12)),
+          action_type: it.action_type || it.actionType || 'subscription_cancel',
+          status: it.status || 'confirmed',
+          resolution_details: { ...details, vault_entry_id: details.vault_entry_id || it.id },
+          confirmed_at: it.confirmed_at || it.confirmedAt || now,
+          updated_at: now
+        };
+      });
+    if (toInsert.length === 0) return;
+
     await supabaseRequest('/savings_vault', {
       method: 'POST',
       body: JSON.stringify(toInsert)
