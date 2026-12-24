@@ -8,6 +8,34 @@
     return Math.round((Number(val) || 0) * 100) / 100;
   }
 
+  // Contagem sempre com separador de milhar pt-BR (1.712, não 1712).
+  function formatCountBR(val) {
+    return (Number(val) || 0).toLocaleString('pt-BR');
+  }
+
+  // Rótulo único da base de lançamentos: efetivados x total x previstos.
+  // Era a origem do "1.712 vs 1.781" sem explicação entre telas.
+  function buildLancamentosCountLabel(efetivados, total, previstos) {
+    const ef = Number(efetivados) || 0;
+    const tot = Number(total) || 0;
+    const prev = previstos === undefined || previstos === null
+      ? Math.max(0, tot - ef)
+      : (Number(previstos) || 0);
+    if (tot <= 0) return '0 lançamentos';
+    if (prev <= 0) return `${formatCountBR(ef)} lançamentos efetivados`;
+    return `${formatCountBR(ef)} efetivados de ${formatCountBR(tot)} lançamentos (${formatCountBR(prev)} previstos)`;
+  }
+
+  // Percentual de recorte sem arredondar para 100% (nem 0%) incorreto:
+  // 1.775 de 1.781 é 99%, não 100%.
+  function percentOfTotal(part, total) {
+    const p = Number(part) || 0;
+    const t = Number(total) || 0;
+    if (t <= 0 || p <= 0) return 0;
+    if (p >= t) return 100;
+    return Math.min(99, Math.max(1, Math.round((p / t) * 100)));
+  }
+
   function getTodayParts(referenceDate) {
     const ref = referenceDate instanceof Date ? referenceDate : new Date();
     try {
@@ -102,22 +130,34 @@
     return false;
   }
 
+  // Transferência interna é decisão estrutural (flag/par/tipo), não grafia
+  // de categoria: a categoria só entra como fallback dobrado (sem acento,
+  // caixa ou espaço duplicado), para legado sem flag não inflar
+  // receita/despesa por uma grafia fora da lista exata.
   function isTransferTransaction(tx, isYield) {
     if (isYield) return false;
-    if (tx?.tipo === 'transferencia') return true;
-    if (tx?.isTransfer || tx?.transferenciaParId) return true;
-    if (tx?.transferPairId && String(tx.transferPairId).includes('encontro')) return true;
-    const cat = String(tx?.cat || tx?.categoriaId || '').trim();
+    if (!tx) return false;
+    if (tx.isTransfer || tx.transferenciaParId || tx.transferPairId || tx.relatedAccountId) return true;
+    if (tx.isInvestment || tx.excludedFromAnalytics || tx.isReconciled) return true;
+    const tipo = foldSearchText(tx.tipo || tx.type);
+    if (tipo === 'transferencia' || tipo === 'transfer') return true;
+    if (foldSearchText(tx.flowType) === 'neutral') return true;
+    const reconciliation = String(tx.reconciliationType || '').toUpperCase();
+    if (reconciliation === 'OWN_ACCOUNT_TRANSFER' || reconciliation === 'INVOICE_SETTLEMENT') return true;
+    const cat = foldSearchText(tx.cat || tx.categoriaId).replace(/\s+/g, ' ').trim();
     if (
-      cat === 'Pagamento de Fatura' ||
-      cat === 'Transferência Enviada' ||
-      cat === 'Transferência Recebida' ||
-      cat === 'Mesada / Transferência Familiar' ||
-      cat === 'Investimento / Aplicação'
+      cat === 'pagamento de fatura' ||
+      cat === 'fatura de cartao' ||
+      cat === 'transferencia' ||
+      cat === 'transferencia enviada' ||
+      cat === 'transferencia recebida' ||
+      cat === 'mesada transferencia familiar' ||
+      cat === 'investimento aplicacao'
     ) {
       return true;
     }
-    if (tx?.isInvestment || tx?.excludedFromAnalytics) return true;
+    const desc = foldSearchText(tx.descricao || tx.description).replace(/\s+/g, ' ').trim();
+    if (/\b(transferencia entre contas|mesma titularidade|mesmo titular|conta propria|contas proprias)\b/.test(desc)) return true;
     return false;
   }
 
@@ -332,6 +372,49 @@
       }
     }
     return false;
+  }
+
+  // Conclusão da Fase 1 (24/12/2026) — projeção de recorrência não é dívida.
+  //
+  // Causa raiz final das 5 linhas (R$ 390,82): os itens persistidos em
+  // store.contasPagar têm recorrência "mensal" e vencimento-base em
+  // nov/2026 (4 com status interno "paga"). getContasPagarOcorrencias
+  // expande a recorrência mês a mês e resolveContaPagarOccurrenceStatus
+  // marca a ocorrência projetada de dez/2026 como "atrasada" só porque o
+  // dia projetado já passou — sem lançamento de dez correspondente e sem
+  // confirmação do usuário para aquela data. As reconciliações anteriores
+  // (resíduos 2–4) só escondiam a ocorrência que casava com uma compra já
+  // lançada NO MÊS da ocorrência; a projeção para o mês seguinte, sem
+  // lançamento, escapava e virava "atrasada" pelo calendário.
+  //
+  // Regra estrutural: ocorrência PROJETADA (depois do vencimento-base) de
+  // recorrência cuja origem é compra/despesa já lançada — ou, em geral,
+  // sem evidência de obrigação real futura — não entra na lista nem nos
+  // KPIs. Só projeta quem tem evidência de obrigação recorrente real
+  // (aluguel, escola/mensalidade, energia/água, internet/telefone,
+  // condomínio, seguro, financiamento, fatura etc., pela descrição ou
+  // categoria) ou confirmação explícita do usuário para aquela data
+  // (pagamentosPorData). A ocorrência-base nunca é afetada: o registro
+  // persistido continua visível no mês dele e nada é apagado do store;
+  // reverter este commit restaura a projeção.
+  const REAL_RECURRING_DESC_RX = /\b(aluguel|locacao|arrendamento|condominio|condominial|escola|creche|faculdade|universidade|mensalidade|curso|educacao|energia|eletricidade|luz|agua|esgoto|saneamento|gas|comgas|ultragaz|equatorial|enel|cemig|copel|sabesp|sanepar|copasa|internet|fibra|banda larga|telecom|telefone|celular|tv a cabo|seguro|seguros|plano de saude|plano odontologico|unimed|sulamerica|hapvida|amil|financiamento|emprestimo|prestacao|consorcio|previdencia|imposto|tributo|iptu|ipva|inss|das mei|fatura|assinatura|streaming|netflix|spotify|disney|hbo|youtube|icloud|academia|pilates|clube|diarista|domestica|baba|cuidador|jardineiro|terapia|psicolog\w*|fisioterapia|pensao|mesada|contabilidade|contador|honorarios|dominio|certificado digital|moradia|habitacao|utilidades)\b/;
+  const REAL_RECURRING_CAT_RX = /\b(moradia|habitacao|educacao|seguros|utilidades|cartao de credito|contas e servicos)\b/;
+
+  function hasRealRecurringObligationEvidence(item) {
+    if (!item) return false;
+    if (REAL_RECURRING_DESC_RX.test(foldSearchText(item.descricao))) return true;
+    return REAL_RECURRING_CAT_RX.test(foldSearchText(item.categoriaId));
+  }
+
+  function isProjectedOccurrenceWithoutRealObligation(item, occDate, occStatus) {
+    if (!item || !occDate) return false;
+    if (item.recorrencia !== 'mensal' && item.recorrencia !== 'anual') return false;
+    // Ocorrência-base (vencimento persistido) nunca é projeção.
+    if (occDate <= item.vencimento) return false;
+    // Confirmação explícita do usuário para esta data (paga/aberta) vale.
+    if (item.pagamentosPorData && item.pagamentosPorData[occDate]) return false;
+    if (occStatus === 'paga') return false;
+    return !hasRealRecurringObligationEvidence(item);
   }
 
   // Data ISO válida de calendário (rejeita 2026-02-31, texto solto etc.)
@@ -650,6 +733,46 @@
         bankColor: acc?.color || t.bankColor || '#1A202C',
         accountType: isCard ? 'credit' : (t.accountType || acc?.type || 'checking')
       });
+    }
+
+    // Par estrutural débito/crédito: saída numa conta e entrada de mesmo
+    // valor em outra conta do usuário, em até 2 dias, ambas com descrição
+    // de transferência e sem categoria forte de receita/despesa, é
+    // transferência interna mesmo sem flag/categoria canônica na origem.
+    // Salário x aluguel de mesmo valor não casa: categoria forte barra.
+    {
+      const strongCat = (l) => {
+        const cat = foldSearchText(l.cat || l.categoriaId);
+        return cat && !['outros', 'outros recebimentos', 'pix recebido', 'transferencia', 'transferencia enviada', 'transferencia recebida', 'sem categoria'].includes(cat);
+      };
+      const transferWord = (l) => /\b(pix|ted|doc|tef|transf|transferencia)\b/.test(foldSearchText(l.descricao || l.description))
+        || ['PIX', 'TED', 'DOC', 'TEF'].includes(String(l.operationType || '').toUpperCase());
+      const candidates = lancamentos.filter((l) =>
+        !l.isTransfer && l.accountType !== 'credit' && l.contaId && l.valor > 0 && transferWord(l) && !strongCat(l));
+      const used = new Set();
+      const dayMs = (l) => {
+        const parts = parseIsoDayParts(l.data);
+        return parts ? parts.ms : null;
+      };
+      for (const out of candidates) {
+        if (used.has(out.id) || !(out.rawAmount < 0)) continue;
+        const match = candidates.find((inn) =>
+          inn.id !== out.id && !used.has(inn.id) && inn.rawAmount > 0
+          && inn.contaId !== out.contaId
+          && round2(inn.valor) === round2(out.valor)
+          && dayMs(out) !== null && dayMs(inn) !== null
+          && Math.abs(Math.round((dayMs(inn) - dayMs(out)) / 86400000)) <= 2);
+        if (!match) continue;
+        const pairId = `par-estrutural-${out.id}-${match.id}`;
+        for (const l of [out, match]) {
+          l.isTransfer = true;
+          l.tipo = 'transferencia';
+          l.flowType = 'neutral';
+          l.transferenciaParId = pairId;
+          l.transferPairId = pairId;
+          used.add(l.id);
+        }
+      }
     }
 
     lancamentos.sort((a, b) => String(b.data).localeCompare(String(a.data)));
@@ -1027,7 +1150,7 @@
     const periodSet = resolvePeriodoFilter(model, periodo);
     return round2(
       model.lancamentos
-        .filter((l) => l.status === 'efetivado' && l.tipo === 'receita' && (!periodSet || periodSet.has(l.period)))
+        .filter((l) => l.status === 'efetivado' && l.tipo === 'receita' && !l.isTransfer && (!periodSet || periodSet.has(l.period)))
         .reduce((sum, l) => sum + (Number(l.valor) || 0), 0)
     );
   }
@@ -1037,7 +1160,7 @@
     const periodSet = resolvePeriodoFilter(model, periodo);
     return round2(
       model.lancamentos
-        .filter((l) => l.status === 'efetivado' && l.tipo === 'despesa' && (!periodSet || periodSet.has(l.period)))
+        .filter((l) => l.status === 'efetivado' && l.tipo === 'despesa' && !l.isTransfer && (!periodSet || periodSet.has(l.period)))
         .reduce((sum, l) => sum + (Number(l.valor) || 0), 0)
     );
   }
@@ -1080,7 +1203,9 @@
       cartoes: model.contas.filter((c) => c.tipo === 'cartao').length,
       lancamentosEfetivados,
       lancamentosPrevistos,
-      totalLancamentos: model.lancamentos.length
+      totalLancamentos: model.lancamentos.length,
+      lancamentosLabel: buildLancamentosCountLabel(
+        lancamentosEfetivados, model.lancamentos.length, lancamentosPrevistos)
     };
   }
 
@@ -1654,6 +1779,7 @@
       .filter((o) => {
         if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
         if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds, launchedExpensesByValor, o.status)) return false;
+        if (isProjectedOccurrenceWithoutRealObligation(itemById.get(String(o.contaPagarId)), o.vencimento, o.status)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
@@ -2014,67 +2140,76 @@
     };
   }
 
-  // ===== Fase 1 (item 9): máscaras de perfil e sessões consolidadas =====
+  // ===== Fase 1 (itens 4 e 5): ordenação por valor, selo de contagem e busca de regras =====
 
-  // Telefone BR: (00) 00000-0000 (celular) ou (00) 0000-0000 (fixo).
-  // Só formata a exibição/digitação; não altera o dado salvo além do texto
-  // que o próprio usuário confirma ao salvar o perfil.
-  function formatPhoneBR(raw) {
-    let digits = String(raw || '').replace(/\D/g, '');
-    if (digits.startsWith('55') && digits.length > 11) digits = digits.slice(2);
-    digits = digits.slice(0, 11);
-    if (digits.length <= 2) return digits ? `(${digits}` : '';
-    const ddd = digits.slice(0, 2);
-    const rest = digits.slice(2);
-    if (rest.length <= 4) return `(${ddd}) ${rest}`;
-    const cut = rest.length > 8 ? 5 : 4;
-    return `(${ddd}) ${rest.slice(0, cut)}-${rest.slice(cut)}`;
+  // Dobra acentos/caixa para busca: "Alimentação" casa com "alimentacao".
+  function foldSearchText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
   }
 
-  // CEP: 00000-000.
-  function formatCepBR(raw) {
-    const digits = String(raw || '').replace(/\D/g, '').slice(0, 8);
-    if (digits.length <= 5) return digits;
-    return `${digits.slice(0, 5)}-${digits.slice(5)}`;
-  }
-
-  // Consolida sessões repetidas do mesmo dispositivo/navegador/SO numa linha
-  // só (a lista chegava a 20 linhas iguais: cada navegador/perfil/limpeza de
-  // dados gera um id novo). Apenas exibição: nenhum dado é apagado aqui;
-  // encerrar continua sendo ação explícita do usuário, por grupo.
-  function consolidateActiveSessions(sessions, currentSessionId = '') {
-    const groups = new Map();
-    for (const sess of Array.isArray(sessions) ? sessions : []) {
-      if (!sess) continue;
-      const device = String(sess.device || 'Navegador Web').trim() || 'Navegador Web';
-      const key = [device, sess.browser || '', sess.os || '']
-        .map((part) => String(part).trim().toLowerCase()).join('|');
-      const lastActiveAt = sess.lastActiveAt || sess.createdAt || null;
-      const existing = groups.get(key);
-      if (!existing) {
-        groups.set(key, {
-          key,
-          device,
-          browser: sess.browser || '',
-          os: sess.os || '',
-          ids: [String(sess.id)],
-          count: 1,
-          lastActiveAt,
-          isCurrent: String(sess.id) === String(currentSessionId)
-        });
-      } else {
-        existing.ids.push(String(sess.id));
-        existing.count += 1;
-        if (String(sess.id) === String(currentSessionId)) existing.isCurrent = true;
-        if (lastActiveAt && (!existing.lastActiveAt || lastActiveAt > existing.lastActiveAt)) {
-          existing.lastActiveAt = lastActiveAt;
-        }
-      }
-    }
-    return Array.from(groups.values()).sort((a, b) => {
-      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
-      return String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || ''));
+  // Busca de regra por trecho: cada termo digitado precisa aparecer (sem
+  // acento/caixa) no padrão, na categoria ou na conta da regra. Também casa
+  // na forma compacta (sem espaços/pontuação), para "47659919" encontrar
+  // "47.659.919 Antonia" e "rp3" encontrar "RP 3 ..." / "R.P.3 ...".
+  function ruleMatchesSearch(rule, query, accountName = '') {
+    const q = foldSearchText(query);
+    if (!q) return true;
+    const r = rule || {};
+    const haystack = foldSearchText([
+      r.pattern, r.cat, r.categoriaId, r.category, r.descricao, r.term, r.keyword, accountName
+    ].filter(Boolean).join(' '));
+    if (!haystack) return false;
+    const compactHay = haystack.replace(/[^a-z0-9]/g, '');
+    return q.split(/\s+/).filter(Boolean).every((token) => {
+      if (haystack.includes(token)) return true;
+      const compactToken = token.replace(/[^a-z0-9]/g, '');
+      return compactToken.length > 0 && compactHay.includes(compactToken);
     });
+  }
+
+  // Valor exibido de uma linha da tabela de Transações: lançamento avulso usa
+  // o valor com sinal; grupo de parcelas usa o valor da parcela (despesa).
+  function transactionRowAmount(row) {
+    if (!row) return 0;
+    if (row.rowType === 'installment_group') {
+      const parcela = Number(row.group?.valorParcela);
+      if (Number.isFinite(parcela) && parcela !== 0) return -Math.abs(parcela);
+      return Number(row.representative?.signedDisplayAmount) || 0;
+    }
+    return Number(row.tx?.signedDisplayAmount ?? row.tx?.amount) || 0;
+  }
+
+  // Ordena o conjunto filtrado INTEIRO (antes da paginação) por valor.
+  // dir: 'desc' = maior -> menor; 'asc' = menor -> maior. Não muta a entrada.
+  function sortTransactionRowsByAmount(rows, dir) {
+    const list = Array.isArray(rows) ? [...rows] : [];
+    if (dir !== 'asc' && dir !== 'desc') return list;
+    const sign = dir === 'asc' ? 1 : -1;
+    return list
+      .map((row, idx) => ({ row, idx }))
+      .sort((a, b) => {
+        const diff = (transactionRowAmount(a.row) - transactionRowAmount(b.row)) * sign;
+        if (diff !== 0) return diff;
+        const dateA = String(a.row.tx?.dateStr || a.row.representative?.dateStr || '');
+        const dateB = String(b.row.tx?.dateStr || b.row.representative?.dateStr || '');
+        if (dateA !== dateB) return dateB.localeCompare(dateA);
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.row);
+  }
+
+  // Selo de contagem de Transações: sempre "filtrados de total", nunca um
+  // percentual solto (o "100%"/"96%" sem legenda confundia em busca filtrada).
+  function txCountBadgeLabel(filteredCount, totalCount) {
+    const filtered = Math.max(0, Number(filteredCount) || 0);
+    const total = Math.max(0, Number(totalCount) || 0);
+    if (filtered === 0) return '0 itens';
+    if (total > 0) return `${filtered.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}`;
+    return `${filtered.toLocaleString('pt-BR')} ${filtered === 1 ? 'item' : 'itens'}`;
   }
 
   function buildTransactionDisplayRows(transactions, model, statusFilter = 'efetivado') {
@@ -3457,25 +3592,59 @@
 
     const itemsMap = new Map();
 
+    // Dedupe entre origens: o mesmo parcelamento pode vir como grupo
+    // explícito, detecção "X/Y" e cluster de fatura futura (ex.: MOVIDA
+    // aparecia duas vezes e dobrava o saldo). Mesmo cartão + mesmo
+    // estabelecimento (grafia dobrada/contida) + mesmo valor de parcela
+    // é o mesmo parcelamento; a origem mais confiável (explícito >
+    // detectado > fatura futura) é a que fica.
+    const foldName = (v) => foldSearchText(v);
+    const isSameInstallment = (existing, cartaoId, estabelecimento, valorParcela) => {
+      if (String(existing.cartaoId || '') !== String(cartaoId || '')) return false;
+      const a = foldName(existing.estabelecimento);
+      const b = foldName(estabelecimento);
+      if (!a || !b) return false;
+      const sameName = a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b));
+      if (!sameName) return false;
+      const va = Number(existing.valorParcela) || 0;
+      const vb = Number(valorParcela) || 0;
+      return va > 0 && vb > 0 && Math.abs(va - vb) <= Math.max(0.02, va * 0.01);
+    };
+    const alreadyListed = (cartaoId, estabelecimento, valorParcela) =>
+      Array.from(itemsMap.values()).some((it) => isSameInstallment(it, cartaoId, estabelecimento, valorParcela));
+
     // 1. Grupos explícitos (store.installmentGroups)
     for (const g of model.gruposParcela || []) {
       const acc = accById.get(String(g.contaId));
       const totalParcelas = Math.max(2, Number(g.totalParcelas) || 2);
       const parcelas = Array.isArray(g.parcelas) ? g.parcelas : [];
-      const paidOrCurrent = parcelas.filter((p) => p.status === 'efetivado' || (p.data && p.data <= today.iso));
-      const latestPaid = paidOrCurrent[paidOrCurrent.length - 1] || parcelas[0] || null;
-      const parcelaAtual = latestPaid?.numeroParcela
-        ? Number(latestPaid.numeroParcela)
-        : Math.min(totalParcelas, paidOrCurrent.length || 1);
+      // Parcela paga = efetivada até hoje, sem contar o mesmo número duas
+      // vezes. Sem nenhuma paga, parcelaAtual é 0 (antes assumia 1 e o
+      // saldo restante perdia uma parcela).
+      const paidByNumero = new Map();
+      for (const p of parcelas) {
+        if (p.status !== 'efetivado' || (p.data && p.data > today.iso)) continue;
+        const numero = Number(p.numeroParcela) || (paidByNumero.size + 1);
+        if (!paidByNumero.has(numero)) paidByNumero.set(numero, p);
+      }
+      const paidList = Array.from(paidByNumero.values())
+        .sort((a, b) => (Number(a.numeroParcela) || 0) - (Number(b.numeroParcela) || 0));
+      const latestPaid = paidList[paidList.length - 1] || null;
+      const parcelaAtual = latestPaid
+        ? Math.min(totalParcelas, Math.max(...paidList.map((p) => Number(p.numeroParcela) || 0), paidList.length))
+        : 0;
       const parcelasRestantes = Math.max(0, totalParcelas - parcelaAtual);
-      const valorParcela = round2(g.valorParcela || latestPaid?.valor || 0);
+      const valorParcela = round2(g.valorParcela || latestPaid?.valor || parcelas[0]?.valor || 0);
       if (valorParcela <= 0) continue;
 
       const basePeriod = (latestPaid?.period && /^\d{4}-\d{2}$/.test(latestPaid.period))
         ? latestPaid.period
-        : ((g.primeiraData && /^\d{4}-\d{2}/.test(g.primeiraData)) ? addMonthsToPeriod(g.primeiraData.slice(0, 7), parcelaAtual - 1) : today.period);
+        : ((g.primeiraData && /^\d{4}-\d{2}/.test(g.primeiraData))
+          ? addMonthsToPeriod(g.primeiraData.slice(0, 7), Math.max(0, parcelaAtual - 1))
+          : today.period);
       const mesConclusao = addMonthsToPeriod(basePeriod, parcelasRestantes);
       const estClean = cleanBankDescription(g.descricao || 'Compra parcelada').cleanName || g.descricao;
+      if (alreadyListed(g.contaId, estClean, valorParcela)) continue;
       const key = `${g.contaId}::${estClean.toLowerCase()}::${totalParcelas}`;
 
       itemsMap.set(key, {
@@ -3513,25 +3682,34 @@
 
     for (const [key, list] of detectedGroups.entries()) {
       if (itemsMap.has(key)) continue;
-      const realizedList = list
-        .filter((e) => e.tx.status === 'efetivado' && (!e.tx.data || e.tx.data <= today.iso))
+      // Mesmo número de parcela lançado duas vezes (reconexão/duplicidade
+      // de fatura) não pode inflar restantes nem saldo: fica uma por número.
+      const dedupeByNumero = (entries) => {
+        const byNumero = new Map();
+        for (const e of entries) {
+          if (!byNumero.has(e.info.current)) byNumero.set(e.info.current, e);
+        }
+        return Array.from(byNumero.values());
+      };
+      const realizedList = dedupeByNumero(list
+        .filter((e) => e.tx.status === 'efetivado' && (!e.tx.data || e.tx.data <= today.iso)))
         .sort((a, b) => (b.info.current - a.info.current) || String(b.tx.data).localeCompare(String(a.tx.data)));
-      const futureList = list
-        .filter((e) => e.tx.status === 'previsto' || (e.tx.data && e.tx.data > today.iso))
-        .sort((a, b) => (a.info.current - b.info.current) || String(a.tx.data).localeCompare(String(b.tx.data)));
-
       const totalParcelas = Math.max(...list.map((e) => e.info.total));
-      const parcelaAtual = realizedList.length > 0
-        ? realizedList[0].info.current
-        : Math.max(0, (futureList[0]?.info.current || 1) - 1);
-      const parcelasRestantes = Math.max(futureList.length, totalParcelas - parcelaAtual);
+      const parcelaAtual = realizedList.length > 0 ? realizedList[0].info.current : 0;
+      // Restantes sai da conta paga/total — não do tamanho da lista futura,
+      // que pode trazer duplicadas ou parcelas já pagas como "previsto".
+      const parcelasRestantes = Math.max(0, totalParcelas - parcelaAtual);
       if (parcelasRestantes <= 0) continue;
+      const futureList = dedupeByNumero(list
+        .filter((e) => (e.tx.status === 'previsto' || (e.tx.data && e.tx.data > today.iso)) && e.info.current > parcelaAtual))
+        .sort((a, b) => (a.info.current - b.info.current) || String(a.tx.data).localeCompare(String(b.tx.data)));
 
       const refEntry = realizedList[0] || futureList[0] || list[0];
       const tx = refEntry.tx;
       const acc = accById.get(String(tx.contaId));
       const valorParcela = round2(tx.valor || 0);
       if (valorParcela <= 0) continue;
+      if (alreadyListed(tx.contaId, refEntry.estClean, valorParcela)) continue;
 
       const futureByMes = {};
       let futureSum = 0;
@@ -3604,9 +3782,17 @@
       if (!futureCreditClusters.has(cKey)) futureCreditClusters.set(cKey, []);
       futureCreditClusters.get(cKey).push({ tx: l, period: p, val, estClean });
     }
-    for (const [cKey, fList] of futureCreditClusters.entries()) {
+    for (const [cKey, rawFList] of futureCreditClusters.entries()) {
+      // Uma parcela por mês: o mesmo lançamento futuro duplicado na fatura
+      // não vira duas parcelas restantes.
+      const byPeriod = new Map();
+      for (const fe of rawFList) {
+        if (!byPeriod.has(fe.period)) byPeriod.set(fe.period, fe);
+      }
+      const fList = Array.from(byPeriod.values());
       fList.sort((a, b) => a.period.localeCompare(b.period));
       const first = fList[0];
+      if (alreadyListed(first.tx.contaId, first.estClean, first.val)) continue;
       const acc = accById.get(String(first.tx.contaId));
       const futureByMes = {};
       let saldoRestante = 0;
@@ -3626,11 +3812,13 @@
         cartaoNome: acc?.nome || first.tx.accountName || 'Cartão',
         bancoNome: acc?.bankLabel || first.tx.bankName || 'Instituição',
         cor: acc?.color || first.tx.bankColor || '#FF7A00',
-        parcelaAtual: 1,
-        totalParcelas: Math.max(2, parcelasRestantes),
+        // Só as parcelas futuras são conhecidas: pagas/total/total da
+        // compra são desconhecidos (null), não "1/N" com total = saldo.
+        parcelaAtual: null,
+        totalParcelas: null,
         parcelasRestantes,
         valorParcela: first.val,
-        valorTotal: saldoRestante,
+        valorTotal: null,
         saldoRestante,
         ultimoMesLancado: today.period,
         futureByMes,
@@ -3955,6 +4143,69 @@
     };
   }
 
+  // ===== Fase 1 (item 9): máscaras de perfil e sessões consolidadas =====
+
+  // Telefone BR: (00) 00000-0000 (celular) ou (00) 0000-0000 (fixo).
+  // Só formata a exibição/digitação; não altera o dado salvo além do texto
+  // que o próprio usuário confirma ao salvar o perfil.
+  function formatPhoneBR(raw) {
+    let digits = String(raw || '').replace(/\D/g, '');
+    if (digits.startsWith('55') && digits.length > 11) digits = digits.slice(2);
+    digits = digits.slice(0, 11);
+    if (digits.length <= 2) return digits ? `(${digits}` : '';
+    const ddd = digits.slice(0, 2);
+    const rest = digits.slice(2);
+    if (rest.length <= 4) return `(${ddd}) ${rest}`;
+    const cut = rest.length > 8 ? 5 : 4;
+    return `(${ddd}) ${rest.slice(0, cut)}-${rest.slice(cut)}`;
+  }
+
+  // CEP: 00000-000.
+  function formatCepBR(raw) {
+    const digits = String(raw || '').replace(/\D/g, '').slice(0, 8);
+    if (digits.length <= 5) return digits;
+    return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  }
+
+  // Consolida sessões repetidas do mesmo dispositivo/navegador/SO numa linha
+  // só (a lista chegava a 20 linhas iguais: cada navegador/perfil/limpeza de
+  // dados gera um id novo). Apenas exibição: nenhum dado é apagado aqui;
+  // encerrar continua sendo ação explícita do usuário, por grupo.
+  function consolidateActiveSessions(sessions, currentSessionId = '') {
+    const groups = new Map();
+    for (const sess of Array.isArray(sessions) ? sessions : []) {
+      if (!sess) continue;
+      const device = String(sess.device || 'Navegador Web').trim() || 'Navegador Web';
+      const key = [device, sess.browser || '', sess.os || '']
+        .map((part) => String(part).trim().toLowerCase()).join('|');
+      const lastActiveAt = sess.lastActiveAt || sess.createdAt || null;
+      const existing = groups.get(key);
+      if (!existing) {
+        groups.set(key, {
+          key,
+          device,
+          browser: sess.browser || '',
+          os: sess.os || '',
+          ids: [String(sess.id)],
+          count: 1,
+          lastActiveAt,
+          isCurrent: String(sess.id) === String(currentSessionId)
+        });
+      } else {
+        existing.ids.push(String(sess.id));
+        existing.count += 1;
+        if (String(sess.id) === String(currentSessionId)) existing.isCurrent = true;
+        if (lastActiveAt && (!existing.lastActiveAt || lastActiveAt > existing.lastActiveAt)) {
+          existing.lastActiveAt = lastActiveAt;
+        }
+      }
+    }
+    return Array.from(groups.values()).sort((a, b) => {
+      if (a.isCurrent !== b.isCurrent) return a.isCurrent ? -1 : 1;
+      return String(b.lastActiveAt || '').localeCompare(String(a.lastActiveAt || ''));
+    });
+  }
+
   const api = {
     autoSuggestTxScope,
     getTxEffectiveScope,
@@ -3997,9 +4248,10 @@
     selectMetasEconomia,
     evaluateMetaGastoEvents,
     buildTransactionDisplayRows,
-    formatPhoneBR,
-    formatCepBR,
-    consolidateActiveSessions,
+    foldSearchText,
+    ruleMatchesSearch,
+    sortTransactionRowsByAmount,
+    txCountBadgeLabel,
     resolveNextDueDateInfo,
     isYieldCategoryOrDescription,
     isTransferTransaction,
@@ -4015,9 +4267,15 @@
     resolveCategorySourceMeta,
     selectCategorySourceStats,
     resolveDataTrustState,
+    formatCountBR,
+    buildLancamentosCountLabel,
+    percentOfTotal,
     selectInstallmentsOverview,
     selectCreditCardsOverview,
-    selectSubscriptionsOverview
+    selectSubscriptionsOverview,
+    formatPhoneBR,
+    formatCepBR,
+    consolidateActiveSessions
   };
 
   if (typeof module !== 'undefined' && module.exports) {

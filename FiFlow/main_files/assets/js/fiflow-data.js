@@ -47,6 +47,7 @@
     page: 1,
     perPage: 10,
     searchQuery: '',
+    txAmountSort: null, // null | 'desc' | 'asc' (ordenação por Valor em Transações)
     categoryFilter: 'all',
     selectedCategories: new Set(),
     typeFilter: 'all',
@@ -148,6 +149,25 @@
         }
       });
     }
+  }
+
+  // Contagem com separador de milhar pt-BR (1.712, não 1712) em todas as telas.
+  function formatCount(val) {
+    return (Number(val) || 0).toLocaleString('pt-BR');
+  }
+
+  // Rótulo único efetivados x total x previstos (mesma base em toda tela).
+  function lancamentosCountLabel(counts) {
+    if (global.FiFlowSelectors?.buildLancamentosCountLabel) {
+      return global.FiFlowSelectors.buildLancamentosCountLabel(
+        counts?.lancamentosEfetivados, counts?.totalLancamentos, counts?.lancamentosPrevistos);
+    }
+    const ef = Number(counts?.lancamentosEfetivados) || 0;
+    const tot = Number(counts?.totalLancamentos) || ef;
+    const prev = Math.max(0, tot - ef);
+    return prev > 0
+      ? `${formatCount(ef)} efetivados de ${formatCount(tot)} lançamentos (${formatCount(prev)} previstos)`
+      : `${formatCount(ef)} lançamentos efetivados`;
   }
 
   function formatPercent(val) {
@@ -3296,7 +3316,7 @@
     }
     const accBadge = document.getElementById('fiflow-wallet-acc-badge');
     if (accBadge) {
-      accBadge.textContent = `${counts.totalContas} contas • ${counts.lancamentosEfetivados} lançamentos`;
+      accBadge.textContent = `${counts.totalContas} contas • ${lancamentosCountLabel(counts)}`;
     }
 
     const expBtn = document.getElementById('fiflowWalletExpenseBtn');
@@ -3347,7 +3367,7 @@
             ? (acc.dueInfo?.hasDueDate
               ? `Vencimento: ${acc.dueInfo.dueDateFormatted}`
               : 'Vencimento não informado')
-            : `${acc.txCount} ${acc.txCount === 1 ? 'lançamento' : 'lançamentos'}`;
+            : `${formatCount(acc.txCount)} ${acc.txCount === 1 ? 'lançamento' : 'lançamentos'}`;
 
           const isChecking = !acc.isCredit && (acc.tipo === 'conta' || acc.tipo === 'corrente' || !acc.tipo || acc.type === 'checking' || acc.type === 'corrente');
           const hasIdleBalance = isChecking && (Number(acc.displayAmount) > 500);
@@ -3469,7 +3489,7 @@
     }
     if (selMetaEl) {
       selMetaEl.textContent = activeItem
-        ? `${activeItem.bankLabel} • ${activeItem.originLabel} • ${activeItem.txCount} ${activeItem.txCount === 1 ? 'lançamento' : 'lançamentos'}`
+        ? `${activeItem.bankLabel} • ${activeItem.originLabel} • ${formatCount(activeItem.txCount)} ${activeItem.txCount === 1 ? 'lançamento' : 'lançamentos'}`
         : 'Todas as contas e cartões consolidados (clique em uma conta ao lado ou use Filtros para isolar)';
     }
 
@@ -3519,7 +3539,7 @@
       const recentTop = recentSource.slice(0, 8);
       if (recentCountEl) {
         recentCountEl.textContent = recentSource.length > 0
-          ? `Exibindo ${recentTop.length} de ${recentSource.length} lançamentos`
+          ? `Exibindo ${formatCount(recentTop.length)} de ${formatCount(recentSource.length)} lançamentos`
           : 'Nenhum lançamento encontrado';
       }
       if (recentTop.length === 0) {
@@ -3970,15 +3990,23 @@
         tbody.innerHTML = filteredItems.map((it) => {
           const [y, m] = String(it.mesConclusao || '').split('-');
           const endFmt = (y && m) ? `${MONTH_LABELS_PT[Number(m) - 1] || m}/${y}` : '--';
+          // Fatura futura: pagas/total desconhecidos — mostra só as
+          // restantes conhecidas, sem inventar "1/N" nem total = saldo.
+          const parcelaBadge = (it.parcelaAtual === null || it.parcelaAtual === undefined || !it.totalParcelas)
+            ? `${Number(it.parcelasRestantes || 0).toLocaleString('pt-BR')} restante${it.parcelasRestantes === 1 ? '' : 's'}`
+            : `${it.parcelaAtual}/${it.totalParcelas}`;
+          const totalCompraTxt = (it.valorTotal === null || it.valorTotal === undefined)
+            ? 'Total da compra: não informado (só parcelas futuras)'
+            : `Total da compra: ${formatBRL(it.valorTotal)}`;
           return `
             <tr class="border-b border-bgray-100 dark:border-darkblack-400">
               <td class="py-3 pr-3">
                 <p class="text-sm font-bold text-bgray-900 dark:text-white">${escapeHtml(it.estabelecimento)}</p>
-                <p class="text-[11px] text-bgray-500 dark:text-bgray-50">Total da compra: ${formatBRL(it.valorTotal)}</p>
+                <p class="text-[11px] text-bgray-500 dark:text-bgray-50">${totalCompraTxt}</p>
               </td>
               <td class="px-3 py-3 text-xs font-medium text-bgray-700 dark:text-bgray-50">${escapeHtml(it.cartaoNome)}</td>
               <td class="px-3 py-3">
-                <span class="inline-flex rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">${it.parcelaAtual}/${it.totalParcelas}</span>
+                <span class="inline-flex rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">${parcelaBadge}</span>
               </td>
               <td class="px-3 py-3 text-right text-sm font-semibold text-bgray-900 dark:text-white tabular-nums">${formatBRL(it.valorParcela)}</td>
               <td class="px-3 py-3 text-right text-sm font-bold text-error-300 tabular-nums">${formatBRL(it.saldoRestante)}</td>
@@ -4170,7 +4198,7 @@
     for (const grp of CATEGORY_GROUPS) {
       const isIncomeGroup = String(grp.group || '').includes('Receitas');
       for (const item of grp.items) {
-        const defaultGrupo = NEUTRAL_CATEGORIES.has(item)
+        const defaultGrupo = Array.from(NEUTRAL_CATEGORIES).some((n) => normalizeSearchFold(n) === normalizeSearchFold(item))
           ? 'neutras'
           : (isIncomeGroup
             ? 'receitas'
@@ -5503,15 +5531,16 @@ ${userName}`;
               : 'Todos';
       }
       if (countEl) {
-        countEl.textContent = txCount.toLocaleString('pt-BR');
+        countEl.textContent = formatCount(txCount);
       }
       if (countBadgeEl) {
-        countBadgeEl.textContent =
-          txCount === 0
-            ? '0 itens'
-            : totalAll > 0
-              ? `${Math.round((txCount / totalAll) * 100)}%`
-              : `${txCount.toLocaleString('pt-BR')} itens`;
+        // Selo sempre "filtrados de total": percentual solto ("100%"/"96%")
+        // sem legenda era incorreto/confuso em busca e filtros.
+        countBadgeEl.textContent = global.FiFlowSelectors?.txCountBadgeLabel
+          ? global.FiFlowSelectors.txCountBadgeLabel(txCount, totalAll)
+          : `${txCount.toLocaleString('pt-BR')} de ${totalAll.toLocaleString('pt-BR')}`;
+        countBadgeEl.title = 'Lançamentos exibidos com os filtros atuais, de um total de '
+          + `${totalAll.toLocaleString('pt-BR')} lançamentos.`;
       }
       if (avgEl) {
         avgEl.removeAttribute('data-money-raw');
@@ -5523,11 +5552,59 @@ ${userName}`;
             ? (sumTotal >= 0 ? 'Positiva' : 'Negativa')
             : 'Média';
       }
+      if (countBadgeEl && txCount > 0 && totalAll > 0) {
+        // Percentual do recorte sobre a base (efetivados + previstos), sem
+        // arredondar para 100% quando falta lançamento fora do recorte.
+        const pct = global.FiFlowSelectors?.percentOfTotal
+          ? global.FiFlowSelectors.percentOfTotal(txCount, totalAll)
+          : (txCount < totalAll
+            ? Math.min(99, Math.max(1, Math.round((txCount / totalAll) * 100)))
+            : 100);
+        countBadgeEl.textContent = `${countBadgeEl.textContent} (${pct}% do total)`;
+        const previstosAll = (analytics.transactions || []).filter((t) => t.status === 'previsto').length;
+        countBadgeEl.title = `Base: ${formatCount(totalAll - previstosAll)} efetivados + ${formatCount(previstosAll)} previstos = ${formatCount(totalAll)} lançamentos`;
+      }
     }
 
-    const displayRows = (!isHistory && global.FiFlowSelectors?.buildTransactionDisplayRows)
+    const groupedRows = (!isHistory && global.FiFlowSelectors?.buildTransactionDisplayRows)
       ? global.FiFlowSelectors.buildTransactionDisplayRows(filtered, analytics.model, state.statusFilter || 'efetivado')
       : filtered.map((tx) => ({ rowType: 'single', tx }));
+
+    // Ordenação por Valor sobre o conjunto filtrado INTEIRO (não só a página),
+    // aplicada antes do corte de paginação logo abaixo.
+    const displayRows = (state.txAmountSort && global.FiFlowSelectors?.sortTransactionRowsByAmount)
+      ? global.FiFlowSelectors.sortTransactionRowsByAmount(groupedRows, state.txAmountSort)
+      : groupedRows;
+
+    // Cabeçalho "Valor" clicável: alterna maior->menor / menor->maior com
+    // indicador visual e aria-sort (antes era apenas decorativo).
+    const amountHeaderCell = Array.from(headerRow.children || []).find((cell) =>
+      cell.hasAttribute?.('data-fiflow-sort-amount')
+      || String(cell.textContent || '').trim().startsWith('Valor'));
+    if (amountHeaderCell) {
+      const labelSpan = amountHeaderCell.querySelector('span');
+      if (labelSpan) {
+        const arrow = state.txAmountSort === 'desc' ? ' ↓' : state.txAmountSort === 'asc' ? ' ↑' : '';
+        labelSpan.textContent = `Valor${arrow}`;
+      }
+      amountHeaderCell.setAttribute('data-fiflow-sort-amount', state.txAmountSort || 'none');
+      amountHeaderCell.setAttribute('aria-sort',
+        state.txAmountSort === 'desc' ? 'descending' : state.txAmountSort === 'asc' ? 'ascending' : 'none');
+      amountHeaderCell.title = state.txAmountSort === 'desc'
+        ? 'Ordenado do maior para o menor valor. Clique para inverter.'
+        : state.txAmountSort === 'asc'
+          ? 'Ordenado do menor para o maior valor. Clique para inverter.'
+          : 'Clique para ordenar por valor (maior para o menor).';
+      amountHeaderCell.style.cursor = 'pointer';
+      if (!amountHeaderCell.__fiflowSortBound) {
+        amountHeaderCell.__fiflowSortBound = true;
+        amountHeaderCell.addEventListener('click', () => {
+          state.txAmountSort = state.txAmountSort === 'desc' ? 'asc' : 'desc';
+          state.page = 1;
+          applyFiltersAndRehydrate();
+        });
+      }
+    }
 
     const totalCount = displayRows.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / state.perPage));
@@ -9465,7 +9542,7 @@ ${userName}`;
     if (metaEl) {
       const pLabel = getCategoriesPeriodLabel(state.categoriesPeriod);
       const neutralSuffix = catMeta.grupo === 'neutras' ? ' • Neutra (não entra nas despesas)' : '';
-      metaEl.textContent = `${catTxs.length} ${catTxs.length === 1 ? 'lançamento' : 'lançamentos'} • ${pLabel}${neutralSuffix}`;
+      metaEl.textContent = `${formatCount(catTxs.length)} ${catTxs.length === 1 ? 'lançamento' : 'lançamentos'} • ${pLabel}${neutralSuffix}`;
     }
     if (totalEl) {
       totalEl.removeAttribute('data-money-raw');
@@ -9474,6 +9551,10 @@ ${userName}`;
     }
     if (searchInp && searchInp.value !== state.catDetailSearch) {
       searchInp.value = state.catDetailSearch;
+    }
+    if (metaEl && catMeta.grupo === 'neutras') {
+      // Transferência neutra não entra em receitas nem em despesas.
+      metaEl.textContent = metaEl.textContent.replace('não entra nas despesas', 'não entra em receitas/despesas');
     }
 
     const qFold = normalizeSearchFold(state.catDetailSearch);
@@ -9720,7 +9801,7 @@ ${userName}`;
       }
       const autoCombined = (stats.auto || 0) + (stats.bank || 0);
       summaryBar.innerHTML = `
-        <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${stats.total} lançamentos efetivados):</span>
+        <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${formatCount(stats.total)} lançamentos efetivados):</span>
         <div class="flex flex-wrap items-center gap-3 font-medium">
           <span>Manual: <strong class="text-bgray-900 dark:text-white">${stats.manual}</strong></span>
           <span>Regras: <strong class="text-success-300">${stats.rule}</strong></span>
@@ -9862,6 +9943,7 @@ ${userName}`;
       ruleSearchInp.__fiflowBound = true;
       ruleSearchInp.addEventListener('input', () => {
         state.rulesSearch = ruleSearchInp.value.trim();
+        state.rulesPage = 1;
         hydrateCategoriesAndRulesPage(state.store, getEffectiveAnalytics(state.store, state.analytics));
       });
     }
@@ -9870,7 +9952,17 @@ ${userName}`;
     const periodTxs = filterTransactionsByCategoryPeriod(analytics?.transactions || [], state.categoriesPeriod);
     const aggByCat = new Map();
     for (const t of periodTxs) {
-      const k = String(t.cat || 'Outros').trim().toLowerCase();
+      // Transferência interna é flag estrutural: mesmo com categoria
+      // genérica ('Outros'), não infla receita/despesa da categoria —
+      // agrega na neutra canônica pelo sinal.
+      const isNeutralTx = Boolean(t.isTransfer || t.tipo === 'transferencia' || t.flowType === 'neutral');
+      const rawCat = String(t.cat || 'Outros').trim();
+      const alreadyNeutralCat = Array.from(NEUTRAL_CATEGORIES)
+        .some((n) => normalizeSearchFold(n) === normalizeSearchFold(rawCat));
+      const catName = (isNeutralTx && !alreadyNeutralCat)
+        ? ((Number(t.signedDisplayAmount) || 0) >= 0 ? 'Transferência Recebida' : 'Transferência Enviada')
+        : rawCat;
+      const k = catName.toLowerCase();
       if (!aggByCat.has(k)) aggByCat.set(k, { txs: [], signedSum: 0 });
       const entry = aggByCat.get(k);
       entry.txs.push(t);
@@ -9917,7 +10009,7 @@ ${userName}`;
           const groupLabel = EXPENSE_GROUP_DISPLAY_LABELS[c.grupo] || 'Despesas variáveis';
           const isPositive = !isNeutral && ((c.grupo === 'receitas' && c.signedSum >= 0) || c.signedSum > 0);
           const valCls = isNeutral ? 'text-bgray-600 dark:text-bgray-50' : (isPositive ? 'text-success-300' : 'text-bgray-900 dark:text-white');
-          const neutralNote = isNeutral ? ' • fora das despesas' : '';
+          const neutralNote = isNeutral ? ' • fora de receitas/despesas' : '';
           const archivedBadge = c.archived
             ? `<span class="rounded-full bg-bgray-200 px-2 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-400 dark:text-bgray-50">Arquivada</span>`
             : '';
@@ -9937,7 +10029,7 @@ ${userName}`;
                 </div>
                 <div class="mt-4 mb-4">
                   <p data-money="true" class="text-2xl font-bold ${valCls}">${formatBRL(c.absSum)}</p>
-                  <p class="mt-1 text-xs font-medium text-bgray-500 dark:text-bgray-50">${c.txCount} ${c.txCount === 1 ? 'lançamento' : 'lançamentos'} • ${escapeHtml(periodLabel)}${neutralNote}</p>
+                  <p class="mt-1 text-xs font-medium text-bgray-500 dark:text-bgray-50">${formatCount(c.txCount)} ${c.txCount === 1 ? 'lançamento' : 'lançamentos'} • ${escapeHtml(periodLabel)}${neutralNote}</p>
                 </div>
               </div>
               <div class="flex items-center justify-between border-t border-bgray-200 pt-3 dark:border-darkblack-400">
@@ -10029,8 +10121,13 @@ ${userName}`;
     const accMap = new Map((store.accounts || []).map((a) => [String(a.id), a.name]));
     const rulesFiltered = rulesSorted.filter((r) => {
       if (!state.rulesSearch) return true;
-      const q = state.rulesSearch.toLowerCase();
-      return String(r.pattern || '').toLowerCase().includes(q) || String(r.cat || '').toLowerCase().includes(q);
+      // Substring sem acento/caixa (e forma compacta sem pontuação):
+      // "47659919", "rp3" e termos acentuados encontram a regra existente.
+      if (global.FiFlowSelectors?.ruleMatchesSearch) {
+        return global.FiFlowSelectors.ruleMatchesSearch(r, state.rulesSearch, accMap.get(String(r.accountId)) || '');
+      }
+      const q = normalizeSearchFold(state.rulesSearch);
+      return normalizeSearchFold(r.pattern).includes(q) || normalizeSearchFold(r.cat).includes(q);
     });
 
     const rulesTbody = document.getElementById('fiflow-rules-tbody');
@@ -10068,7 +10165,9 @@ ${userName}`;
 
     if (rulesTbody) {
       if (rulesPageItems.length === 0) {
-        rulesTbody.innerHTML = `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra automática cadastrada. Clique em "+ Nova regra" para automatizar a categorização.</td></tr>`;
+        rulesTbody.innerHTML = state.rulesSearch
+          ? `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra encontrada para "${escapeHtml(state.rulesSearch)}". Confira o trecho digitado ou limpe a busca para ver todas as regras.</td></tr>`
+          : `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra automática cadastrada. Clique em "+ Nova regra" para automatizar a categorização.</td></tr>`;
       } else {
         rulesTbody.innerHTML = rulesPageItems.map((r, pageIdx) => {
           const idx = rulesStartIdx + pageIdx;
@@ -11088,7 +11187,9 @@ ${userName}`;
       manuais: 0,
       contasConectadas: 0,
       contasManuais: 0,
-      lancamentosEfetivados: (analytics.transactions || []).length
+      lancamentosEfetivados: (analytics.transactions || []).filter((t) => t.status !== 'previsto').length,
+      lancamentosPrevistos: (analytics.transactions || []).filter((t) => t.status === 'previsto').length,
+      totalLancamentos: (analytics.transactions || []).length
     };
     const institutions = selectors ? selectors.selectOpenFinanceInstitutions(selectorModel) : [];
 
@@ -11102,7 +11203,7 @@ ${userName}`;
     }
     const accBadge = document.getElementById('fiflow-acc-count-badge');
     if (accBadge) {
-      accBadge.textContent = `${counts.contasConectadas} contas conectadas • ${counts.contasManuais} manuais • ${counts.lancamentosEfetivados} lançamentos`;
+      accBadge.textContent = `${counts.contasConectadas} contas conectadas • ${counts.contasManuais} manuais • ${lancamentosCountLabel(counts)}`;
     }
     const statusText = document.getElementById('fiflow-of-status-text');
     if (statusText) {
@@ -11689,7 +11790,7 @@ ${userName}`;
     const xlsBtnText = document.getElementById('fiflowXlsExportBtnText');
     if (xlsBtn) {
       if (xlsBtnText) {
-        xlsBtnText.textContent = `Exportar Dados Consolidados (${counts.lancamentosEfetivados} transações)`;
+        xlsBtnText.textContent = `Exportar Dados Consolidados (${lancamentosCountLabel(counts)})`;
       }
       xlsBtn.onclick = () => exportTransactionsCSV(analytics);
     }
