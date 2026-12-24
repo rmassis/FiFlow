@@ -21,7 +21,7 @@
       <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE=" active" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
       <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
 
-        <!-- @include partials/header.html PAGE_TITLE="Orçamentos" PAGE_SUBTITLE="Quanto você definiu, quanto já gastou e quanto ainda falta" HAS_HEADER_FILTERS="true" -->
+        <!-- @include partials/header.html PAGE_TITLE="Orçamentos" PAGE_SUBTITLE="Controle limites por categoria e metas de economia" HAS_HEADER_FILTERS="true" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
           <!-- Barra de ações: Nova meta e Novo orçamento -->
@@ -85,7 +85,7 @@
                   <p id="fiflow-budgets-kpi-spent"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p id="fiflow-budgets-kpi-planned-note" class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Já gasto nas categorias com limite definido
+                    Despesas efetivadas nas categorias orçadas
                   </p>
                 </div>
               </div>
@@ -111,7 +111,7 @@
                   <p id="fiflow-budgets-kpi-avail"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Quanto ainda cabe nos limites deste mês
+                    Saldo restante dos limites do mês
                   </p>
                 </div>
               </div>
@@ -127,7 +127,7 @@
             <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
               <div>
                 <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Orçamento por categoria</h3>
-                <p class="text-xs text-bgray-500 dark:text-bgray-50">Gasto do mês em cada categoria (transferências não contam; previstos aparecem separados)</p>
+                <p class="text-xs text-bgray-500 dark:text-bgray-50">Gasto efetivado no mês (transferências excluídas; previstos exibidos em separado)</p>
               </div>
               <span id="fiflow-budgets-cat-count"
                 class="rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">0 categorias</span>
@@ -138,9 +138,9 @@
                 <thead>
                   <tr class="border-b border-bgray-300 dark:border-darkblack-400">
                     <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Categoria</th>
-                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Limite que você definiu</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Limite</th>
                     <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Gasto</th>
-                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Gasto do limite</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">% e Progresso</th>
                     <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Status</th>
                     <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
                   </tr>
@@ -149,7 +149,7 @@
                   <tr>
                     <td colspan="6"
                       class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-                      Nenhum limite definido ainda. Clique em "+ Novo orçamento" e escolha uma categoria para começar.
+                      Nenhum orçamento por categoria definido. Clique em "+ Novo orçamento" para começar.
                     </td>
                   </tr>
                 </tbody>
@@ -163,7 +163,7 @@
             <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
               <div>
                 <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Metas de economia</h3>
-                <p class="text-xs text-bgray-500 dark:text-bgray-50">Quanto você já guardou e quanto falta para cada meta</p>
+                <p class="text-xs text-bgray-500 dark:text-bgray-50">Acompanhe reservas financeiras e prazos definidos</p>
               </div>
               <span id="fiflow-budgets-goal-count"
                 class="rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">0 metas</span>
@@ -174,8 +174,8 @@
                 <thead>
                   <tr class="border-b border-bgray-300 dark:border-darkblack-400">
                     <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Meta</th>
-                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Já guardado</th>
-                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Meta</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Valor atual</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Valor alvo</th>
                     <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Prazo</th>
                     <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">% concluído</th>
                     <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
@@ -185,7 +185,7 @@
                   <tr>
                     <td colspan="6"
                       class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-                      Nenhuma meta ainda. Clique em "+ Nova meta" para guardar para um objetivo da Casa ou da Empresa.
+                      Nenhuma meta de economia cadastrada. Clique em "+ Nova meta" para começar.
                     </td>
                   </tr>
                 </tbody>
@@ -306,7 +306,7 @@
                       </li>
                       <li data-budget-status="estourado"
                         class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
-                        Passou do limite
+                        Estourado
                       </li>
                     </ul>
                   </div>

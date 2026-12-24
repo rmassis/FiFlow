@@ -1,28 +1,31 @@
-// assets/js/fiflow-ai-chat.js — Copiloto FiFlow: pergunta sobre os números (fonte + espaço) e organiza com confirmação
+// assets/js/fiflow-ai-chat.js — Copiloto IA FiFlow (Generative UI + Dual-Mode conectado diretamente ao banco de dados)
 
 (function (global) {
   'use strict';
 
-  // Atalhos: no máximo 4, em linguagem de gente. Cada pergunta pede a
-  // fonte e o espaço (Casa ou Empresa) na resposta.
   const DEFAULT_CHIPS = [
     {
-      label: 'Quanto sobrou?',
-      prompt: 'Quanto sobrou neste mês na Casa e quanto sobrou na Empresa, sem misturar? Mostre de quais lançamentos você somou.',
+      label: 'Receita vs. Despesas (6M)',
+      prompt: 'Compare o desempenho de receita vs. despesas dos últimos 6 meses e destaque a margem líquida.',
       immediate: true
     },
     {
-      label: 'O que vence em breve?',
-      prompt: 'Quais contas vencem em breve ou já venceram? Separe Casa e Empresa e mostre valor e data de cada uma.',
+      label: 'Gastos por Categoria',
+      prompt: 'Mostre a distribuição dos meus gastos por categoria.',
       immediate: true
     },
     {
-      label: 'Assinaturas e parcelamentos',
-      prompt: 'Quais são minhas assinaturas e parcelamentos ativos? Mostre quanto somam por mês e a próxima cobrança de cada um.',
+      label: 'Saúde & Metas',
+      prompt: 'Qual o termômetro da minha saúde financeira e metas?',
       immediate: true
     },
     {
-      label: 'Organizar uma categoria',
+      label: 'Recorrências',
+      prompt: 'Quais são minhas assinaturas e parcelamentos ativos?',
+      immediate: true
+    },
+    {
+      label: 'Recategorizar + Regra',
       prompt: 'Recategorize todas as transações de "Hostinger" para "Assinaturas Digitais" e crie uma regra',
       immediate: false
     }
@@ -197,15 +200,15 @@
     }
 
     if (priority) {
-      let actionLabel = 'Ver comigo';
+      let actionLabel = 'Analisar com IA';
       let actionType = 'send_prompt';
       if (priority.type === 'orphan_expenses') {
-        actionLabel = `Organizar assim (${priority.suggestedCategory || 'categoria sugerida'})`;
+        actionLabel = `Aplicar Regra (${priority.suggestedCategory || 'Automática'})`;
         actionType = 'approve_rule';
       } else if (priority.type === 'burn_rate') {
         actionLabel = 'Ver plano de ajuste';
       } else if (priority.type === 'idle_balance') {
-        actionLabel = 'Ver o que fazer com esse saldo';
+        actionLabel = 'Simular opções de remuneração (CDI)';
       } else if (priority.type === 'cash_flow_risk') {
         actionLabel = 'Ver plano de contingência';
       } else if (priority.type === 'duplicate_charge') {
@@ -225,7 +228,7 @@
 
       if (actionType !== 'send_prompt' && priority.aiPrompt) {
         interactiveActions.push({
-          label: 'Ver comigo',
+          label: 'Analisar com IA',
           type: 'send_prompt',
           prompt: priority.aiPrompt,
           primary: false
@@ -235,8 +238,8 @@
       return {
         role: 'assistant',
         text: [
-          first ? `Olá, **${first}**! Sou seu **Copiloto**.` : 'Olá! Sou seu **Copiloto**.',
-          'Achei uma coisa que vale a sua atenção nos seus lançamentos:',
+          first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**.` : 'Olá! Sou seu **Copiloto IA FiFlow**.',
+          `Identifiquei uma oportunidade importante nos seus dados do Open Finance hoje:`,
           `- **${priority.badgeLabel}**: ${priority.title}`,
           `- ${priority.message}`
         ].join('\n'),
@@ -252,11 +255,10 @@
     return {
       role: 'assistant',
       text: [
-        first ? `Olá, **${first}**! Sou seu **Copiloto**.` : 'Olá! Sou seu **Copiloto**.',
-        'Pergunte sobre seus números: respondo a partir dos seus lançamentos, dizendo **de onde somei** e se é da **Casa** ou da **Empresa** — sem misturar os dois.',
-        '- "Quanto sobrou na Casa e quanto sobrou na Empresa?"',
-        '- "O que vence em breve?"',
-        'Organizo e lembro; não apuro imposto nem substituo seu contador.'
+        first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.` : 'Olá! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.',
+        'Posso gerar **gráficos interativos**, auditar categorias e **executar tarefas** para você:',
+        '- Comparar receitas vs. despesas e acompanhar margem líquida',
+        '- Recategorizar lançamentos em lote e gravar regras automáticas'
       ].join('\n'),
       actions: [],
       uiBlocks: [],
@@ -307,9 +309,9 @@
       const efetivadosCount = Number(liveContextStats.transactionsEfetivadosCount) || 0;
       leftSpan.textContent = txCount > 0
         ? (efetivadosCount > 0 && efetivadosCount < txCount
-          ? `${efetivadosCount.toLocaleString('pt-BR')} de ${txCount.toLocaleString('pt-BR')} lançamentos • ${ruleCount} regras suas`
-          : `${txCount.toLocaleString('pt-BR')} lançamentos • ${ruleCount} regras suas`)
-        : 'Respondo a partir dos seus lançamentos';
+          ? `${efetivadosCount.toLocaleString('pt-BR')} efetivados de ${txCount.toLocaleString('pt-BR')} lanç. • ${ruleCount} regras`
+          : `${txCount.toLocaleString('pt-BR')} lanç. efetivados • ${ruleCount} regras`)
+        : 'Conectado ao banco de dados';
     }
   }
 
@@ -321,8 +323,8 @@
     if (btnG) btnG.classList.toggle('is-active', currentMode === 'agent');
     if (input) {
       input.placeholder = currentMode === 'agent'
-        ? 'Pergunte sobre seus números ou peça para organizar'
-        : 'Pergunte sobre seus números';
+        ? 'Peça uma tarefa, regra automática ou consulta SQL...'
+        : 'Pergunte aos seus dados ou peça um gráfico/tarefa...';
     }
   }
 
@@ -351,7 +353,7 @@
       if (!sel) return;
       const models = Array.isArray(data.availableModels) && data.availableModels.length > 0
         ? data.availableModels
-        : [{ id: 'fiflow-analytical', label: 'Com seus números' } ];
+        : [{ id: 'fiflow-analytical', label: 'FiFlow Analítico' }];
 
       sel.innerHTML = models
         .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`)
@@ -586,7 +588,7 @@
     return `
       <div class="fiflow-gen-gauge-card">
         <div class="fiflow-gen-card-head">
-          <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Como está seu mês')}</h4>
+          <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Termômetro Financeiro')}</h4>
         </div>
         <div class="fiflow-gen-gauge-layout">
           <div class="fiflow-gen-gauge-ring">
@@ -802,7 +804,7 @@
     const typingHtml = isSending
       ? `
       <div class="fiflow-ai-msg fiflow-ai-msg--assistant" id="fiflow-ai-typing-row">
-        <div class="fiflow-ai-bubble fiflow-ai-typing" aria-label="Copiloto pensando">
+        <div class="fiflow-ai-bubble fiflow-ai-typing" aria-label="Copiloto IA analisando">
           <span></span><span></span><span></span>
         </div>
       </div>`
@@ -824,7 +826,7 @@
           if (global.FiFlowConfirmAction) {
             const okApprove = await global.FiFlowConfirmAction({
               title: 'Aprovar esta regra?',
-              message: `A regra "${action.rule.descriptionPattern || action.rule.pattern || ''}" passa a valer também para os lançamentos que já existem, mudando a categoria deles para "${action.rule.targetCategory || action.rule.cat || ''}". Você pode editar ou excluir a regra depois em Categorias e regras.`,
+              message: `A regra "${action.rule.descriptionPattern || action.rule.pattern || ''}" será criada e aplicada retroativamente à categoria "${action.rule.targetCategory || action.rule.cat || ''}", recategorizando os lançamentos atingidos. Você pode editar ou excluir a regra depois em Categorias e regras.`,
               confirmLabel: 'Aprovar regra',
               danger: false
             });
@@ -832,7 +834,7 @@
           }
           btn.disabled = true;
           const origText = btn.innerHTML;
-          btn.innerHTML = `<span>Organizando...</span>`;
+          btn.innerHTML = `<span>Aplicando regra...</span>`;
           try {
             fetch('/api/oaas', {
               method: 'POST',
@@ -849,16 +851,16 @@
             }).catch(() => {});
 
             await global.FiFlowInsights.approveOrphanRule(action.rule, action.amount);
-            btn.innerHTML = `<span>✓ Regra sua criada</span>`;
+            btn.innerHTML = `<span>✓ Regra Aprovada</span>`;
             btn.classList.remove('bg-success-300', 'hover:bg-success-400');
             btn.classList.add('bg-success-400', 'cursor-default');
-            showAiToast(`Pronto: regra sua "${action.rule.descriptionPattern}" criada.`);
+            showAiToast(`Regra "${action.rule.descriptionPattern}" aplicada com sucesso!`);
             messages.push({
               role: 'assistant',
-              text: `Pronto: criei a sua regra para **"${action.rule.descriptionPattern}"** → **"${action.rule.targetCategory}"** e organizei os lançamentos que já existiam. Isso não muda nenhum valor, só a categoria.`,
+              text: `A regra para **"${action.rule.descriptionPattern}"** foi criada e aplicada retroativamente à categoria **"${action.rule.targetCategory}"**! Os lançamentos foram organizados; nenhuma economia foi creditada no Cofre por isso.`,
               actions: [{
-                title: `Regra sua: ${action.rule.descriptionPattern}`,
-                subtitle: `Vai para ${action.rule.targetCategory} • vale também para os lançamentos antigos`
+                title: `Regra Criada: ${action.rule.descriptionPattern}`,
+                subtitle: `Destino: ${action.rule.targetCategory} • Retroativo aplicado`
               }],
               uiBlocks: [],
               ts: Date.now()
@@ -867,7 +869,7 @@
           } catch (err) {
             btn.disabled = false;
             btn.innerHTML = origText;
-            showAiToast('Algo falhou aqui. Seus dados estão salvos; tente de novo.');
+            showAiToast(`Erro: ${err.message}`);
           }
         } else if (action.type === 'send_prompt' && action.prompt) {
           sendMessage(action.prompt);
@@ -934,7 +936,7 @@
     const items = Array.isArray(overview.items) ? overview.items : [];
     const count = Number(overview.count) || items.length;
     if (count === 0) {
-      return 'Não encontrei nenhuma assinatura que se repete nos seus lançamentos. Se você paga alguma, confira se ela aparece em Transações e tente de novo depois de atualizar o banco.';
+      return 'Não encontrei assinaturas recorrentes nos seus lançamentos. Se você tem alguma assinatura, confira se ela aparece nos lançamentos (descrição e categoria) e tente de novo após sincronizar.';
     }
     const today = String(todayISO || new Date().toISOString().slice(0, 10));
     const fmtDateBR = (iso) => {
@@ -951,8 +953,8 @@
       .map((it) => `- **${it.nome}** (${it.categoria || 'Assinatura'}): **${formatBRL(it.custoMensal)}**/mês${it.proximaCobrancaISO ? `, próxima cobrança estimada em **${fmtDateBR(it.proximaCobrancaISO)}**` : ''}`)
       .join('\n');
     return [
-      `Achei **${count} ${count === 1 ? 'assinatura que se repete' : 'assinaturas que se repetem'}** nos seus lançamentos (é de lá que somei):`,
-      `- Somando tudo: **${formatBRL(overview.totalMensal)}/mês** — se repetir o ano todo, **${formatBRL(overview.totalAnual)}**.`,
+      `Identifiquei **${count} ${count === 1 ? 'assinatura recorrente' : 'assinaturas recorrentes'}**:`,
+      `- Total mensal estimado: **${formatBRL(overview.totalMensal)}/mês** (**${formatBRL(overview.totalAnual)}/ano**).`,
       nextCharges ? `\n**Próximas cobranças estimadas:**\n${nextCharges}` : '',
       topItems ? `\n**Principais assinaturas:**\n${topItems}` : ''
     ].filter(Boolean).join('\n');
@@ -1031,7 +1033,7 @@
         }
         // Sem data.error a resposta não veio do handler (ex.: erro da plataforma
         // em HTML); incluir o status HTTP para o diagnóstico não ficar genérico.
-        throw new Error(data.error || 'Algo falhou aqui. Seus dados estão salvos; tente de novo em instantes.');
+        throw new Error(data.error || `Falha ao consultar Copiloto IA (HTTP ${resp.status})`);
       }
 
       if (data.contextStats) {
@@ -1041,7 +1043,7 @@
       // Servidor degradou (IA indisponível/timeout) numa consulta de
       // Recorrências: entrega o resumo nativo local em vez da mensagem de
       // erro, sempre que houver dados carregados na tela.
-      let replyText = data.reply || 'Pronto.';
+      let replyText = data.reply || 'Operação concluída.';
       if (data.degraded && /assinatur|recorren|parcel/i.test(text)) {
         const localSummary = tryLocalRecurringSummary();
         if (localSummary) replyText = localSummary;
@@ -1059,7 +1061,7 @@
       if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
         quickChips = [
           ...data.suggestions.slice(0, 3).map((s) => ({ label: s, prompt: s, immediate: true })),
-          DEFAULT_CHIPS[3]
+          DEFAULT_CHIPS[4]
         ];
         renderChips();
       }
@@ -1071,7 +1073,7 @@
         if (global.FiFlowApp?.refreshData) {
           await global.FiFlowApp.refreshData({ syncPluggy: false });
         }
-        showAiToast('Pronto: banco atualizado.');
+        showAiToast('Banco atualizado e painel sincronizado!');
       }
 
       if (data.uiAction?.type === 'apply_filter' && global.FiFlowApp?.applyFiltersFromAI) {
@@ -1090,8 +1092,8 @@
       messages.push({
         role: 'assistant',
         text: localSummary || (isRecurringPrompt
-          ? 'Não consegui ver suas assinaturas e parcelamentos agora. Seus dados estão salvos; tente de novo em instantes. Enquanto isso, elas estão na aba "Assinaturas e recorrências", em Contas a pagar.'
-          : 'Algo falhou aqui e eu não concluí. Seus dados estão salvos; tente de novo em instantes.'),
+          ? 'Não consegui consultar suas assinaturas e parcelamentos agora. Tente novamente em instantes; enquanto isso, você pode ver suas assinaturas e próximas cobranças na aba "Assinaturas e recorrências", em Contas a pagar.'
+          : `Não consegui concluir agora: ${err.message}`),
         actions: [],
         uiBlocks: [],
         ts: Date.now()
@@ -1240,7 +1242,7 @@
       modelSel.addEventListener('change', () => {
         selectedModel = modelSel.value || 'fiflow-analytical';
         const label = modelSel.options[modelSel.selectedIndex]?.text || selectedModel;
-        showAiToast(`Copiloto: ${label}`);
+        showAiToast(`Motor ativo: ${label}`);
       });
     }
 
@@ -1253,8 +1255,8 @@
         showAiToast(`${label} ativado`);
       });
     };
-    bindModeBtn(btnAnalytical, 'analytical', 'Perguntar');
-    bindModeBtn(btnAgent, 'agent', 'Organizar');
+    bindModeBtn(btnAnalytical, 'analytical', 'Modo Analítico');
+    bindModeBtn(btnAgent, 'agent', 'Modo Agente');
 
     if (expandBtn && !expandBtn.__fiflowBound) {
       expandBtn.__fiflowBound = true;

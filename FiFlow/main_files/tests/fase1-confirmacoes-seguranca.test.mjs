@@ -45,7 +45,7 @@ test('ações destrutivas pedem confirmação própria antes de executar (sem co
   }
   const expectedTitles = [
     'Excluir esta conta a pagar?', 'Marcar como paga?', 'Descartar esta previsão?',
-    'Revogar sua autorização e desconectar?', 'Encerrar esta sessão?',
+    'Revogar consentimento e desconectar?', 'Encerrar esta sessão?',
     'Encerrar as outras sessões?', 'Excluir esta regra?', 'Excluir este documento?',
     'Excluir este orçamento?', 'Excluir esta meta?', 'Aprovar esta regra?',
     'Dispensar este alerta?', 'Desativar a autenticação em duas etapas?'

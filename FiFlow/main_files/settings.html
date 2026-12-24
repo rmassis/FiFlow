@@ -120,23 +120,6 @@
                     </p>
                   </div>
                 </div>
-                <div role="button" tabindex="0" data-tab="tab8" class="tab flex gap-x-4 rounded-lg p-4 transition-all">
-                  <div
-                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all dark:bg-darkblack-500">
-                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                      <path d="M4 7.5C4 5.567 5.567 4 7.5 4h9C18.433 4 20 5.567 20 7.5v9c0 1.933-1.567 3.5-3.5 3.5h-9C5.567 20 4 18.433 4 16.5v-9Z" stroke="currentColor" stroke-width="1.5" />
-                      <path d="M4 10h16M8 15h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
-                      Meu plano
-                    </h4>
-                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
-                      Primeiros passos, plano atual e cancelamento
-                    </p>
-                  </div>
-                </div>
                 <div role="button" tabindex="0" data-tab="tab7" class="tab flex gap-x-4 rounded-lg p-4 transition-all">
                   <div
                     class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all">
@@ -196,14 +179,14 @@
                           <div class="flex flex-col gap-2">
                             <label for="profile-phone" class="text-base font-medium text-bgray-600 dark:text-bgray-50">Telefone
                               (Opcional)</label>
-                            <input type="password" id="profile-phone" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="tel" maxlength="15" data-masked-field="telefone"
+                            <input type="tel" id="profile-phone" placeholder="(00) 00000-0000" inputmode="tel" autocomplete="tel" maxlength="15"
                               class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
                               name="phone" />
                           </div>
                           <div class="flex flex-col gap-2">
                             <label for="profile-cpf"
                               class="text-base font-medium text-bgray-600 dark:text-bgray-50">CPF</label>
-                            <input type="password" id="profile-cpf" maxlength="14" placeholder="000.000.000-00" data-masked-field="CPF"
+                            <input type="text" id="profile-cpf" maxlength="14" placeholder="000.000.000-00"
                               class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
                               name="cpf" />
                             <span id="fiflowCpfError" class="hidden text-xs font-semibold text-error-300">CPF inválido. Verifique os dígitos informados.</span>
@@ -1132,24 +1115,24 @@
                     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <div class="flex flex-wrap items-center gap-2.5">
-                          <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Confirmação em duas etapas (2FA)</h4>
+                          <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Autenticação em duas etapas (2FA)</h4>
                           <span id="fiflowSec2faBadge"
                             class="inline-block rounded-full bg-bgray-200 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-50">
                             Desativada
                           </span>
                         </div>
                         <p id="fiflowSec2faDesc" class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
-                          Além da senha, um código do seu aplicativo autenticador. Se alguém descobrir sua senha, ainda não entra.
+                          Adicione uma camada extra de proteção usando um aplicativo autenticador (TOTP).
                         </p>
                       </div>
                       <div class="flex shrink-0 flex-wrap items-center gap-2">
                         <button type="button" id="fiflowSetup2faBtn"
                           class="rounded-lg bg-success-300 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-success-400">
-                          Ativar confirmação em duas etapas
+                          Configurar 2FA
                         </button>
                         <button type="button" id="fiflowDisable2faBtn"
                           class="hidden rounded-lg border border-error-200 px-4 py-2.5 text-sm font-semibold text-error-300 transition hover:bg-error-50">
-                          Desativar
+                          Desativar 2FA
                         </button>
                       </div>
                     </div>
@@ -1192,12 +1175,12 @@
                   <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
                     <div class="mb-4 flex flex-col gap-3 border-b border-bgray-200 pb-4 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Quem está conectado</h4>
-                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Celulares e navegadores com acesso à sua conta (registros repetidos do mesmo dispositivo aparecem agrupados numa linha só). Não reconhece algum? Encerre os outros acessos e troque sua senha.</p>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Sessões e dispositivos ativos</h4>
+                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Dispositivos conectados recentemente à sua conta. Registros repetidos do mesmo dispositivo aparecem agrupados numa linha só (cada navegador/perfil gera um registro); nada é apagado sem você clicar em Encerrar.</p>
                       </div>
                       <button type="button" id="fiflowRevokeOtherSessionsBtn"
                         class="rounded-lg border border-bgray-300 px-4 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
-                        Encerrar os outros acessos
+                        Encerrar outras sessões
                       </button>
                     </div>
                     <div class="table-content w-full overflow-x-auto">
@@ -1222,8 +1205,8 @@
                   <!-- Histórico de acessos -->
                   <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
                     <div class="mb-4 border-b border-bgray-200 pb-4 dark:border-darkblack-400">
-                      <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Histórico da sua conta</h4>
-                      <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Entradas e alterações importantes, para você conferir.</p>
+                      <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Histórico de acessos e alterações</h4>
+                      <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Registro das principais ações de segurança realizadas na conta.</p>
                     </div>
                     <div class="table-content w-full overflow-x-auto">
                       <table id="fiflowSecAccessHistoryTable" class="w-full">
@@ -1248,8 +1231,8 @@
                   <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
                     <div class="mb-4 flex flex-col gap-3 border-b border-bgray-200 pb-4 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Bancos conectados (Open Finance)</h4>
-                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Somente leitura: o FiFlow não movimenta seu dinheiro. Veja até quando vale cada autorização e revogue quando quiser.</p>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Consentimentos do Open Finance</h4>
+                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Instituições conectadas em modo somente leitura e validade da autorização.</p>
                       </div>
                       <a href="integrations.html"
                         class="inline-flex shrink-0 items-center justify-center rounded-lg border border-bgray-300 px-4 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
@@ -1279,15 +1262,15 @@
                   <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-6 dark:border-darkblack-400 dark:bg-darkblack-500">
                     <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
-                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Baixar meus dados ou encerrar a conta</h4>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Portabilidade e encerramento da conta</h4>
                         <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
-                          Seus dados são seus (LGPD): baixe uma cópia completa ou encerre a conta de vez. Encerrar apaga a conta após sua confirmação.
+                          Baixe uma cópia completa dos seus dados (LGPD) ou encerre sua conta permanentemente.
                         </p>
                       </div>
                       <div class="flex flex-wrap items-center gap-3">
                         <button type="button" id="fiflowExportMyDataBtn"
                           class="rounded-lg border border-bgray-300 bg-white px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
-                          Baixar meus dados
+                          Exportar meus dados
                         </button>
                         <button type="button" id="fiflowDeleteAccountBtn"
                           class="rounded-lg border border-error-200 px-4 py-2.5 text-sm font-semibold text-error-300 transition hover:bg-error-50">
@@ -1296,73 +1279,6 @@
                       </div>
                     </div>
                   </div>
-                </div>
-              </div>
-              <!-- Meu plano + primeiros passos -->
-              <div id="tab8" class="tab-pane">
-                <h3 class="mb-2 text-2xl font-bold text-bgray-900 dark:text-white">Meu plano</h3>
-                <p class="mb-6 text-sm font-medium text-bgray-500 dark:text-bgray-50">
-                  Casa e negócio separados, sem letra miúda. Essencial (R$ 29,90/mês) e Pro (R$ 49,90/mês)
-                  são os valores previstos da assinatura paga, ainda em implantação: você não será cobrado
-                  aqui, e nenhuma fatura é gerada nesta tela.
-                </p>
-
-                <div class="mb-8 rounded-lg border border-bgray-200 bg-bgray-50 p-6 dark:border-darkblack-400 dark:bg-darkblack-500">
-                  <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Primeiros passos</h4>
-                  <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
-                    Jornada mínima para o primeiro “sobrou”. Nada aqui finge salvar uma escolha nova:
-                    cada passo leva à tela que já existe.
-                  </p>
-                  <ol class="mt-4 space-y-3 text-sm text-bgray-700 dark:text-bgray-50">
-                    <li><strong>1. Quem é você?</strong> MEI/autônomo que mistura casa e negócio, ou família organizando a casa.
-                      <a href="empresa.html" class="font-semibold text-success-300 underline">Ver a Empresa</a></li>
-                    <li><strong>2. Atribua a primeira conta</strong> à Casa ou à Empresa — manual, por extrato OFX/CSV ou, se quiser, conectando o banco (só leitura).
-                      <a href="my-wallet.html" class="font-semibold text-success-300 underline">Ir para a carteira</a></li>
-                    <li><strong>3. Veja o Painel Principal:</strong> o que vence, quanto falta e o que sobrou em cada espaço.
-                      <a href="index.html" class="font-semibold text-success-300 underline">Abrir o Painel</a></li>
-                  </ol>
-                </div>
-
-                <div class="mb-8 rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
-                  <div class="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Seu plano atual</h4>
-                      <p id="fiflowCurrentPlanText" class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
-                        Carregando seu plano…
-                      </p>
-                    </div>
-                    <button type="button" id="fiflowOpenPlanModalBtn"
-                      class="rounded-lg bg-success-300 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-success-400">
-                      Ver o que cada plano inclui
-                    </button>
-                  </div>
-                  <div class="mt-5 grid grid-cols-1 gap-4 md:grid-cols-3">
-                    <div class="rounded-lg border border-bgray-200 p-4 dark:border-darkblack-400">
-                      <h5 class="font-bold text-bgray-900 dark:text-white">Grátis — R$ 0</h5>
-                      <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">Casa × Empresa, ponte de retirada, Painel e extrato até 200 lançamentos/mês. Sem cartão, sem conectar banco.</p>
-                    </div>
-                    <div class="rounded-lg border border-bgray-200 p-4 dark:border-darkblack-400">
-                      <h5 class="font-bold text-bgray-900 dark:text-white">Essencial — R$ 29,90/mês previsto</h5>
-                      <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">Tudo do Grátis, extrato sem limite, até 3 bancos conectados (só leitura) e inflação/juros.</p>
-                    </div>
-                    <div class="rounded-lg border border-bgray-200 p-4 dark:border-darkblack-400">
-                      <h5 class="font-bold text-bgray-900 dark:text-white">Pro — R$ 49,90/mês previsto</h5>
-                      <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">Tudo do Essencial, até 6 bancos, perguntas sobre seus números com a fonte e simuladores.</p>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-6 dark:border-darkblack-400 dark:bg-darkblack-500">
-                  <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Cancelar, exportar ou encerrar</h4>
-                  <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
-                    Sem fidelidade escondida: quando a assinatura paga estiver ativa, cancelar volta você ao
-                    uso gratuito sem apagar seu histórico de uma vez. Você pode baixar uma cópia completa dos
-                    seus dados (LGPD) ou encerrar a conta permanentemente na aba Segurança.
-                  </p>
-                  <button type="button" data-goto-tab="tab6"
-                    class="mt-4 rounded-lg border border-bgray-300 bg-white px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
-                    Baixar meus dados ou encerrar a conta
-                  </button>
                 </div>
               </div>
               <!-- Terms & Condition -->
@@ -1534,7 +1450,7 @@
       </div>
       <div class="space-y-4">
         <p class="text-sm text-bgray-700 dark:text-bgray-50">
-          Antes de prosseguir, recomendamos baixar seus dados em <strong>Baixar meus dados</strong>. Para confirmar a exclusão, digite <strong>EXCLUIR</strong> no campo abaixo:
+          Antes de prosseguir, recomendamos baixar seus dados em <strong>Exportar meus dados</strong>. Para confirmar a exclusão, digite <strong>EXCLUIR</strong> no campo abaixo:
         </p>
         <input type="text" id="fiflowDeleteConfirmInput" placeholder="Digite EXCLUIR" aria-label="Digite EXCLUIR para confirmar a exclusão"
           class="h-12 w-full rounded-lg border border-bgray-200 bg-bgray-50 px-4 text-sm font-bold text-bgray-900 focus:border-error-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
@@ -1566,58 +1482,6 @@
   <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
   <script src="./assets/js/fiflow-consolidated-report.js?v=2.61"></script>
   <script src="./assets/js/fiflow-data.js?v=2.40"></script>
-  <script>
-    (function () {
-      // Mostrar/ocultar CPF e telefone sem alterar o valor salvo.
-      document.querySelectorAll('[data-masked-field]').forEach(function (input) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.textContent = 'Mostrar';
-        btn.setAttribute('aria-label', 'Mostrar ' + input.getAttribute('data-masked-field'));
-        btn.className = 'mt-1 text-xs font-semibold text-success-300 underline';
-        btn.addEventListener('click', function () {
-          var hidden = input.type === 'password';
-          input.type = hidden ? 'text' : 'password';
-          btn.textContent = hidden ? 'Ocultar' : 'Mostrar';
-          btn.setAttribute('aria-label', (hidden ? 'Ocultar ' : 'Mostrar ') + input.getAttribute('data-masked-field'));
-        });
-        input.insertAdjacentElement('afterend', btn);
-      });
-
-      // Atalhos para outra aba de Configurações (ex.: Segurança/LGPD).
-      document.querySelectorAll('[data-goto-tab]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          var tab = document.querySelector('.tab[data-tab="' + btn.getAttribute('data-goto-tab') + '"]');
-          if (tab) tab.click();
-        });
-      });
-
-      // Plano atual a partir do dado real de entitlements, quando existir.
-      var planText = document.getElementById('fiflowCurrentPlanText');
-      function renderCurrentPlan() {
-        if (!planText || !window.PlanGuard) return;
-        var snap = window.PlanGuard.getSnapshot();
-        var cfg = snap.planConfig || {};
-        var status = snap.subscription && snap.subscription.status;
-        planText.textContent = snap.loaded
-          ? 'Você está no plano ' + (cfg.name || 'Grátis') + (status ? ' (' + status + ')' : '') + '. ' + (cfg.tagline || '')
-          : 'Você está no plano ' + (cfg.name || 'Grátis') + '. Se assinar um plano pago no futuro, ele aparece aqui.';
-      }
-      if (window.PlanGuard) {
-        window.PlanGuard.onChange(renderCurrentPlan);
-        renderCurrentPlan();
-        window.PlanGuard.refreshEntitlements(false).then(renderCurrentPlan).catch(function () {});
-      } else if (planText) {
-        planText.textContent = 'Não foi possível carregar seu plano agora. Seu acesso continua como está.';
-      }
-      var openBtn = document.getElementById('fiflowOpenPlanModalBtn');
-      if (openBtn) {
-        openBtn.addEventListener('click', function () {
-          if (window.PlanGuard) window.PlanGuard.openPlanAndReferralModal('plan');
-        });
-      }
-    })();
-  </script>
 </body>
 
 </html>

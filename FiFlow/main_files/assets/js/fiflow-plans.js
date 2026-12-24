@@ -4,8 +4,8 @@
   const PLAN_CONFIGS = Object.freeze({
     freemium: Object.freeze({
       id: 'freemium',
-      name: 'Grátis',
-      tagline: 'Casa e Empresa separados para começar',
+      name: 'Freemium',
+      tagline: 'Banco de dados em nuvem segura (Supabase)',
       monthlyPrice: 0,
       annualMonthlyEquivalent: 0,
       annualTotal: 0,
@@ -18,19 +18,19 @@
       hasAiConsultant: false,
       hasAdvancedSimulators: false,
       highlights: [
-        'Casa e Empresa separados, com ponte de retirada',
-        'Hoje: o que vence, quanto falta e o que sobrou',
-        'Lançamentos manuais e extrato OFX/CSV até 200/mês',
-        'Sem cartão e sem conectar banco para começar'
+        'Lançamentos manuais ilimitados',
+        'Importação OFX/CSV até 200 transações/mês',
+        'Dashboard e gráficos essenciais',
+        'Banco de dados seguro em nuvem (Supabase + RLS) sincronizado em múltiplos dispositivos'
       ]
     }),
     premium: Object.freeze({
       id: 'premium',
-      name: 'Essencial',
-      tagline: 'Para o MEI que quer o automático',
-      monthlyPrice: 29.9,
-      annualMonthlyEquivalent: 29.9,
-      annualTotal: 358.8,
+      name: 'Premium',
+      tagline: 'Open Finance automático + Indicadores',
+      monthlyPrice: 14.9,
+      annualMonthlyEquivalent: 9.9,
+      annualTotal: 118.8,
       maxBankConnections: 3,
       maxMonthlyTransactions: null,
       aiMonthlyQuota: 0,
@@ -40,19 +40,19 @@
       hasAiConsultant: false,
       hasAdvancedSimulators: false,
       highlights: [
-        'Tudo do Grátis, com Casa × Empresa',
-        'Extrato OFX/CSV sem limite mensal',
-        'Conexão automática com até 3 bancos ou cartões (só leitura)',
-        'Inflação e juros (IPCA, Selic e CDI) para contexto'
+        'Tudo do plano Freemium',
+        'Importação de extratos (OFX/CSV) ilimitada',
+        'Open Finance automatizado (até 3 conexões)',
+        'Indicadores econômicos públicos (IPCA, Selic, CDI)'
       ]
     }),
     pro: Object.freeze({
       id: 'pro',
       name: 'Pro',
-      tagline: 'Para quem quer perguntar e simular',
-      monthlyPrice: 49.9,
-      annualMonthlyEquivalent: 49.9,
-      annualTotal: 598.8,
+      tagline: 'Consultor IA + BYOK + Simuladores Avançados',
+      monthlyPrice: 24.9,
+      annualMonthlyEquivalent: 16.58,
+      annualTotal: 199.0,
       maxBankConnections: 6,
       maxMonthlyTransactions: null,
       aiMonthlyQuota: 100,
@@ -62,10 +62,10 @@
       hasAiConsultant: true,
       hasAdvancedSimulators: true,
       highlights: [
-        'Tudo do Essencial + até 6 bancos ou cartões conectados',
-        'Pergunte sobre seus números, por espaço e com a fonte (100/mês)',
-        'Alertas de cobranças repetidas e do que precisa de você',
-        'Simuladores de dívidas, poder de compra e ganho real'
+        'Tudo do plano Premium (até 6 conexões Open Finance)',
+        'Consultor IA gerenciado (250 req/mês) ou ilimitado via BYOK',
+        'Suporte BYOK: OpenAI, Anthropic, Gemini ou Ollama local',
+        'Simuladores Avançados: Waterfall, Termômetro de Dívidas, Poder de Compra e Rentabilidade Real'
       ]
     })
   });
@@ -261,7 +261,7 @@
           plan: planId,
           limit: 0,
           current: 0,
-          reason: 'Conectar banco no automático faz parte do Essencial (até 3 conexões) e do Pro (até 6). Sem conectar, você continua pelo extrato OFX/CSV.'
+          reason: 'O Open Finance automatizado está disponível a partir do plano Premium (até 3 conexões) e Pro (até 6 conexões).'
         };
       }
       const activeCount = Number(
@@ -278,8 +278,8 @@
           current: activeCount,
           reason:
             planId === 'premium'
-              ? `Você atingiu o limite de ${cfg.maxBankConnections} conexões do Essencial. No Pro são até 6 instituições.`
-              : `Você atingiu o limite de ${cfg.maxBankConnections} conexões ativas do Pro.`
+              ? `Você atingiu o limite de ${cfg.maxBankConnections} conexões bancárias do plano Premium. Faça upgrade para o Pro e conecte até 6 instituições.`
+              : `Você atingiu o teto máximo de ${cfg.maxBankConnections} conexões bancárias ativas do plano Pro.`
         };
       }
       return { allowed: true, plan: planId, limit: cfg.maxBankConnections, current: activeCount };
@@ -300,7 +300,7 @@
           limit: cfg.maxMonthlyTransactions,
           current: used,
           incoming: txToImport,
-          reason: `No Grátis, o extrato OFX/CSV vai até ${cfg.maxMonthlyTransactions} lançamentos por mês (usados: ${used}, arquivo: ${txToImport}).`
+          reason: `O plano Freemium permite importar até ${cfg.maxMonthlyTransactions} transações OFX/CSV por mês (usadas: ${used}, arquivo: ${txToImport}).`
         };
       }
       return {
@@ -319,7 +319,7 @@
           code: 'PLAN_UPGRADE_REQUIRED',
           requiredPlan: 'premium',
           plan: planId,
-          reason: 'Inflação e juros (IPCA, Selic e CDI) fazem parte do Essencial e do Pro.'
+          reason: 'Os indicadores econômicos (IPCA, Selic e CDI) são liberados a partir do plano Premium.'
         };
       }
       return { allowed: true, plan: planId };
@@ -332,7 +332,7 @@
           code: 'PLAN_UPGRADE_REQUIRED',
           requiredPlan: 'pro',
           plan: planId,
-          reason: 'Perguntar sobre seus números faz parte do Pro.'
+          reason: 'O Consultor IA FiFlow com diagnóstico financeiro e suporte a BYOK é exclusivo do plano Pro.'
         };
       }
       if (state.byok?.active) {
@@ -348,7 +348,7 @@
           limit: cfg.aiMonthlyQuota,
           current: used,
           byokEligible: true,
-          reason: `Você usou as ${cfg.aiMonthlyQuota} perguntas deste mês. Elas renovam no próximo ciclo.`
+          reason: `Você atingiu a cota mensal de ${cfg.aiMonthlyQuota} requisições na IA gerenciada. Conecte sua própria chave (BYOK — OpenAI, Anthropic, Gemini ou Ollama local) para usar sem limites.`
         };
       }
       return {
@@ -367,7 +367,7 @@
           code: 'PLAN_UPGRADE_REQUIRED',
           requiredPlan: 'pro',
           plan: planId,
-          reason: 'Os simuladores de dívidas, poder de compra e ganho real fazem parte do Pro.'
+          reason: 'Os Simuladores Avançados (Waterfall, Termômetro de Dívidas, Poder de Compra e Rentabilidade Real) são exclusivos do plano Pro.'
         };
       }
       return { allowed: true, plan: planId };
@@ -419,17 +419,17 @@
       <div id="fiflowPlanGuardModalCard">
         <div class="flex items-start justify-between gap-4 border-b border-bgray-200 pb-4 dark:border-darkblack-400">
           <div>
-            <span id="ffPlanModalEyebrow" class="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-3 py-1 text-xs font-semibold text-success-400 dark:bg-darkblack-500">Meu plano</span>
+            <span id="ffPlanModalEyebrow" class="inline-flex items-center gap-1.5 rounded-full bg-success-50 px-3 py-1 text-xs font-semibold text-success-400 dark:bg-darkblack-500">Planos, Limites & Indique e Ganhe</span>
             <h3 id="ffPlanModalTitle" class="mt-2 text-xl font-bold text-bgray-900 dark:text-white">Seu Plano FiFlow</h3>
             <p id="ffPlanModalSubtitle" class="mt-1 text-sm text-bgray-600 dark:text-bgray-300"></p>
           </div>
           <button type="button" data-ff-plan-close class="flex h-9 w-9 items-center justify-center rounded-lg border border-bgray-200 text-bgray-600 hover:bg-bgray-100 dark:border-darkblack-400 dark:text-bgray-300 dark:hover:bg-darkblack-500" aria-label="Fechar modal">✕</button>
         </div>
         <div id="ffPlanModalTabs" class="mt-4 flex flex-wrap gap-2 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
-          <button type="button" data-ff-tab="plan" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Meu plano</button>
-          <button type="button" data-ff-tab="referral" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Indicações</button>
-          <button type="button" data-ff-tab="byok" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Perguntas sobre números</button>
-          <button type="button" data-ff-tab="simulators" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Inflação, juros e simuladores</button>
+          <button type="button" data-ff-tab="plan" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Meu Plano & Upgrade</button>
+          <button type="button" data-ff-tab="referral" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Indique e Ganhe</button>
+          <button type="button" data-ff-tab="byok" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Consultor IA (BYOK)</button>
+          <button type="button" data-ff-tab="simulators" class="rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors">Indicadores & Simuladores</button>
         </div>
         <div id="ffPlanModalBody" class="mt-5"></div>
       </div>
@@ -471,23 +471,23 @@
 
     const blockedHtml = activeBlockedContext?.reason
       ? `<div class="mb-5 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-amber-950/40 dark:text-amber-200">
-          <div class="font-bold">Isso faz parte de outro plano (você está no ${esc(getPlanConfig(currentId).name)})</div>
+          <div class="font-bold">Recurso protegido pelo plano atual (${esc(getPlanConfig(currentId).name)})</div>
           <p class="mt-1">${esc(activeBlockedContext.reason)}</p>
         </div>`
       : '';
 
     const cycleButtons = `
-      <div class="mb-5 rounded-xl bg-bgray-100 p-3 dark:bg-darkblack-500">
+      <div class="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-bgray-100 p-3 dark:bg-darkblack-500">
         <div class="text-xs text-bgray-600 dark:text-bgray-300">
-          <span class="font-semibold text-bgray-900 dark:text-white">Uso neste mês:</span>
-          Extrato OFX/CSV ${usedOfx}${ofxCap === null ? ' (sem limite)' : `/${ofxCap}`} •
-          Bancos conectados ${state.activeOpenFinanceConnections}/${bankCap} •
-          Perguntas ${state.byok?.active ? 'com sua chave' : `${usedAi}/${aiCap}`}
+          <span class="font-semibold text-bgray-900 dark:text-white">Uso no ciclo atual:</span>
+          OFX/CSV ${usedOfx}${ofxCap === null ? ' (ilimitado)' : `/${ofxCap}`} •
+          Open Finance ${state.activeOpenFinanceConnections}/${bankCap} •
+          IA ${state.byok?.active ? 'BYOK ilimitado' : `${usedAi}/${aiCap}`}
         </div>
-        <p class="mt-2 text-xs text-bgray-600 dark:text-bgray-300">
-          Essencial (R$ 29,90/mês) e Pro (R$ 49,90/mês) são os valores previstos da assinatura paga, ainda em implantação.
-          Você não será cobrado aqui; quando a cobrança estiver ativa, ela aparece nesta tela antes de qualquer pagamento.
-        </p>
+        <div class="inline-flex rounded-lg bg-white p-1 shadow-sm dark:bg-darkblack-600">
+          <button type="button" data-ff-cycle="monthly" class="rounded-md px-3 py-1.5 text-xs font-semibold ${activeBillingCycle === 'monthly' ? 'bg-success-300 text-white' : 'text-bgray-600 dark:text-bgray-300'}">Mensal</button>
+          <button type="button" data-ff-cycle="annual" class="rounded-md px-3 py-1.5 text-xs font-semibold ${activeBillingCycle === 'annual' ? 'bg-success-300 text-white' : 'text-bgray-600 dark:text-bgray-300'}">Anual (20% OFF)</button>
+        </div>
       </div>
     `;
 
@@ -495,18 +495,30 @@
       .map((id) => {
         const cfg = PLAN_CONFIGS[id];
         const isCurrent = id === currentId;
-        const price = id === 'freemium' ? 0 : cfg.monthlyPrice;
+        const price =
+          id === 'freemium'
+            ? 0
+            : activeBillingCycle === 'annual'
+              ? cfg.annualMonthlyEquivalent
+              : cfg.monthlyPrice;
         const subNote =
           id === 'freemium'
-            ? 'Sem cartão • Sem conectar banco'
-            : 'Valor mensal previsto • assinatura em implantação';
+            ? 'Grátis para sempre em nuvem segura'
+            : activeBillingCycle === 'annual'
+              ? `Cobrança anual de ${brl(cfg.annualTotal)}`
+              : 'Cobrança mensal sem fidelidade';
+
+        const checkoutHref =
+          id === 'freemium'
+            ? '#'
+            : `https://www.fiflow.com.br/checkout?plan=${encodeURIComponent(id)}&cycle=${encodeURIComponent(activeBillingCycle)}`;
 
         return `
           <div class="flex flex-col justify-between rounded-2xl border p-5 ${isCurrent ? 'border-success-300 bg-success-50/40 dark:border-success-300 dark:bg-darkblack-500' : 'border-bgray-200 bg-white dark:border-darkblack-400 dark:bg-darkblack-600'}">
             <div>
               <div class="flex items-center justify-between gap-2">
                 <h4 class="text-lg font-bold text-bgray-900 dark:text-white">${esc(cfg.name)}</h4>
-                ${isCurrent ? '<span class="rounded-full bg-success-300 px-2.5 py-0.5 text-[11px] font-bold text-white">Seu plano atual</span>' : id === 'pro' ? '<span class="rounded-full bg-bgray-900 px-2.5 py-0.5 text-[11px] font-bold text-white dark:bg-white dark:text-bgray-900">Mais Completo</span>' : ''}
+                ${isCurrent ? '<span class="rounded-full bg-success-300 px-2.5 py-0.5 text-[11px] font-bold text-white">Plano Atual</span>' : id === 'pro' ? '<span class="rounded-full bg-bgray-900 px-2.5 py-0.5 text-[11px] font-bold text-white dark:bg-white dark:text-bgray-900">Mais Completo</span>' : ''}
               </div>
               <p class="mt-1 text-xs text-bgray-600 dark:text-bgray-300">${esc(cfg.tagline)}</p>
               <div class="mt-4">
@@ -520,10 +532,10 @@
             <div class="mt-5 pt-3">
               ${
                 isCurrent
-                  ? '<button type="button" disabled class="w-full rounded-xl border border-success-300/40 bg-success-50 py-2.5 text-xs font-bold text-success-400 dark:bg-darkblack-600">Seu plano atual</button>'
+                  ? '<button type="button" disabled class="w-full rounded-xl border border-success-300/40 bg-success-50 py-2.5 text-xs font-bold text-success-400 dark:bg-darkblack-600">Plano Ativo</button>'
                   : id === 'freemium'
-                    ? '<span class="block text-center text-[11px] text-bgray-500">Você pode ficar no Grátis e exportar seus dados quando quiser</span>'
-                    : '<button type="button" disabled title="Assinatura em implantação" class="w-full rounded-xl border border-bgray-300 py-2.5 text-xs font-bold text-bgray-500 dark:border-darkblack-400 dark:text-bgray-300">Assinatura em implantação</button>'
+                    ? '<span class="block text-center text-[11px] text-bgray-500">Plano base gratuito em nuvem segura</span>'
+                    : `<a href="${esc(checkoutHref)}" target="_blank" rel="noopener noreferrer" class="block w-full rounded-xl bg-success-300 py-2.5 text-center text-xs font-bold text-white hover:bg-success-400 transition-colors">Assinar ${esc(cfg.name)}</a>`
               }
             </div>
           </div>
@@ -543,20 +555,20 @@
     return `
       <div class="ff-pg-grid-4">
         <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-          <div class="text-xs text-bgray-500">Crédito disponível</div>
+          <div class="text-xs text-bgray-500">Crédito Disponível</div>
           <div class="mt-1 text-xl font-bold text-success-400">${brl(w.availableBalance)}</div>
         </div>
         <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-          <div class="text-xs text-bgray-500">Aguardando liberação</div>
+          <div class="text-xs text-bgray-500">Em Carência (D+8)</div>
           <div class="mt-1 text-xl font-bold text-amber-600">${brl(w.pendingBalance)}</div>
         </div>
         <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-          <div class="text-xs text-bgray-500">Acumulado no ano</div>
+          <div class="text-xs text-bgray-500">Acumulado no Ano</div>
           <div class="mt-1 text-xl font-bold text-bgray-900 dark:text-white">${brl(w.annualEarnedAmount)}</div>
           <div class="mt-0.5 text-[11px] text-bgray-500">Teto: ${brl(w.annualCap)} (6 meses)</div>
         </div>
         <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-          <div class="text-xs text-bgray-500">Seu código</div>
+          <div class="text-xs text-bgray-500">Seu Código</div>
           <div class="mt-1 text-base font-extrabold tracking-wide text-bgray-900 dark:text-white">${esc(code)}</div>
         </div>
       </div>
@@ -564,29 +576,29 @@
       <div class="mt-4 rounded-xl border border-bgray-200 bg-bgray-100/60 p-4 dark:border-darkblack-400 dark:bg-darkblack-500">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <div class="text-sm font-bold text-bgray-900 dark:text-white">Seu link de indicação</div>
+            <div class="text-sm font-bold text-bgray-900 dark:text-white">Seu link exclusivo de indicação</div>
             <div class="mt-0.5 text-xs text-bgray-600 dark:text-bgray-300">
-              Compartilhe com quem também mistura casa e negócio. As condições de recompensa valem conforme as regras vigentes quando a assinatura paga estiver ativa — sem valor prometido aqui.
+              Indicado ganha <strong>15 dias grátis</strong> (ou 50% OFF na 1ª fatura). Você ganha <strong>R$ 14,90</strong> (Premium), <strong>R$ 24,90</strong> (Pro) ou <strong>o dobro no plano Anual</strong> (R$ 29,80 / R$ 49,80).
             </div>
           </div>
-          <button type="button" id="ffCopyReferralBtn" class="rounded-xl bg-success-300 px-4 py-2 text-xs font-bold text-white hover:bg-success-400">Copiar link</button>
+          <button type="button" id="ffCopyReferralBtn" class="rounded-xl bg-success-300 px-4 py-2 text-xs font-bold text-white hover:bg-success-400">Copiar Link</button>
         </div>
         <input id="ffReferralLinkInput" type="text" readonly value="${esc(shareLink)}" class="mt-3 w-full rounded-lg border border-bgray-200 bg-white px-3 py-2 text-xs text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-200" />
         <p class="mt-2 text-[11px] text-bgray-500 dark:text-bgray-400">
-          Se houver crédito de indicação, ele aparece aqui com status e data de liberação. Nada é cobrado nem creditado sem você ver nesta tela.
+          Governança D+8 (Art. 49 CDC): créditos permanecem como <strong>PENDING</strong> até a compensação da 1ª fatura pós-trial + 8 dias corridos. Freemium com saldo suficiente ativa 30 dias automaticamente; assinantes recebem abatimento automático na renovação.
           ${w.affiliateEligible ? '<strong class="text-amber-600"> Você atingiu o teto anual de 6 meses grátis e já está elegível ao Programa de Afiliados/Parceiros via Pix/Asaas.</strong>' : ''}
         </p>
       </div>
 
       <div class="mt-4">
-        <h5 class="text-sm font-bold text-bgray-900 dark:text-white">Histórico de indicações</h5>
+        <h5 class="text-sm font-bold text-bgray-900 dark:text-white">Histórico de Indicações</h5>
         ${
           rows.length === 0
-            ? '<p class="mt-2 rounded-xl border border-dashed border-bgray-200 p-4 text-xs text-bgray-500 dark:border-darkblack-400">Nenhuma indicação ainda. Compartilhe seu link acima quando quiser.</p>'
+            ? '<p class="mt-2 rounded-xl border border-dashed border-bgray-200 p-4 text-xs text-bgray-500 dark:border-darkblack-400">Nenhuma indicação registrada até o momento. Compartilhe seu link acima para começar a acumular créditos.</p>'
             : `<div class="mt-2 overflow-x-auto rounded-xl border border-bgray-200 dark:border-darkblack-400">
                 <table class="w-full text-left text-xs">
                   <thead class="bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300">
-                    <tr><th class="px-3 py-2">Indicado</th><th class="px-3 py-2">Plano</th><th class="px-3 py-2">Crédito</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Liberação</th></tr>
+                    <tr><th class="px-3 py-2">Indicado</th><th class="px-3 py-2">Plano</th><th class="px-3 py-2">Crédito</th><th class="px-3 py-2">Status</th><th class="px-3 py-2">Liberação (D+8)</th></tr>
                   </thead>
                   <tbody>
                     ${rows
@@ -614,9 +626,9 @@
     if (!cfg.byokEnabled) {
       return `
         <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-darkblack-500 dark:text-amber-200">
-          <div class="font-bold">Perguntar sobre seus números faz parte do Pro</div>
-          <p class="mt-1 text-xs">No Pro são 100 perguntas por mês, respondidas por espaço e com a fonte. Quem já usa uma chave própria de IA pode conectá-la aqui.</p>
-          <button type="button" id="ffGoUpgradeFromByok" class="mt-4 rounded-xl bg-success-300 px-4 py-2 text-xs font-bold text-white">Ver os planos</button>
+          <div class="font-bold">BYOK (Bring Your Own Key) é exclusivo do Plano Pro</div>
+          <p class="mt-1 text-xs">No Plano Pro, além da cota gerenciada de 250 requisições/mês, você pode conectar sua própria chave da OpenAI, Anthropic, Gemini ou servidor Ollama local para uso ilimitado.</p>
+          <button type="button" id="ffGoUpgradeFromByok" class="mt-4 rounded-xl bg-success-300 px-4 py-2 text-xs font-bold text-white">Ver Planos e Fazer Upgrade</button>
         </div>
       `;
     }
@@ -624,12 +636,12 @@
     return `
       <form id="ffByokForm" class="space-y-4">
         <div class="rounded-xl bg-bgray-100 p-4 text-xs text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-200">
-          Opcional: conecte sua própria chave de IA. Perguntas incluídas neste mês: ${Number(state.usage.aiManagedRequestsCount || 0)}/${cfg.aiMonthlyQuota}.
+          Configure sua própria chave de API para ignorar o teto mensal da IA gerenciada (${Number(state.usage.aiManagedRequestsCount || 0)}/${cfg.aiMonthlyQuota} usadas no mês).
           ${b.hasKey ? `<div class="mt-1 font-semibold text-success-400">Chave atual salva: ${esc(b.maskedKey || '••••••••')} (${esc(b.provider)} / ${esc(b.model)})</div>` : ''}
         </div>
         <label class="flex items-center gap-2 text-sm font-semibold text-bgray-900 dark:text-white">
           <input type="checkbox" id="ffByokEnabled" ${b.enabled ? 'checked' : ''} class="h-4 w-4 rounded accent-success-300" />
-          Usar minha própria chave de IA nas perguntas
+          Ativar modo BYOK (usar minha própria chave/endpoint no Consultor IA)
         </label>
         <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
           <div>
@@ -655,7 +667,7 @@
           <input id="ffByokBaseUrl" type="url" value="${esc(b.baseUrl || '')}" placeholder="http://localhost:11434/v1/chat/completions" class="w-full rounded-xl border border-bgray-200 bg-white px-3 py-2.5 text-sm dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
         </div>
         <div class="flex flex-wrap items-center gap-3">
-          <button type="submit" class="rounded-xl bg-success-300 px-5 py-2.5 text-xs font-bold text-white hover:bg-success-400">Salvar</button>
+          <button type="submit" class="rounded-xl bg-success-300 px-5 py-2.5 text-xs font-bold text-white hover:bg-success-400">Salvar Configuração BYOK</button>
           ${b.hasKey ? '<button type="button" id="ffByokClearBtn" class="rounded-xl border border-bgray-300 px-4 py-2.5 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-bgray-200">Remover Chave</button>' : ''}
         </div>
       </form>
@@ -669,8 +681,8 @@
     if (!indCheck.allowed && !simCheck.allowed) {
       return `
         <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-darkblack-500 dark:text-amber-200">
-          <div class="font-bold">Inflação, juros e simuladores não estão no seu plano atual (${esc(getPlanConfig(getCurrentPlanId()).name)})</div>
-          <p class="mt-1 text-xs">IPCA, Selic e CDI fazem parte do Essencial e do Pro. Simuladores de dívidas, poder de compra e ganho real fazem parte do Pro.</p>
+          <div class="font-bold">Indicadores Econômicos e Simuladores Avançados bloqueados no plano ${esc(getPlanConfig(getCurrentPlanId()).name)}</div>
+          <p class="mt-1 text-xs">Indicadores IPCA, Selic e CDI são liberados a partir do plano Premium. Simuladores Avançados (Waterfall, Termômetro de Dívidas, Poder de Compra e Rentabilidade Real) são exclusivos do plano Pro.</p>
         </div>
       `;
     }
@@ -701,7 +713,7 @@
           renderModalContent(modal);
         }
       });
-      return '<p class="text-sm text-bgray-500">Carregando inflação, juros e simuladores...</p>';
+      return '<p class="text-sm text-bgray-500">Calculando indicadores econômicos e simuladores em tempo real...</p>';
     }
 
     const indicatorsHtml = indCheck.allowed && state.indicators
@@ -717,31 +729,31 @@
     const simulatorsHtml = simCheck.allowed && s
       ? `<div class="mt-4 ff-pg-grid-2">
           <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-            <div class="text-xs font-bold uppercase text-bgray-500">Entrou, saiu e sobrou (${esc(s.period || 'mês atual')})</div>
+            <div class="text-xs font-bold uppercase text-bgray-500">Waterfall de Caixa (${esc(s.period || 'mês atual')})</div>
             <div class="mt-2 space-y-1 text-xs">
               <div class="flex justify-between"><span>Receitas</span><strong>${brl(s.waterfall?.income)}</strong></div>
               <div class="flex justify-between"><span>Despesas</span><strong class="text-rose-500">-${brl(s.waterfall?.expenses)}</strong></div>
-              <div class="flex justify-between border-t border-bgray-200 pt-1 dark:border-darkblack-400"><span>Sobrou</span><strong class="text-success-400">${brl(s.waterfall?.netCashflow)}</strong></div>
+              <div class="flex justify-between border-t border-bgray-200 pt-1 dark:border-darkblack-400"><span>Saldo Líquido</span><strong class="text-success-400">${brl(s.waterfall?.netCashflow)}</strong></div>
             </div>
           </div>
           <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-            <div class="text-xs font-bold uppercase text-bgray-500">Peso das dívidas</div>
+            <div class="text-xs font-bold uppercase text-bgray-500">Termômetro de Dívidas</div>
             <div class="mt-2 text-lg font-bold text-bgray-900 dark:text-white">${esc(s.debtThermometer?.status || 'SAUDAVEL')} (${Number(s.debtThermometer?.commitmentRatioPct || 0).toFixed(1)}%)</div>
             <div class="mt-1 text-xs text-bgray-500">Saldo líquido em conta: ${brl(s.debtThermometer?.liquidAccountsTotal)} • Faturas/Dívidas: ${brl(s.debtThermometer?.debtTotal)}</div>
           </div>
           <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-            <div class="text-xs font-bold uppercase text-bgray-500">Poder de compra (vs. IPCA)</div>
+            <div class="text-xs font-bold uppercase text-bgray-500">Poder de Compra (vs IPCA)</div>
             <div class="mt-2 text-lg font-bold text-bgray-900 dark:text-white">${brl(s.purchasingPower?.realValueIn12Months)}</div>
             <div class="mt-1 text-xs text-bgray-500">Erosão projetada em 12 meses: -${brl(s.purchasingPower?.projectedInflationLoss12m)}</div>
           </div>
           <div class="rounded-xl border border-bgray-200 p-4 dark:border-darkblack-400">
-            <div class="text-xs font-bold uppercase text-bgray-500">Ganho real (CDI vs. IPCA)</div>
+            <div class="text-xs font-bold uppercase text-bgray-500">Rentabilidade Real (CDI vs IPCA)</div>
             <div class="mt-2 text-lg font-bold text-success-400">${Number(s.realProfitability?.realAnnualYieldPct || 0).toFixed(2)}% a.a.</div>
             <div class="mt-1 text-xs text-bgray-500">Ganho real estimado em 12m: ${brl(s.realProfitability?.projectedRealGain12m)}</div>
           </div>
         </div>`
       : `<div class="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-900 dark:border-amber-700/60 dark:bg-darkblack-500 dark:text-amber-200">
-          Os simuladores de dívidas, poder de compra e ganho real fazem parte do Pro.
+          Os Simuladores Avançados (Waterfall, Termômetro de Dívidas, Poder de Compra e Rentabilidade Real) exigem o Plano Pro.
         </div>`;
 
     return `${indicatorsHtml}${simulatorsHtml}`;
@@ -755,10 +767,16 @@
     const cfg = getPlanConfig(getCurrentPlanId());
 
     title.textContent = `Plano ${cfg.name} • FiFlow`;
-    subtitle.textContent = `${cfg.tagline}. Você pode exportar seus dados ou encerrar a conta em Configurações > Segurança.`;
+    subtitle.textContent = `${cfg.tagline}. Saldo de indicação disponível: ${brl(state.referralWallet?.availableBalance)}.`;
 
     if (activeModalTab === 'plan') {
       body.innerHTML = renderPlanTab();
+      body.querySelectorAll('[data-ff-cycle]').forEach((btn) => {
+        btn.onclick = () => {
+          activeBillingCycle = btn.getAttribute('data-ff-cycle');
+          renderModalContent(modal);
+        };
+      });
     } else if (activeModalTab === 'referral') {
       body.innerHTML = renderReferralTab();
       const copyBtn = body.querySelector('#ffCopyReferralBtn');
@@ -805,12 +823,12 @@
           });
           const data = await resp.json().catch(() => ({}));
           if (!resp.ok || !data.success) {
-            showToast(data.error || 'Não foi possível salvar. Tente de novo.', 'error');
+            showToast(data.error || 'Falha ao salvar configuração BYOK.', 'error');
             return;
           }
           if (data.byok) state.byok = { ...data.byok };
           emitChange();
-          showToast('Configuração salva.', 'success');
+          showToast('Configuração BYOK atualizada!', 'success');
           renderModalContent(modal);
         };
       }
@@ -826,7 +844,7 @@
           if (resp.ok && data.success) {
             state.byok = { ...data.byok };
             emitChange();
-            showToast('Chave removida.', 'info');
+            showToast('Chave BYOK removida.', 'info');
             renderModalContent(modal);
           }
         };

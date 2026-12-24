@@ -7,24 +7,11 @@
   <meta http-equiv="X-UA-Compatible" content="ie=edge" />
   <meta name="theme-color" content="#15803D" />
   <meta name="robots" content="noindex, nofollow, noarchive" />
-  <title>Começar grátis — FiFlow</title>
+  <title>Ativação e Pagamento — FiFlow</title>
   <link rel="icon" href="./assets/images/logo/logo-short-new.png" type="image/png" />
   <link href="./assets/css/output.css" rel="stylesheet" />
   <link rel="stylesheet" href="./assets/css/style.css" />
   <link rel="stylesheet" href="./assets/css/home-unified.css?v=2.80" />
-  <script>
-    // Planos pagos (Essencial/Pro) ainda em implantação: não cobrar valor
-    // diferente do anunciado. Qualquer link antigo ?plan=premium|pro cai no grátis.
-    (function () {
-      var q = new URLSearchParams(window.location.search);
-      var plan = (q.get('plan') || '').toLowerCase();
-      if (plan && plan !== 'freemium') {
-        q.set('plan', 'freemium');
-        q.delete('cycle');
-        window.location.replace(window.location.pathname + '?' + q.toString());
-      }
-    })();
-  </script>
 </head>
 
 <body class="ff-home-root ff-checkout-page">
@@ -47,46 +34,46 @@
     <section id="checkout" class="ff-section ff-section--soft" style="min-height: calc(100vh - 180px);">
       <div class="ff-container">
         <div class="ff-section-head">
-          <span class="ff-badge">Casa e negócio separados • Sem cartão</span>
-          <h1>Comece grátis: casa e negócio, sem misturar</h1>
-          <p>Crie sua conta gratuita agora. Essencial (R$ 29,90/mês) e Pro (R$ 49,90/mês) são os valores previstos da assinatura paga, ainda em implantação — por isso esta página não cobra plano pago hoje.</p>
+          <span class="ff-badge">Ativação Rápida e Pagamento Seguro</span>
+          <h1>Complete sua assinatura ou crie sua conta gratuita</h1>
+          <p>Escolha o plano desejado para carregar os valores atualizados e concluir seu cadastro em segundos.</p>
         </div>
 
         <div id="referralAppliedBanner" class="hidden ff-referral-banner">
-          Código de indicação <span id="referralAppliedCodeText"></span> aplicado à sua conta gratuita. Recompensas valem conforme as regras vigentes no app.
+          Código de indicação <span id="referralAppliedCodeText"></span> aplicado — você ganha 15 dias grátis ou 50% de desconto na 1ª mensalidade.
         </div>
 
         <div class="ff-checkout-grid">
           <!-- Coluna 1: Resumo do Plano Selecionado -->
           <div class="ff-checkout-summary">
             <div class="ff-checkout-summary-top">
-              <span id="summaryPlanBadge" class="ff-badge">Grátis para começar</span>
-              <span id="summaryCycleLabel" class="ff-cycle-tag">Sem cartão</span>
+              <span id="summaryPlanBadge" class="ff-badge">Lote Fundador • Bancos no Automático</span>
+              <span id="summaryCycleLabel" class="ff-cycle-tag">Anual (33% OFF)</span>
             </div>
-            <h2 id="summaryPlanTitle" class="ff-summary-plan-title">FiFlow Grátis</h2>
-            <div class="ff-tabular ff-summary-total" id="summaryTotalValue">R$ 0,00</div>
-            <p id="summaryMonthlyEquiv" class="ff-summary-equiv">Sem cartão de crédito • Sem conectar banco</p>
+            <h2 id="summaryPlanTitle" class="ff-summary-plan-title">FiFlow Premium</h2>
+            <div class="ff-tabular ff-summary-total" id="summaryTotalValue">R$ 118,80</div>
+            <p id="summaryMonthlyEquiv" class="ff-summary-equiv">Equivalente a R$ 9,90/mês • Cobrança única anual</p>
             <p id="summaryPlanSubtitle" class="ff-summary-sub"></p>
             <hr class="ff-plan-divider" />
             <ul id="summaryFeaturesList" class="ff-summary-features"></ul>
             <p class="ff-summary-guarantee">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2" aria-hidden="true" style="flex-shrink:0;margin-top:2px;"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-              <span>Seus dados ficam na sua conta, com exportação e encerramento em Configurações. O FiFlow não movimenta seu dinheiro.</span>
+              <span>Seus dados ficam protegidos na nuvem com acesso exclusivo da sua conta. Você tem garantia total de 7 dias para testar sem risco.</span>
             </p>
           </div>
 
           <!-- Coluna 2: Seletor de Plano + Formulário Dinâmico Completo -->
           <div class="ff-checkout-panel">
             <div>
-              <span class="ff-step-label">1. Plano</span>
+              <span class="ff-step-label">1. Selecione o Plano</span>
               <div class="ff-plan-tabs">
-                <button type="button" data-checkout-plan-tab="freemium" data-choose-plan="freemium" data-no-scroll="1" class="ff-plan-tab ff-tab-active">Grátis (R$ 0)</button>
-                <button type="button" disabled title="Assinatura em implantação" class="ff-plan-tab">Essencial (R$ 29,90/mês previsto)</button>
-                <button type="button" disabled title="Assinatura em implantação" class="ff-plan-tab">Pro (R$ 49,90/mês previsto)</button>
+                <button type="button" data-checkout-plan-tab="freemium" data-choose-plan="freemium" data-no-scroll="1" class="ff-plan-tab">Freemium (R$ 0)</button>
+                <button type="button" data-checkout-plan-tab="premium" data-choose-plan="premium" data-no-scroll="1" class="ff-plan-tab ff-tab-active">Premium</button>
+                <button type="button" data-checkout-plan-tab="pro" data-choose-plan="pro" data-no-scroll="1" class="ff-plan-tab">Pro</button>
               </div>
             </div>
 
-            <div id="checkoutCycleSwitchRow" class="ff-cycle-switch-row hidden" hidden>
+            <div id="checkoutCycleSwitchRow" class="ff-cycle-switch-row">
               <span class="ff-cycle-switch-title">Forma de Cobrança</span>
               <div class="ff-cycle-toggle">
                 <button type="button" data-home-cycle="monthly" class="ff-cycle-btn">Mensal</button>
@@ -95,10 +82,10 @@
             </div>
 
             <!-- Formulário Completo FREEMIUM -->
-            <div id="checkoutFreemiumWrap">
+            <div id="checkoutFreemiumWrap" class="hidden">
               <form id="checkoutFreemiumForm" class="ff-form-stack">
                 <div class="ff-notice-soft">
-                  Conta gratuita, sem cartão e sem conectar banco. Depois: diga se é MEI/autônomo ou família, atribua a primeira conta à Casa ou ao Negócio e veja o Hoje.
+                  Ativação gratuita na hora em nuvem protegida — não precisa informar cartão de crédito.
                 </div>
                 <div>
                   <label class="ff-field-label" for="freemiumName">Nome Completo</label>
@@ -125,13 +112,13 @@
                   </div>
                 </div>
                 <button id="btnSubmitFreemiumOrder" type="submit" class="ff-btn-primary ff-btn-full">
-                  Começar grátis
+                  Ativar Conta Gratuita Freemium (R$ 0,00)
                 </button>
               </form>
             </div>
 
             <!-- Formulário Completo PREMIUM / PRO -->
-            <div id="checkoutPaidWrap" class="hidden" hidden aria-hidden="true">
+            <div id="checkoutPaidWrap">
               <div style="margin-bottom: 20px;">
                 <span class="ff-step-label">2. Forma de Pagamento</span>
                 <div class="ff-method-tabs">
@@ -212,11 +199,11 @@
                 </div>
 
                 <button id="btnSubmitPaidOrder" type="submit" class="ff-btn-primary ff-btn-full">
-                  Assinatura em implantação
+                  Assinar Premium via PIX (R$ 118,80)
                 </button>
                 <p class="ff-trust-foot">
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#15803D" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2" /><path d="M7 11V7a5 5 0 0 1 10 0v4" /></svg>
-                  <span>Nenhuma cobrança de plano pago nesta página hoje.</span>
+                  <span>Pagamento 100% protegido via PIX ou cartão de crédito.</span>
                 </p>
               </form>
             </div>
@@ -230,7 +217,7 @@
 
   <footer class="ff-footer" style="padding: 28px 24px;">
     <div class="ff-footer-bottom" style="border-top: 0; padding-top: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;">
-      <span>© 2026 FiFlow — Casa e negócio organizados.</span>
+      <span>© 2026 FiFlow — Controle Financeiro Pessoal.</span>
       <div style="display: flex; flex-wrap: wrap; gap: 20px;">
         <a href="https://app.fiflow.com.br/privacy-policy.html" style="color: #cbd5e1; text-decoration: none;">Política de Privacidade</a>
         <a href="mailto:suporte@fiflow.com.br" style="color: #cbd5e1; text-decoration: none;">suporte@fiflow.com.br</a>

@@ -6,7 +6,7 @@
             <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow" class="fiflow-brand-icon" />
             <span class="fiflow-brand-text">
               <span class="fiflow-brand-name">FiFlow</span>
-              <span class="fiflow-brand-tagline">Casa e negócio, sem misturar</span>
+              <span class="fiflow-brand-tagline">Gestão Financeira Pessoal</span>
             </span>
           </a>
           <button type="button" class="drawer-btn absolute right-0 top-auto" title="Ctrl+b" aria-label="Recolher menu lateral">
@@ -42,11 +42,39 @@
                               d="M5 17C5 14.7909 6.79086 13 9 13C11.2091 13 13 14.7909 13 17V21H5V17Z" fill="#22C55E" />
                           </svg>
                         </span>
-                        <span class="item-text text-lg font-medium leading-none">Painel Principal</span>
+                        <span class="item-text text-lg font-medium leading-none">Hoje</span>
                       </div>
                     </div>
                   </a>
                 </li>
+                <li class="item py-[11px] text-bgray-900 dark:text-white{{NAV_CASA_ACTIVE}}">
+                  <a href="espaco.html?espaco=casa">
+                    <div class="flex items-center justify-between">
+                      <div class="flex items-center space-x-2.5">
+                        <span class="item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg></span>
+                        <span class="item-text text-lg font-medium leading-none">Casa</span>
+                      </div>
+                    </div>
+                  </a>
+                </li>
+                <li class="item py-[11px] text-bgray-900 dark:text-white{{NAV_NEGOCIO_ACTIVE}}">
+                  <a href="espaco.html?espaco=negocio">
+                    <div class="flex items-center justify-between">
+                      <div class="flex items-center space-x-2.5">
+                        <span class="item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></svg></span>
+                        <span class="item-text text-lg font-medium leading-none">Negócio</span>
+                      </div>
+                    </div>
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <div class="item-wrapper mb-5">
+              <h4
+                class="border-b border-bgray-200 text-sm font-medium leading-7 text-bgray-700 dark:border-darkblack-400 dark:text-bgray-50">
+                Mais
+              </h4>
+              <ul class="mt-2.5">
                 <li class="item py-[11px] text-bgray-900 dark:text-white{{NAV_TRANSACTION_ACTIVE}}">
                   <a href="transaction.html">
                     <div class="flex items-center justify-between">
@@ -219,17 +247,7 @@
                     </div>
                   </a>
                 </li>
-                                <li class="item py-[11px] text-bgray-900 dark:text-white{{NAV_EMPRESA_ACTIVE}}">
-                  <a href="empresa.html">
-                    <div class="flex items-center justify-between">
-                      <div class="flex items-center space-x-2.5">
-                        <span class="item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></svg></span>
-                        <span class="item-text text-lg font-medium leading-none">Empresa</span>
-                      </div>
-                    </div>
-                  </a>
-                </li>
-<li class="item py-[11px] text-bgray-900 dark:text-white">
+                <li class="item py-[11px] text-bgray-900 dark:text-white">
                   <a href="signin.html">
                     <div class="flex items-center justify-between">
                       <div class="flex items-center space-x-2.5">
@@ -262,38 +280,29 @@
       <!-- Barra de Navegação Inferior Fixa Mobile (Padrão App) -->
       <nav id="fiflow-mobile-bottom-nav" class="fiflow-mobile-bottom-nav md:hidden" aria-label="Navegação principal mobile">
         <a href="index.html" data-nav-page="index.html" class="fiflow-mobile-nav-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+          <span>Hoje</span>
+        </a>
+        <a href="espaco.html?espaco=casa" data-nav-page="espaco.html" class="fiflow-mobile-nav-item">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
           </svg>
-          <span>Painel</span>
+          <span>Casa</span>
         </a>
-        <a href="transaction.html" data-nav-page="transaction.html" class="fiflow-mobile-nav-item">
+        <a href="espaco.html?espaco=negocio" data-nav-page="espaco.html" class="fiflow-mobile-nav-item">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" />
+            <rect x="2" y="7" width="20" height="14" rx="2" />
+            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
           </svg>
-          <span>Transações</span>
+          <span>Negócio</span>
         </a>
-        <a href="my-wallet.html" data-nav-page="my-wallet.html" class="fiflow-mobile-nav-item">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2" y="5" width="20" height="14" rx="2" />
-            <path d="M16 12h4" />
-          </svg>
-          <span>Carteira</span>
-        </a>
-        <a href="bills.html" data-nav-page="bills.html" class="fiflow-mobile-nav-item">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path d="M16 2v4M8 2v4M3 10h18" />
-          </svg>
-          <span>Contas</span>
-        </a>
-        <button type="button" id="fiflow-mobile-menu-trigger" class="fiflow-mobile-nav-item fiflow-mobile-menu-trigger" aria-label="Abrir menu completo">
+        <button type="button" id="fiflow-mobile-menu-trigger" class="fiflow-mobile-nav-item fiflow-mobile-menu-trigger" aria-label="Abrir menu completo (Mais)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="4" y1="6" x2="20" y2="6" />
             <line x1="4" y1="12" x2="20" y2="12" />
             <line x1="4" y1="18" x2="20" y2="18" />
           </svg>
-          <span>Menu</span>
+          <span>Mais</span>
         </button>
       </nav>
       <div style="z-index: 25"
@@ -302,7 +311,7 @@
         <div class="sidebar-wrapper-collapse relative top-0 z-30 w-full">
           <div
             class="sidebar-header sticky top-0 z-20 flex h-[108px] w-full items-center justify-center border-b border-r border-b-[#F7F7F7] border-r-[#F7F7F7] bg-white dark:border-darkblack-500 dark:bg-darkblack-600">
-            <a href="index.html" aria-label="FiFlow — Painel Principal">
+            <a href="index.html" aria-label="FiFlow — Hoje">
               <img src="./assets/images/logo/logo-short-new.png" class="block dark:hidden" alt="FiFlow" />
               <img src="./assets/images/logo/logo-short-new.png" class="hidden dark:block" alt="FiFlow" />
             </a>
@@ -313,7 +322,7 @@
                 <div class="item-wrapper mb-5">
                   <ul class="mt-2.5 flex flex-col items-center justify-center">
                     <li class="item px-[43px] py-[11px]{{NAV_INDEX_ACTIVE}}">
-                      <a href="index.html" title="Painel Principal" aria-label="Painel Principal">
+                      <a href="index.html" title="Hoje" aria-label="Hoje">
                         <span class="item-ico">
                           <svg width="18" height="21" viewBox="0 0 18 21" fill="none"
                             xmlns="http://www.w3.org/2000/svg">
@@ -324,6 +333,16 @@
                               d="M5 17C5 14.7909 6.79086 13 9 13C11.2091 13 13 14.7909 13 17V21H5V17Z" fill="#22C55E" />
                           </svg>
                         </span>
+                      </a>
+                    </li>
+                    <li class="item px-[43px] py-[11px]{{NAV_CASA_ACTIVE}}">
+                      <a href="espaco.html?espaco=casa" title="Casa" aria-label="Casa">
+                        <span class="item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" /></svg></span>
+                      </a>
+                    </li>
+                    <li class="item px-[43px] py-[11px]{{NAV_NEGOCIO_ACTIVE}}">
+                      <a href="espaco.html?espaco=negocio" title="Negócio" aria-label="Negócio">
+                        <span class="item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></svg></span>
                       </a>
                     </li>
                     <li class="item px-[43px] py-[11px]{{NAV_TRANSACTION_ACTIVE}}">
@@ -459,12 +478,7 @@
                         </span>
                       </a>
                     </li>
-                                        <li class="item px-[43px] py-[11px]{{NAV_EMPRESA_ACTIVE}}">
-                      <a href="empresa.html" title="Empresa" aria-label="Empresa">
-                        <span class="item-ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" /></svg></span>
-                      </a>
-                    </li>
-<li class="item px-[43px] py-[11px]">
+                    <li class="item px-[43px] py-[11px]">
                       <a href="signin.html" title="Sair" aria-label="Sair">
                         <span class="item-ico">
                           <svg width="21" height="18" viewBox="0 0 21 18" fill="none"
@@ -493,37 +507,28 @@
       <!-- Barra de Navegação Inferior Fixa Mobile (Padrão App) -->
       <nav id="fiflow-mobile-bottom-nav" class="fiflow-mobile-bottom-nav md:hidden" aria-label="Navegação principal mobile">
         <a href="index.html" data-nav-page="index.html" class="fiflow-mobile-nav-item">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></svg>
+          <span>Hoje</span>
+        </a>
+        <a href="espaco.html?espaco=casa" data-nav-page="espaco.html" class="fiflow-mobile-nav-item">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />
           </svg>
-          <span>Painel</span>
+          <span>Casa</span>
         </a>
-        <a href="transaction.html" data-nav-page="transaction.html" class="fiflow-mobile-nav-item">
+        <a href="espaco.html?espaco=negocio" data-nav-page="espaco.html" class="fiflow-mobile-nav-item">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M7 16V4m0 0L3 8m4-4l4 4M17 8v12m0 0l4-4m-4 4l-4-4" />
+            <rect x="2" y="7" width="20" height="14" rx="2" />
+            <path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2" />
           </svg>
-          <span>Transações</span>
+          <span>Negócio</span>
         </a>
-        <a href="my-wallet.html" data-nav-page="my-wallet.html" class="fiflow-mobile-nav-item">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="2" y="5" width="20" height="14" rx="2" />
-            <path d="M16 12h4" />
-          </svg>
-          <span>Carteira</span>
-        </a>
-        <a href="bills.html" data-nav-page="bills.html" class="fiflow-mobile-nav-item">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3" y="4" width="18" height="18" rx="2" />
-            <path d="M16 2v4M8 2v4M3 10h18" />
-          </svg>
-          <span>Contas</span>
-        </a>
-        <button type="button" id="fiflow-mobile-menu-trigger" class="fiflow-mobile-nav-item fiflow-mobile-menu-trigger" aria-label="Abrir menu completo">
+        <button type="button" id="fiflow-mobile-menu-trigger" class="fiflow-mobile-nav-item fiflow-mobile-menu-trigger" aria-label="Abrir menu completo (Mais)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <line x1="4" y1="6" x2="20" y2="6" />
             <line x1="4" y1="12" x2="20" y2="12" />
             <line x1="4" y1="18" x2="20" y2="18" />
           </svg>
-          <span>Menu</span>
+          <span>Mais</span>
         </button>
       </nav>
