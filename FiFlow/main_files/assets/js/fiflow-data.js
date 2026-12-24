@@ -3909,15 +3909,23 @@
         tbody.innerHTML = filteredItems.map((it) => {
           const [y, m] = String(it.mesConclusao || '').split('-');
           const endFmt = (y && m) ? `${MONTH_LABELS_PT[Number(m) - 1] || m}/${y}` : '--';
+          // Fatura futura: pagas/total desconhecidos — mostra só as
+          // restantes conhecidas, sem inventar "1/N" nem total = saldo.
+          const parcelaBadge = (it.parcelaAtual === null || it.parcelaAtual === undefined || !it.totalParcelas)
+            ? `${Number(it.parcelasRestantes || 0).toLocaleString('pt-BR')} restante${it.parcelasRestantes === 1 ? '' : 's'}`
+            : `${it.parcelaAtual}/${it.totalParcelas}`;
+          const totalCompraTxt = (it.valorTotal === null || it.valorTotal === undefined)
+            ? 'Total da compra: não informado (só parcelas futuras)'
+            : `Total da compra: ${formatBRL(it.valorTotal)}`;
           return `
             <tr class="border-b border-bgray-100 dark:border-darkblack-400">
               <td class="py-3 pr-3">
                 <p class="text-sm font-bold text-bgray-900 dark:text-white">${escapeHtml(it.estabelecimento)}</p>
-                <p class="text-[11px] text-bgray-500 dark:text-bgray-50">Total da compra: ${formatBRL(it.valorTotal)}</p>
+                <p class="text-[11px] text-bgray-500 dark:text-bgray-50">${totalCompraTxt}</p>
               </td>
               <td class="px-3 py-3 text-xs font-medium text-bgray-700 dark:text-bgray-50">${escapeHtml(it.cartaoNome)}</td>
               <td class="px-3 py-3">
-                <span class="inline-flex rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">${it.parcelaAtual}/${it.totalParcelas}</span>
+                <span class="inline-flex rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">${parcelaBadge}</span>
               </td>
               <td class="px-3 py-3 text-right text-sm font-semibold text-bgray-900 dark:text-white tabular-nums">${formatBRL(it.valorParcela)}</td>
               <td class="px-3 py-3 text-right text-sm font-bold text-error-300 tabular-nums">${formatBRL(it.saldoRestante)}</td>
