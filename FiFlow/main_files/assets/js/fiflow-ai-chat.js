@@ -25,6 +25,21 @@
       immediate: true
     },
     {
+      label: 'Pendências para organizar',
+      prompt: 'Quais são minhas pendências para organizar?',
+      immediate: true
+    },
+    {
+      label: 'Contas a pagar',
+      prompt: 'Quais são minhas contas a pagar e vencimentos?',
+      immediate: true
+    },
+    {
+      label: 'Histórico de ações',
+      prompt: 'Histórico de ações do Copiloto',
+      immediate: true
+    },
+    {
       label: 'Recategorizar + Regra',
       prompt: 'Recategorize todas as transações de "Hostinger" para "Assinaturas Digitais" e crie uma regra',
       immediate: false
@@ -258,7 +273,9 @@
         first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.` : 'Olá! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.',
         'Posso gerar **gráficos interativos**, auditar categorias e **executar tarefas** para você:',
         '- Comparar receitas vs. despesas e acompanhar margem líquida',
-        '- Recategorizar lançamentos em lote e gravar regras automáticas'
+        '- Recategorizar lançamentos e gravar regras automáticas',
+        '- Organizar pendências, ajustar orçamentos, cadastrar/marcar contas a pagar e registrar lançamentos',
+        '- Toda alteração mostra **prévia exata** e só executa com sua **confirmação** — com desfazer e histórico'
       ].join('\n'),
       actions: [],
       uiBlocks: [],
@@ -704,6 +721,74 @@
     return html ? `<div class="fiflow-gen-blocks">${html}</div>` : '';
   }
 
+
+  function renderCopilotActionCard(msg, idx) {
+    const a = msg.copilotAction;
+    if (!a || !a.id) return '';
+    const statusLabel = {
+      pending: 'Aguardando sua confirmação — nada foi executado ainda',
+      executed: 'Executado e registrado no histórico',
+      cancelled: 'Cancelado — nada foi alterado',
+      undone: 'Desfeito — dados restaurados',
+      expired: 'Prévia expirada — peça de novo'
+    }[a.status] || a.status;
+    const sampleHtml = Array.isArray(a.sample) && a.sample.length
+      ? `<div class="fiflow-ai-action-sub">${a.sample.map((x) => maskMoneyInEscapedHtml(escapeHtml(x))).join('<br>')}</div>` : '';
+    const typedHtml = a.status === 'pending' && a.requiresTypedConfirmation
+      ? `<div class="mt-2"><label class="text-xs font-semibold">Para lote/exclusão, digite <strong>${escapeHtml(a.requiresTypedConfirmation)}</strong></label>
+         <input type="text" class="fiflow-copilot-confirm-input mt-1 w-full rounded-lg border border-bgray-300 dark:border-darkblack-400 bg-white dark:bg-darkblack-600 px-3 py-2 text-xs" data-msg-idx="${idx}" placeholder="${escapeHtml(a.requiresTypedConfirmation)}" autocomplete="off"></div>` : '';
+    const buttons = a.status === 'pending'
+      ? `<button type="button" class="fiflow-copilot-btn rounded-lg bg-success-300 hover:bg-success-400 text-white font-semibold px-3 py-1.5 text-xs shadow-sm" data-copilot-type="confirm" data-msg-idx="${idx}">Confirmar e executar</button>
+         <button type="button" class="fiflow-copilot-btn rounded-lg border border-bgray-300 dark:border-darkblack-400 bg-white dark:bg-darkblack-600 font-medium px-3 py-1.5 text-xs shadow-sm" data-copilot-type="cancel" data-msg-idx="${idx}">Cancelar</button>`
+      : (a.status === 'executed'
+        ? `<button type="button" class="fiflow-copilot-btn rounded-lg border border-bgray-300 dark:border-darkblack-400 bg-white dark:bg-darkblack-600 font-medium px-3 py-1.5 text-xs shadow-sm" data-copilot-type="undo" data-msg-idx="${idx}">Desfazer</button>` : '');
+    return `<div class="fiflow-ai-action-card" data-copilot-action="${escapeHtml(a.id)}">
+      <div class="fiflow-ai-action-body">
+        <div class="fiflow-ai-action-title">${maskMoneyInEscapedHtml(escapeHtml(a.title || 'Ação do Copiloto'))}</div>
+        <div class="fiflow-ai-action-sub"><strong>Antes:</strong> ${maskMoneyInEscapedHtml(escapeHtml(a.before || ''))}</div>
+        <div class="fiflow-ai-action-sub"><strong>Depois:</strong> ${maskMoneyInEscapedHtml(escapeHtml(a.after || ''))}</div>
+        <div class="fiflow-ai-action-sub">${Number(a.count) || 0} item(ns) · total ${wrapMoneyHtml(formatBRL(a.total || 0))} · ${escapeHtml(statusLabel)}</div>
+        ${sampleHtml}${typedHtml}
+        ${buttons ? `<div class="mt-3 flex flex-wrap gap-2">${buttons}</div>` : ''}
+      </div>
+    </div>`;
+  }
+
+  async function sendCopilotAction(type, msgIdx, btn) {
+    const msg = messages[msgIdx];
+    const action = msg?.copilotAction;
+    if (!action?.id || isSending) return;
+    const input = document.querySelector(`.fiflow-copilot-confirm-input[data-msg-idx="${msgIdx}"]`);
+    const confirmationText = input ? input.value.trim() : '';
+    if (btn) btn.disabled = true;
+    try {
+      const headers = global.FiFlowApp?.getAuthHeaders
+        ? global.FiFlowApp.getAuthHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json' };
+      const resp = await fetch('/api/ai/assistant', {
+        method: 'POST', headers,
+        body: JSON.stringify({ message: '', mode: currentMode, copilotAction: { type, actionId: action.id, confirmationText } })
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) throw new Error(data.error || `Falha na ação do Copiloto (HTTP ${resp.status})`);
+      if (data.copilotAction) msg.copilotAction = data.copilotAction;
+      messages.push({
+        role: 'assistant', text: data.reply || 'Ação concluída.',
+        actions: Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [],
+        uiBlocks: [], copilotAction: data.copilotAction || null, ts: Date.now()
+      });
+      if (data.refreshRequired && global.FiFlowApp?.refreshData) {
+        try { sessionStorage.removeItem('fiflow_v2_store_cache_v1'); } catch { }
+        await global.FiFlowApp.refreshData({ syncPluggy: false });
+        showAiToast('Copiloto executou e o painel foi sincronizado!');
+      }
+    } catch (err) {
+      messages.push({ role: 'assistant', text: `Não executei: ${err.message}`, actions: [], uiBlocks: [], ts: Date.now() });
+    } finally {
+      renderMessages();
+    }
+  }
+
   function renderChips() {
     const wrap = document.getElementById('fiflow-ai-quick-chips');
     if (!wrap) return;
@@ -771,6 +856,7 @@
           : '';
 
         const traceHtml = !isUser && msg.trace ? renderTraceHtml(msg.trace) : '';
+        const copilotCardHtml = !isUser ? renderCopilotActionCard(msg, idx) : '';
         const genUiHtml = !isUser && Array.isArray(msg.uiBlocks) ? renderUiBlocks(msg.uiBlocks, idx) : '';
 
         const interactiveActionsHtml = !isUser && Array.isArray(msg.interactiveActions) && msg.interactiveActions.length > 0
@@ -791,6 +877,7 @@
         <div class="fiflow-ai-msg ${isUser ? 'fiflow-ai-msg--user' : 'fiflow-ai-msg--assistant'}">
           ${traceHtml}
           ${actionCardsHtml}
+          ${copilotCardHtml}
           <div class="fiflow-ai-bubble">
             ${bodyHtml}
             ${interactiveActionsHtml}
@@ -812,6 +899,12 @@
 
     container.innerHTML = html + typingHtml;
     container.scrollTop = container.scrollHeight;
+
+    container.querySelectorAll('.fiflow-copilot-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sendCopilotAction(btn.getAttribute('data-copilot-type'), Number(btn.getAttribute('data-msg-idx')), btn);
+      });
+    });
 
     container.querySelectorAll('.fiflow-ai-action-btn').forEach((btn) => {
       btn.addEventListener('click', async (e) => {
@@ -1055,6 +1148,7 @@
         actions: Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [],
         uiBlocks: Array.isArray(data.uiBlocks) ? data.uiBlocks : [],
         trace: data.trace || null,
+        copilotAction: data.copilotAction || null,
         ts: Date.now()
       });
 
