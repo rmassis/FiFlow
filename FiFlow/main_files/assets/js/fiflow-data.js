@@ -2813,7 +2813,7 @@
           const container = card.querySelector('.counting');
           const row = document.createElement('div');
           row.className = 'mt-1.5 flex items-center gap-1.5 text-xs text-success-300 font-medium';
-          row.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-success-300"></span><span>Cofre FiFlow:</span> <span id="fiflow-ai-savings-vault" class="font-bold">R$ 0,00</span><span>/ano</span>`;
+          row.innerHTML = `<span class="h-1.5 w-1.5 rounded-full bg-success-300"></span><span>Guardado por você:</span> <span id="fiflow-ai-savings-vault" class="font-bold">R$ 0,00</span><span>/ano</span>`;
           container.appendChild(row);
           vaultEl = row.querySelector('#fiflow-ai-savings-vault');
         }
@@ -3350,7 +3350,7 @@
     const accountsListEl = document.getElementById('fiflow-wallet-accounts-list');
     if (accountsListEl) {
       if (accountItems.length === 0) {
-        accountsListEl.innerHTML = `<p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma conta ou cartão cadastrado. Clique em "+ Nova conta" ou conecte um banco em Open Finance.</p>`;
+        accountsListEl.innerHTML = `<p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma conta ou cartão por aqui ainda. Clique em "+ Nova conta" ou conecte um banco em Open Finance.</p>`;
       } else {
         accountsListEl.innerHTML = accountItems.map((acc) => {
           const isSelected = String(acc.id) === String(state.selectedAccountId);
@@ -3362,12 +3362,12 @@
           const pctValue = acc.hasUsableLimit ? acc.limitUsedPct : 0;
           const limitMarkerPercent = isOverLimit ? (100 / pctValue) * 100 : 100;
           const limitLabel = acc.isCredit
-            ? (acc.hasUsableLimit ? `Limite: ${formatBRL(acc.creditLimit)}` : 'Limite não informado')
+            ? (acc.hasUsableLimit ? `Limite: ${formatBRL(acc.creditLimit)}` : 'Ainda não sabemos o limite')
             : 'Conta bancária';
           const dueText = acc.isCredit
             ? (acc.dueInfo?.hasDueDate
               ? `Vencimento: ${acc.dueInfo.dueDateFormatted}`
-              : 'Vencimento não informado')
+              : 'Ainda não sabemos o vencimento')
             : `${formatCount(acc.txCount)} ${acc.txCount === 1 ? 'lançamento' : 'lançamentos'}`;
 
           const isChecking = !acc.isCredit && (acc.tipo === 'conta' || acc.tipo === 'corrente' || !acc.tipo || acc.type === 'checking' || acc.type === 'corrente');
@@ -3615,9 +3615,9 @@
           clearStoredCache();
           closeMb();
           await bootHydration(true);
-          showToast('Saldo inicial da conta manual atualizado!');
+          showToast('Pronto: saldo inicial atualizado.');
         } catch (err) {
-          showToast(err.message || 'Erro ao salvar saldo inicial', 'error');
+          showToast('Algo falhou ao salvar. Nada foi perdido; tente de novo.', 'error');
         } finally {
           if (saveBtn) saveBtn.disabled = false;
         }
@@ -3632,7 +3632,7 @@
     const upcomingListEl = document.getElementById('fiflow-upcoming-bills-list');
     if (upcomingListEl) {
       if (upcomingBills.length === 0) {
-        upcomingListEl.innerHTML = `<p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma fatura com vencimento nos próximos 30 dias. Conecte seu cartão em Open Finance ou cadastre em Contas a pagar.</p>`;
+        upcomingListEl.innerHTML = `<p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma fatura vencendo nos próximos 30 dias. Se faltar um cartão, conecte em Open Finance ou cadastre em Contas a pagar.</p>`;
       } else {
         upcomingListEl.innerHTML = upcomingBills.map((bill) => {
           const daysText = bill.daysUntilDue === 0
@@ -3748,7 +3748,7 @@
         gridEl.innerHTML = visibleCards.map((c) => {
           const pct = Math.min(100, Math.max(0, Number(c.percentualUtilizado) || 0));
           const isOver = c.hasUsableLimit && c.percentualUtilizado > 100;
-          const statusLabel = c.faturaAtualStatus === 'paga' ? 'Paga' : (c.faturaAtualStatus === 'fechada' ? 'Fechada' : 'Estimada');
+          const statusLabel = c.faturaAtualStatus === 'paga' ? 'Paga' : (c.faturaAtualStatus === 'fechada' ? 'Fechada' : 'Prevista');
           return `
             <div class="rounded-lg bg-white p-6 shadow-sm dark:bg-darkblack-600 border border-bgray-200 dark:border-darkblack-400">
               <div class="mb-4 flex items-start justify-between gap-3">
@@ -3772,7 +3772,7 @@
                 </div>
                 <div class="rounded-lg bg-bgray-50 p-3 dark:bg-darkblack-500">
                   <span class="text-[11px] text-bgray-500 dark:text-bgray-50">Limite total</span>
-                  <p class="mt-0.5 text-sm font-bold text-bgray-900 dark:text-white tabular-nums">${c.hasUsableLimit ? formatBRL(c.limiteTotal) : 'Não informado'}</p>
+                  <p class="mt-0.5 text-sm font-bold text-bgray-900 dark:text-white tabular-nums">${c.hasUsableLimit ? formatBRL(c.limiteTotal) : 'Ainda não sabemos'}</p>
                 </div>
                 <div class="rounded-lg bg-bgray-50 p-3 dark:bg-darkblack-500">
                   <span class="text-[11px] text-bgray-500 dark:text-bgray-50">Limite disponível</span>
@@ -4620,7 +4620,7 @@ ${userName}`;
               <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
             </div>
             <div>
-              <h3 class="text-lg font-bold text-bgray-900 dark:text-white" id="fiflowResKitTitle">Kit de Resolução Financeira</h3>
+              <h3 class="text-lg font-bold text-bgray-900 dark:text-white" id="fiflowResKitTitle">Resolver esta cobrança</h3>
               <p class="text-xs text-bgray-500 dark:text-bgray-50" id="fiflowResKitSubtitle">Cancele cobranças e peça estorno fundamentado no CDC e Bacen</p>
             </div>
           </div>
@@ -4639,7 +4639,7 @@ ${userName}`;
                 <p class="text-xs text-bgray-500 dark:text-bgray-50 mt-0.5 truncate" id="fiflowResKitMeta">Banco • Data • Bruto</p>
               </div>
               <div class="text-right shrink-0">
-                <p class="text-xs font-semibold text-amber-700 dark:text-amber-400" id="fiflowResKitImpactLabel">Economia Anualizada Potencial</p>
+                <p class="text-xs font-semibold text-amber-700 dark:text-amber-400" id="fiflowResKitImpactLabel">Se repetir o ano todo, você guarda</p>
                 <p class="text-xl font-extrabold text-amber-600 dark:text-amber-300 tabular-nums" id="fiflowResKitAnnualVal">R$ 0,00/ano</p>
                 <p class="text-[11px] text-bgray-500 dark:text-bgray-50" id="fiflowResKitSingleVal">R$ 0,00 por cobrança</p>
               </div>
@@ -4774,7 +4774,7 @@ ${userName}`;
       metaEl.textContent = `${tx.bankName || 'Instituição'} • ${formatDateBR(tx.dateStr || tx.date)} • Descrição original: "${effectiveLeak.rawName || tx.description || ''}"`;
     }
     if (impactLabelEl) {
-      impactLabelEl.textContent = effectiveLeak.isRecurrent ? 'Economia Anualizada Potencial' : 'Impacto Financeiro Direto';
+      impactLabelEl.textContent = effectiveLeak.isRecurrent ? 'Se repetir o ano todo, você guarda' : 'Valor desta cobrança';
     }
     if (annualValEl) {
       annualValEl.textContent = effectiveLeak.isRecurrent
@@ -4833,7 +4833,7 @@ ${userName}`;
           const data = await resp.json().catch(() => ({}));
           if (resp.ok && data?.reply) {
             messageArea.value = data.reply.trim();
-            showToast('Mensagem refinada com sucesso pelo Copiloto IA!', 'success');
+            showToast('Pronto: mensagem ajustada pelo Copiloto.', 'success');
           } else {
             showToast('Refinamento local padrão mantido.', 'info');
           }
@@ -4888,7 +4888,7 @@ ${userName}`;
           vaultEl.textContent = formatBRL(serverVaultTotal);
         }
 
-        showToast(`🎉 Economia de ${formatBRL(savedAmount)}${effectiveLeak.isRecurrent ? '/ano' : ''} garantida no seu Cofre FiFlow!`, 'success');
+        showToast(`Pronto: guardado por você ${formatBRL(savedAmount)}${effectiveLeak.isRecurrent ? '/ano' : ''}.`, 'success');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
       };
@@ -4918,7 +4918,7 @@ ${userName}`;
             </div>
             <div>
               <div class="flex items-center gap-2">
-                <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Raio-X de Vazamentos Financeiros (90 Dias)</h3>
+                <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Gastos que se repetem (últimos 90 dias)</h3>
                 <span class="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">Open Finance</span>
               </div>
               <p class="text-xs text-bgray-500 dark:text-bgray-50">Diagnóstico proativo em tempo real sobre seu extrato bancário sincronizado</p>
@@ -5126,7 +5126,7 @@ ${userName}`;
             compTextEl.textContent = `Snapshot salvo em ${formatDateBR(snapshot.dateStr)}`;
             compTextEl.className = 'mt-0.5 text-xs font-bold text-success-300';
           }
-          showToast('Snapshot de vazamentos salvo com sucesso no seu histórico!', 'success');
+          showToast('Pronto: resumo salvo no seu histórico.', 'success');
         } catch {
           showToast('Falha ao salvar snapshot no navegador.', 'error');
         }
@@ -5643,7 +5643,7 @@ ${userName}`;
       const subTitleHtml = isReconciled
         ? `<p class="fiflow-tx-subtitle font-semibold text-blue-500 dark:text-blue-400" title="${escapeHtml(tx.reconciliationNote || 'Encontro de Contas')}"><span class="inline-block w-1.5 h-1.5 rounded-full bg-blue-500 mr-1"></span>${escapeHtml(tx.bankName)} • ${escapeHtml(tx.reconciliationNote || 'Encontro de Contas')}</p>`
         : `<p class="fiflow-tx-subtitle text-bgray-500 dark:text-bgray-50">${escapeHtml(tx.bankName)} • ${escapeHtml(tx.operationType || 'Conta')}${isPrevisto ? ' • Previsto' : ''}</p>`;
-      const originText = tx.openFinance ? 'Open Finance' : 'Manual';
+      const originText = tx.openFinance ? 'Open Finance' : 'Você cadastrou';
       const statusBadge = isPrevisto
         ? `<span class="rounded-full bg-bgray-100 px-2 py-0.5 text-[10px] font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">Previsto</span>`
         : '';
@@ -5665,17 +5665,18 @@ ${userName}`;
         : null;
 
       const leakBadgeHtml = leak
-        ? `<button type="button" class="fiflow-leak-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer hover:opacity-90 ${leak.badgeCls}" data-tx-id="${escapeHtml(tx.id)}" title="${escapeHtml(leak.note)} — Clique para abrir o Kit de Resolução"><svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg><span>${escapeHtml(leak.badgeText)}</span></button>`
+        ? `<button type="button" class="fiflow-leak-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer hover:opacity-90 ${leak.badgeCls}" data-tx-id="${escapeHtml(tx.id)}" title="${escapeHtml(leak.note)} — Toque para ver como resolver"><svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg><span>${escapeHtml(leak.badgeText)}</span></button>`
         : '';
 
       const leakActionHtml = leak
-        ? `<button type="button" class="fiflow-resolution-kit-btn p-1.5 rounded-lg text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition" title="Abrir Kit de Cancelamento / Resolução" aria-label="Abrir Kit de Resolução de ${escapeHtml(cleanName)}" data-tx-id="${escapeHtml(tx.id)}"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></button>`
+        ? `<button type="button" class="fiflow-resolution-kit-btn p-1.5 rounded-lg text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition" title="Ver como cancelar ou resolver" aria-label="Ver como resolver ${escapeHtml(cleanName)}" data-tx-id="${escapeHtml(tx.id)}"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></button>`
         : '';
 
       const catSourceMeta = global.FiFlowSelectors?.resolveCategorySourceMeta
         ? global.FiFlowSelectors.resolveCategorySourceMeta(tx)
-        : { label: 'Auto', badgeClass: 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300', tooltip: 'Classificação automática.' };
-      const catSourceBadgeHtml = `<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${catSourceMeta.badgeClass}" title="${escapeHtml(catSourceMeta.tooltip)}">${escapeHtml(catSourceMeta.label)}</span>`;
+        : { label: 'O FiFlow reconheceu', badgeClass: 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300', tooltip: 'O FiFlow reconheceu esta categoria.' };
+      const catSourceLabel = { manual: 'Você definiu', rule: 'Regra sua', history: 'O FiFlow reconheceu', dictionary: 'O FiFlow reconheceu', keyword: 'O FiFlow reconheceu', ai: 'O FiFlow reconheceu', bank: 'Veio do banco', identification: 'Precisa de você', auto: 'O FiFlow reconheceu' }[catSourceMeta.code] || catSourceMeta.label;
+      const catSourceBadgeHtml = `<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${catSourceMeta.badgeClass}" title="${escapeHtml(catSourceMeta.tooltip)}">${escapeHtml(catSourceLabel)}</span>`;
 
       if (isHistory) {
         tr.innerHTML = `
@@ -5765,7 +5766,7 @@ ${userName}`;
 
     if (pageRows.length === 0) {
       const emptyTr = document.createElement('tr');
-      emptyTr.innerHTML = `<td colspan="${isHistory ? 7 : 6}" class="py-12 px-4 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">Nenhuma movimentação encontrada para os filtros selecionados. Ajuste os filtros ou registre um novo lançamento.</td>`;
+      emptyTr.innerHTML = `<td colspan="${isHistory ? 7 : 6}" class="py-12 px-4 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">Nenhum lançamento por aqui com estes filtros. Ajuste os filtros ou registre um novo lançamento — nada foi apagado.</td>`;
       table.appendChild(emptyTr);
     } else {
       for (const row of pageRows) {
@@ -5794,10 +5795,10 @@ ${userName}`;
             ? global.FiFlowSelectors.detectFinancialLeak(rep, analytics.transactions || [])
             : null;
           const groupLeakBadgeHtml = groupLeak
-            ? `<button type="button" class="fiflow-leak-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer hover:opacity-90 ${groupLeak.badgeCls}" data-tx-id="${escapeHtml(rep.id)}" title="${escapeHtml(groupLeak.note)} — Clique para abrir o Kit de Resolução"><svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg><span>${escapeHtml(groupLeak.badgeText)}</span></button>`
+            ? `<button type="button" class="fiflow-leak-badge inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition cursor-pointer hover:opacity-90 ${groupLeak.badgeCls}" data-tx-id="${escapeHtml(rep.id)}" title="${escapeHtml(groupLeak.note)} — Toque para ver como resolver"><svg class="h-3 w-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg><span>${escapeHtml(groupLeak.badgeText)}</span></button>`
             : '';
           const groupLeakActionHtml = groupLeak
-            ? `<button type="button" class="fiflow-resolution-kit-btn p-1.5 rounded-lg text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition" title="Abrir Kit de Cancelamento / Resolução" aria-label="Abrir Kit de Resolução de ${escapeHtml(repCleanName)}" data-tx-id="${escapeHtml(rep.id)}"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></button>`
+            ? `<button type="button" class="fiflow-resolution-kit-btn p-1.5 rounded-lg text-amber-600 hover:text-amber-700 bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:hover:bg-amber-900/50 transition" title="Ver como cancelar ou resolver" aria-label="Ver como resolver ${escapeHtml(repCleanName)}" data-tx-id="${escapeHtml(rep.id)}"><svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg></button>`
             : '';
 
           const groupTr = document.createElement('tr');
@@ -6093,7 +6094,7 @@ ${userName}`;
         active.push({ key: 'billsCategory', label: 'Categoria', valueText: state.billsCategory });
       }
       if (state.billsStatus && state.billsStatus !== 'all') {
-        const statusMap = { aberta: 'Aberta', paga: 'Paga', atrasada: 'Atrasada' };
+        const statusMap = { aberta: 'Prevista', paga: 'Paga', atrasada: 'Vencida' };
         active.push({ key: 'billsStatus', label: 'Status', valueText: statusMap[state.billsStatus] || state.billsStatus });
       }
       return active;
@@ -6109,7 +6110,7 @@ ${userName}`;
         active.push({ key: 'budgetsType', label: 'Tipo', valueText: typeMap[state.budgetsType] || state.budgetsType });
       }
       if (state.budgetsStatus && state.budgetsStatus !== 'all') {
-        const stMap = { dentro: 'Dentro do limite', perto_limite: 'Perto do limite', estourado: 'Estourado' };
+        const stMap = { dentro: 'Dentro do limite', perto_limite: 'Perto do limite', estourado: 'Passou do limite' };
         active.push({ key: 'budgetsStatus', label: 'Status', valueText: stMap[state.budgetsStatus] || state.budgetsStatus });
       }
       return active;
@@ -6573,7 +6574,7 @@ ${userName}`;
       if (state.originFilter === 'open_finance') {
         originLbl.textContent = 'Open Finance';
       } else if (state.originFilter === 'manual') {
-        originLbl.textContent = 'Manual';
+        originLbl.textContent = 'Você cadastrou';
       } else if (state.selectedAccountId && state.selectedAccountId !== 'all') {
         const acc = (state.store?.accounts || []).find((a) => String(a.id) === String(state.selectedAccountId));
         originLbl.textContent = acc ? acc.name : 'Conta selecionada';
@@ -6591,7 +6592,7 @@ ${userName}`;
           ul.innerHTML = `
             <li data-origin-mode="all" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Todas as contas e origens</li>
             <li data-origin-mode="origin:open_finance" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-success-300 hover:bg-bgray-100 dark:hover:dark:bg-darkblack-600">Somente Open Finance</li>
-            <li data-origin-mode="origin:manual" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Somente Manual</li>
+            <li data-origin-mode="origin:manual" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Somente o que você cadastrou</li>
             ${accs.map((a) => `<li data-origin-mode="acc:${escapeHtml(a.id)}" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">${escapeHtml(a.name)} (${escapeHtml(a.bankName || 'Banco')})</li>`).join('')}
           `;
           ul.querySelectorAll('li[data-origin-mode]').forEach((li) => {
@@ -7199,9 +7200,9 @@ ${userName}`;
             <div>
               <label for="fiflowBillPayableStatus" class="mb-1.5 block text-xs font-semibold text-bgray-700 dark:text-bgray-50">Status</label>
               <select id="fiflowBillPayableStatus" class="h-11 w-full rounded-xl border border-bgray-300 bg-white px-3.5 text-sm font-medium text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">
-                <option value="aberta">Aberta</option>
+                <option value="aberta">Prevista</option>
                 <option value="paga">Paga</option>
-                <option value="atrasada">Atrasada</option>
+                <option value="atrasada">Vencida</option>
               </select>
             </div>
           </div>
@@ -7328,10 +7329,10 @@ ${userName}`;
         await saveStoreMutation({ ...state.store, contasPagar: currentList });
         modal.classList.add('hidden');
         modal.classList.remove('flex');
-        showToast(existing ? 'Conta a pagar atualizada com sucesso!' : 'Conta a pagar cadastrada com sucesso!');
+        showToast(existing ? 'Pronto: conta atualizada.' : 'Pronto: conta cadastrada.');
         await bootHydration(true);
       } catch (err) {
-        errEl.textContent = err.message || 'Erro ao salvar conta a pagar.';
+        errEl.textContent = 'Algo falhou ao salvar. Nada foi perdido; confira os campos e tente de novo.';
         errEl.classList.remove('hidden');
       } finally {
         submitBtn.disabled = false;
@@ -7365,7 +7366,7 @@ ${userName}`;
     }
     list[idx] = item;
     await saveStoreMutation({ ...state.store, contasPagar: list });
-    showToast(nextState === 'paga' ? 'Conta marcada como paga!' : 'Conta reaberta com sucesso!');
+    showToast(nextState === 'paga' ? 'Pronto: conta marcada como paga.' : 'Pronto: conta voltou para prevista.');
     await bootHydration(true);
   }
 
@@ -7384,7 +7385,7 @@ ${userName}`;
     const list = (Array.isArray(state.store.contasPagar) ? state.store.contasPagar : [])
       .filter((b) => String(b.id) !== String(contaPagarId));
     await saveStoreMutation({ ...state.store, contasPagar: list });
-    showToast('Conta a pagar removida!');
+    showToast('Conta removida.');
     await bootHydration(true);
   }
 
@@ -7419,7 +7420,7 @@ ${userName}`;
     if (openEl) openEl.textContent = formatBRL(openSum);
     if (openBadge) {
       openBadge.textContent = predictedOpenCount > 0
-        ? `${openCount} ${openCount === 1 ? 'conta' : 'contas'} (+${predictedOpenCount} sug.)`
+        ? `${openCount} ${openCount === 1 ? 'conta' : 'contas'} (+${predictedOpenCount} previstas)`
         : `${openCount} ${openCount === 1 ? 'conta' : 'contas'}`;
     }
     if (paidEl) paidEl.textContent = formatBRL(paidSum);
@@ -7514,7 +7515,7 @@ ${userName}`;
       catLbl.textContent = state.billsCategory === 'all' ? 'Todas as Categorias' : state.billsCategory;
     }
 
-    const statusMapLabel = { all: 'Todos os Status', aberta: 'Aberta', paga: 'Paga', atrasada: 'Atrasada' };
+    const statusMapLabel = { all: 'Todos os estados', aberta: 'Prevista', paga: 'Paga', atrasada: 'Vencida' };
     const statusLbl = document.getElementById('bills-status-label');
     if (statusLbl) statusLbl.textContent = statusMapLabel[state.billsStatus] || 'Todos os Status';
     syncFloatingFiltersUi();
@@ -7610,9 +7611,9 @@ ${userName}`;
 
     const recLabels = { unica: 'Única', mensal: 'Mensal', anual: 'Anual' };
     const statusBadgeCfg = {
-      aberta: { text: 'Aberta', cls: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50' },
+      aberta: { text: 'Prevista', cls: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50' },
       paga: { text: 'Paga', cls: 'bg-success-50 text-success-300 dark:bg-success-300/10' },
-      atrasada: { text: 'Atrasada', cls: 'bg-error-50 text-error-300 dark:bg-darkblack-500' }
+      atrasada: { text: 'Vencida', cls: 'bg-error-50 text-error-300 dark:bg-darkblack-500' }
     };
 
     const tbody = document.getElementById('fiflow-bills-tbody');
@@ -7621,7 +7622,7 @@ ${userName}`;
         tbody.innerHTML = `
           <tr>
             <td colspan="6" class="px-4 py-12 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-              Nenhuma conta a pagar encontrada para os filtros selecionados. Ajuste os filtros ou clique em "+ Nova conta a pagar".
+              Nenhuma conta por aqui com estes filtros. Ajuste os filtros ou clique em "+ Nova conta a pagar" — nada foi apagado.
             </td>
           </tr>`;
       } else {
@@ -7635,25 +7636,25 @@ ${userName}`;
                     <p class="text-sm font-bold text-bgray-900 dark:text-white">${escapeHtml(occ.descricao)}</p>
                     <p class="text-xs font-semibold text-sky-600 dark:text-sky-400 flex items-center gap-1 mt-0.5">
                       <span class="h-1.5 w-1.5 rounded-full bg-sky-500 animate-pulse"></span>
-                      ${escapeHtml(occ.badgeLabel)}
+                      ${escapeHtml(String(occ.badgeLabel || '').replace('Previsto via Open Finance', 'Previsto pelo seu histórico — confirme se continua'))}
                     </p>
                   </td>
                   <td class="px-2.5 py-3">
                     <span class="rounded-lg bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">${escapeHtml(occ.categoriaId)}</span>
                   </td>
                   <td class="px-2 py-3 text-xs font-medium text-bgray-900 dark:text-white whitespace-nowrap">${formatDateBR(occ.vencimento)}</td>
-                  <td class="hidden px-2 py-3 text-xs font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap xl:table-cell">Sugerida</td>
+                  <td class="hidden px-2 py-3 text-xs font-semibold text-bgray-600 dark:text-bgray-50 whitespace-nowrap xl:table-cell">Prevista</td>
                   <td class="px-2 py-3 text-right text-sm font-bold tabular-nums text-bgray-900 dark:text-white whitespace-nowrap" data-money="true">${formatBRL(occ.valor)}</td>
                   <td class="py-3 pl-2.5 text-right whitespace-nowrap">
                     <div class="inline-flex items-center justify-end gap-1.5">
                       <span class="rounded-full px-2 py-0.5 text-xs font-bold ${st.cls}">${st.text}</span>
                       <button type="button" data-bill-confirm-predicted="${escapeHtml(occ.predictedKey)}"
-                        class="fiflow-bill-confirm-predicted-btn whitespace-nowrap rounded-lg bg-success-300 hover:bg-success-400 px-2.5 py-1 text-xs font-bold text-white shadow-sm transition-colors" title="Confirmar esta conta recorrente">
-                        Confirmar
+                        class="fiflow-bill-confirm-predicted-btn whitespace-nowrap rounded-lg bg-success-300 hover:bg-success-400 px-2.5 py-1 text-xs font-bold text-white shadow-sm transition-colors" title="Confirmar que esta conta continua">
+                        Confirmar conta
                       </button>
                       <button type="button" data-bill-discard-predicted="${escapeHtml(occ.predictedKey)}"
-                        class="fiflow-bill-discard-predicted-btn whitespace-nowrap rounded-lg border border-bgray-300 dark:border-darkblack-400 px-2 py-1 text-xs font-medium text-bgray-600 hover:bg-bgray-100 dark:text-bgray-50 dark:hover:bg-darkblack-500 transition-colors" title="Descartar previsão">
-                        Descartar
+                        class="fiflow-bill-discard-predicted-btn whitespace-nowrap rounded-lg border border-bgray-300 dark:border-darkblack-400 px-2 py-1 text-xs font-medium text-bgray-600 hover:bg-bgray-100 dark:text-bgray-50 dark:hover:bg-darkblack-500 transition-colors" title="Não é uma conta sua">
+                        Não é conta
                       </button>
                     </div>
                   </td>
@@ -7733,7 +7734,7 @@ ${userName}`;
               };
               currentList.unshift(newBill);
               await saveStoreMutation({ ...state.store, contasPagar: currentList });
-              showToast('Conta recorrente confirmada e cadastrada!');
+              showToast('Pronto: conta confirmada e cadastrada.');
               await bootHydration(true);
             } catch (err) {
               btn.disabled = false;
@@ -7864,7 +7865,7 @@ ${userName}`;
     });
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma assinatura encontrada para os filtros atuais.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="7" class="py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma assinatura por aqui com estes filtros. Ajuste a busca — nada foi apagado.</td></tr>`;
       return;
     }
 
@@ -7926,7 +7927,7 @@ ${userName}`;
             status: 'aberta'
           });
           await saveStoreMutation({ ...state.store, contasPagar: currentList });
-          showToast(`Lembrete de ${item.nome} adicionado em Contas a pagar!`, 'success');
+          showToast(`Pronto: lembrete de ${item.nome} em Contas a pagar.`, 'success');
           await bootHydration(true);
         } catch (err) {
           btn.disabled = false;
@@ -7956,7 +7957,7 @@ ${userName}`;
             ...state.store,
             subscriptionPrefs: { ...(state.store?.subscriptionPrefs || {}), ignoredKeys: nextIgnored }
           });
-          showToast('Assinatura ignorada da lista de recorrências.', 'info');
+          showToast('Pronto: assinatura fora desta lista. A cobrança real não foi cancelada.', 'info');
           await bootHydration(true);
         } catch (err) {
           btn.disabled = false;
@@ -8130,7 +8131,7 @@ ${userName}`;
         <div class="shrink-0 border-t border-bgray-200 p-5 dark:border-darkblack-400 bg-bgray-50/50 dark:bg-darkblack-500/50 rounded-b-2xl">
           <div class="mb-3 flex items-center justify-between text-xs font-semibold text-bgray-600 dark:text-bgray-50">
             <span id="fiflowSmartBudgetsCountLabel">0 categorias selecionadas</span>
-            <span id="fiflowSmartBudgetsTotalLabel">Teto mensal total: R$ 0,00</span>
+            <span id="fiflowSmartBudgetsTotalLabel">Limite mensal somado: R$ 0,00</span>
           </div>
           <div class="flex items-center gap-3">
             <button type="button" id="fiflowSmartBudgetsCancel" class="flex-1 rounded-xl border border-bgray-300 py-3 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
@@ -8170,11 +8171,11 @@ ${userName}`;
     if (suggestions.length === 0) {
       listContainer.innerHTML = `
         <div class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-50">
-          Não foram identificadas despesas suficientes nos últimos 3 meses para calcular sugestões automáticas.
+          Ainda não há gastos suficientes nos últimos 3 meses para sugerir limites. Defina um limite à mão em "+ Novo orçamento".
         </div>
       `;
       countLabel.textContent = '0 categorias';
-      totalLabel.textContent = 'Teto mensal total: R$ 0,00';
+      totalLabel.textContent = 'Limite mensal somado: R$ 0,00';
       submitBtn.disabled = true;
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -8204,7 +8205,7 @@ ${userName}`;
             </div>
           </div>
           <div class="flex items-center gap-2 shrink-0 self-end sm:self-center">
-            <span class="text-xs font-semibold text-bgray-500 dark:text-bgray-50">Teto: R$</span>
+            <span class="text-xs font-semibold text-bgray-500 dark:text-bgray-50">Limite: R$</span>
             <input type="text" class="fiflow-smart-budget-val h-9 w-28 rounded-lg border border-bgray-300 bg-white px-2.5 text-right text-sm font-bold text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" data-cat="${escapeHtml(s.categoriaId)}" value="${s.suggestedLimit.toFixed(2).replace('.', ',')}" />
           </div>
         </div>
@@ -8225,7 +8226,7 @@ ${userName}`;
         }
       });
       countLabel.textContent = `${activeCount} ${activeCount === 1 ? 'categoria selecionada' : 'categorias selecionadas'}`;
-      totalLabel.textContent = `Teto mensal total: ${formatBRL(totalAmount)}`;
+      totalLabel.textContent = `Limite mensal somado: ${formatBRL(totalAmount)}`;
       submitBtn.disabled = activeCount === 0;
     }
 
@@ -8275,7 +8276,7 @@ ${userName}`;
         await saveStoreMutation(nextStore);
         modal.classList.add('hidden');
         modal.classList.remove('flex');
-        showToast(`${savedCount} orçamentos inteligentes definidos com sucesso!`);
+        showToast(`Pronto: ${savedCount} limites definidos por você.`);
         await bootHydration(true);
       } catch (err) {
         showToast(err.message || 'Erro ao salvar orçamentos sugeridos.', 'error');
@@ -8364,7 +8365,7 @@ ${userName}`;
         await saveStoreMutation({ ...state.store, orcamentos: baseList, budgets: nextBudgetsMap });
         modal.classList.add('hidden');
         modal.classList.remove('flex');
-        showToast(existing ? 'Orçamento atualizado com sucesso!' : 'Orçamento criado com sucesso!');
+        showToast(existing ? 'Pronto: limite atualizado.' : 'Pronto: limite criado.');
         await bootHydration(true);
       } catch (err) {
         errEl.textContent = err.message || 'Erro ao salvar orçamento.';
@@ -8385,7 +8386,7 @@ ${userName}`;
     const targetBudget = currentList.find((o) => String(o.id) === String(budgetId));
     const okDeleteBudget = await confirmActionDialog({
       title: 'Excluir este orçamento?',
-      message: `O orçamento de "${targetBudget?.categoriaId || targetBudget?.categoria || 'categoria'}"${targetBudget?.valorLimite ? ` (${formatBRL(targetBudget.valorLimite)})` : ''} será removido e os alertas de teto dessa categoria param. Os lançamentos não são apagados.`,
+      message: `O orçamento de "${targetBudget?.categoriaId || targetBudget?.categoria || 'categoria'}"${targetBudget?.valorLimite ? ` (${formatBRL(targetBudget.valorLimite)})` : ''} será removido e os alertas de limite dessa categoria param. Os lançamentos não são apagados.`,
       confirmLabel: 'Excluir orçamento'
     });
     if (!okDeleteBudget) return;
@@ -8539,7 +8540,7 @@ ${userName}`;
         await saveStoreMutation({ ...state.store, savingsGoals: list });
         modal.classList.add('hidden');
         modal.classList.remove('flex');
-        showToast(existing ? 'Meta atualizada com sucesso!' : 'Meta criada com sucesso!');
+        showToast(existing ? 'Pronto: meta atualizada.' : 'Pronto: meta criada.');
         await bootHydration(true);
       } catch (err) {
         errEl.textContent = err.message || 'Erro ao salvar meta.';
@@ -8611,7 +8612,7 @@ ${userName}`;
     const typeLabels = { all: 'Todos (Categorias e Metas)', categoria: 'Orçamento por categoria', meta: 'Metas de economia' };
     const typeLbl = document.getElementById('budgets-type-label');
     if (typeLbl) typeLbl.textContent = typeLabels[state.budgetsType] || typeLabels.all;
-    const budgetStatusLabels = { all: 'Todos os status', dentro: 'Dentro do limite', perto_limite: 'Perto do limite', estourado: 'Estourado' };
+    const budgetStatusLabels = { all: 'Todos os estados', dentro: 'Dentro do limite', perto_limite: 'Perto do limite', estourado: 'Passou do limite' };
     const budgetStatusLbl = document.getElementById('budgets-status-label');
     if (budgetStatusLbl) budgetStatusLbl.textContent = budgetStatusLabels[state.budgetsStatus] || budgetStatusLabels.all;
     syncFloatingFiltersUi();
@@ -8678,8 +8679,8 @@ ${userName}`;
     if (availEl) availEl.textContent = formatBRL(kpis.disponivel);
     if (availBadge) {
       availBadge.textContent = kpis.disponivel < 0
-        ? 'Estourado'
-        : (kpis.estouradoCount > 0 ? `${kpis.estouradoCount} cat. acima` : (kpis.pertoLimiteCount > 0 ? 'Perto do limite' : 'Dentro'));
+        ? 'Passou do limite'
+        : (kpis.estouradoCount > 0 ? `${kpis.estouradoCount} acima do limite` : (kpis.pertoLimiteCount > 0 ? 'Perto do limite' : 'Dentro do limite'));
     }
 
     // 4. Tabela de Orçamentos por Categoria
@@ -8702,12 +8703,12 @@ ${userName}`;
                 </svg>
               </div>
               <div>
-                <h4 class="text-sm font-bold text-bgray-900 dark:text-white">✨ Gerar orçamentos inteligentes baseados nos últimos 3 meses</h4>
-                <p class="text-xs text-bgray-500 dark:text-bgray-50">O FiFlow analisou suas despesas reais no Open Finance e calculou tetos automáticos com 8% de redução em categorias de consumo.</p>
+                <h4 class="text-sm font-bold text-bgray-900 dark:text-white">Sugerir limites a partir dos seus gastos</h4>
+                <p class="text-xs text-bgray-500 dark:text-bgray-50">Olhei seus gastos reais dos últimos 3 meses e sugeri um limite um pouco menor (8%) nas categorias de consumo. Nada muda sem você confirmar.</p>
               </div>
             </div>
             <button type="button" id="fiflowTriggerSmartBudgetsBtn" class="shrink-0 inline-flex items-center gap-2 rounded-xl bg-success-300 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-success-400">
-              <span>Gerar orçamentos agora</span>
+              <span>Ver sugestões de limite</span>
               <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
             </button>
           </div>
@@ -8725,9 +8726,9 @@ ${userName}`;
     if (catCountEl) catCountEl.textContent = `${budgetRows.length} ${budgetRows.length === 1 ? 'categoria' : 'categorias'}`;
 
     const statusBadgeMap = {
-      dentro: { label: 'Dentro', cls: 'bg-success-50 text-success-300 dark:bg-success-300/10' },
+      dentro: { label: 'Dentro do limite', cls: 'bg-success-50 text-success-300 dark:bg-success-300/10' },
       perto_limite: { label: 'Perto do limite', cls: 'bg-bamber-50 text-bamber-500 dark:bg-darkblack-500' },
-      estourado: { label: 'Estourado', cls: 'bg-error-50 text-error-300 dark:bg-darkblack-500' }
+      estourado: { label: 'Passou do limite', cls: 'bg-error-50 text-error-300 dark:bg-darkblack-500' }
     };
 
     const catTbody = document.getElementById('fiflow-budgets-cat-tbody');
@@ -8736,7 +8737,7 @@ ${userName}`;
         catTbody.innerHTML = `
           <tr>
             <td colspan="6" class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-              Nenhum orçamento por categoria definido. Clique em "+ Novo orçamento" para começar.
+              Nenhum limite definido ainda. Clique em "+ Novo orçamento" e escolha uma categoria para começar.
             </td>
           </tr>`;
       } else {
@@ -8760,7 +8761,7 @@ ${userName}`;
                 <td class="min-w-[200px] px-4 py-4">
                   <div class="fiflow-consumption-box w-full">
                     <div class="fiflow-consumption-top">
-                      <span class="fiflow-consumption-label">Consumo</span>
+                      <span class="fiflow-consumption-label" data-money="true">${formatBRL(row.gasto)} de ${formatBRL(row.valorLimite)}</span>
                       <span class="fiflow-consumption-pct ${isOver ? 'is-over' : 'is-good'}">${pctStr}</span>
                     </div>
                     <div class="fiflow-threshold-track">
@@ -8771,6 +8772,7 @@ ${userName}`;
                         <div class="fiflow-threshold-fill-safe" style="width: ${Math.min(100, row.percentual).toFixed(2)}%;"></div>
                       `}
                     </div>
+                    <p class="mt-1 text-xs font-medium text-bgray-500 dark:text-bgray-50" data-money="true">${row.valorLimite - row.gasto >= 0 ? `Faltam ${formatBRL(row.valorLimite - row.gasto)} para o limite` : `Passou ${formatBRL(row.gasto - row.valorLimite)} do limite`}</p>
                   </div>
                 </td>
                 <td class="px-4 py-4">
@@ -8812,7 +8814,7 @@ ${userName}`;
         goalsTbody.innerHTML = `
           <tr>
             <td colspan="6" class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-              Nenhuma meta de economia cadastrada. Clique em "+ Nova meta" para começar.
+              Nenhuma meta ainda. Clique em "+ Nova meta" para guardar para um objetivo da Casa ou do Negócio.
             </td>
           </tr>`;
       } else {
@@ -9128,7 +9130,7 @@ ${userName}`;
         if (!res.ok) throw new Error(data.error || 'Erro ao salvar categoria');
         modal.classList.add('hidden');
         modal.classList.remove('flex');
-        showToast('Categoria salva com sucesso!', 'success');
+        showToast('Pronto: categoria salva.', 'success');
         await fetchStore(true, false);
         await bootHydration(false);
       } catch (err) {
@@ -9814,18 +9816,18 @@ ${userName}`;
         catPanel.parentElement?.insertBefore(summaryBar, catPanel);
       }
       summaryBar.innerHTML = `
-        <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${formatCount(stats.total)} lançamentos efetivados):</span>
+        <span class="font-semibold text-bgray-900 dark:text-white">Quem definiu cada categoria (${formatCount(stats.total)} lançamentos já efetivados):</span>
         <div class="flex flex-wrap items-center gap-3 font-medium">
-          <span>Manual: <strong>${formatCount(stats.manual)}</strong></span>
-          <span>Regras: <strong class="text-success-300">${formatCount(stats.rule)}</strong></span>
-          <span>Histórico: <strong>${formatCount(stats.history || 0)}</strong></span>
-          <span>Dicionário: <strong>${formatCount(stats.dictionary || 0)}</strong></span>
-          <span>Palavra-chave: <strong>${formatCount(stats.keyword || 0)}</strong></span>
-          <span>IA: <strong class="text-purple">${formatCount(stats.ai)}</strong></span>
-          <span>Banco: <strong>${formatCount(stats.bank)}</strong></span>
-          <span>Identificar: <strong>${formatCount(stats.identification || 0)}</strong></span>
-          <span>Automática antiga: <strong>${formatCount(stats.auto)}</strong></span>
-          <button type="button" id="fiflow-cat-preview-btn" class="rounded-lg border border-success-300 px-2.5 py-1 font-bold text-success-300 hover:bg-success-50">Prévia do motor</button>
+          <span>Você definiu: <strong>${formatCount(stats.manual)}</strong></span>
+          <span>Regra sua: <strong class="text-success-300">${formatCount(stats.rule)}</strong></span>
+          <span>O FiFlow reconheceu (histórico): <strong>${formatCount(stats.history || 0)}</strong></span>
+          <span>O FiFlow reconheceu — Dicionário: <strong>${formatCount(stats.dictionary || 0)}</strong></span>
+          <span>O FiFlow reconheceu — Palavra-chave: <strong>${formatCount(stats.keyword || 0)}</strong></span>
+          <span>O FiFlow reconheceu (Copiloto): <strong class="text-purple">${formatCount(stats.ai)}</strong></span>
+          <span>Veio do banco: <strong>${formatCount(stats.bank)}</strong></span>
+          <span>Precisa de você: <strong>${formatCount(stats.identification || 0)}</strong></span>
+          <span>O FiFlow reconheceu (classificação antiga): <strong>${formatCount(stats.auto)}</strong></span>
+          <button type="button" id="fiflow-cat-preview-btn" class="rounded-lg border border-success-300 px-2.5 py-1 font-bold text-success-300 hover:bg-success-50">Ver prévia antes de aplicar</button>
         </div>
       `;
       const previewBtn = summaryBar.querySelector('#fiflow-cat-preview-btn');
@@ -9833,7 +9835,7 @@ ${userName}`;
         previewBtn.__fiflowBound = true;
         previewBtn.onclick = async () => {
           const engine = global.FiFlowCategorization;
-          if (!engine) { showToast('Motor de categorização indisponível', 'error'); return; }
+          if (!engine) { showToast('Não consegui montar a prévia agora. Nada foi alterado; tente de novo.', 'error'); return; }
           const txs = (analytics?.transactions || store.transactions || []).filter((t) => t.status !== 'previsto');
           const history = txs.filter((t) => t.cat && !['Outros','Outros Recebimentos','Serviços'].includes(t.cat));
           const preview = engine.buildCategorizationPreview(txs, { rules: store.userRules || [], history });
@@ -9883,7 +9885,7 @@ ${userName}`;
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Erro ao aplicar regras');
-          showToast(`${data.affectedCount || 0} lançamento(s) categorizado(s) (${data.skippedManualCount || 0} manuais mantidos).`, 'success');
+          showToast(`Pronto: ${data.affectedCount || 0} lançamento(s) organizados; ${data.skippedManualCount || 0} que você definiu foram mantidos.`, 'success');
           await fetchStore(true, false);
           await bootHydration(false);
         } catch (err) {
@@ -10044,7 +10046,7 @@ ${userName}`;
     syncFloatingFiltersUi();
     if (catGrid) {
       if (visibleCatalog.length === 0) {
-        catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">Nenhuma categoria encontrada para os filtros selecionados. Ajuste a busca ou clique em "+ Nova categoria".</div>`;
+        catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">Nenhuma categoria por aqui com esta busca. Ajuste a busca ou clique em "+ Nova categoria" — nada foi apagado.</div>`;
       } else {
         catGrid.innerHTML = (hiddenZeroCount > 0 ? `<div class="rounded-lg border border-bgray-200 bg-white p-3 text-xs text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-50" style="grid-column: 1 / -1;">${formatCount(hiddenZeroCount)} categoria(s) sem movimento no período recolhida(s). Busque pelo nome para ver ou editar; nada foi apagado.</div>` : '') + visibleCatalog.map((c) => {
           const isNeutral = c.grupo === 'neutras';
@@ -10209,7 +10211,7 @@ ${userName}`;
       if (rulesPageItems.length === 0) {
         rulesTbody.innerHTML = state.rulesSearch
           ? `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra encontrada para "${escapeHtml(state.rulesSearch)}". Confira o trecho digitado ou limpe a busca para ver todas as regras.</td></tr>`
-          : `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra automática cadastrada. Clique em "+ Nova regra" para automatizar a categorização.</td></tr>`;
+          : `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra sua ainda. Clique em "+ Nova regra" para o FiFlow organizar do seu jeito.</td></tr>`;
       } else {
         rulesTbody.innerHTML = rulesPageItems.map((r, pageIdx) => {
           const idx = rulesStartIdx + pageIdx;
@@ -10997,7 +10999,7 @@ ${userName}`;
             }
             clearStoredCache();
             await bootHydration(true);
-            showToast(`${syncData.bankName || connectorName || 'Instituição'} conectada e sincronizada com sucesso!`, 'success');
+            showToast(`Pronto: ${syncData.bankName || connectorName || 'banco'} conectado e atualizado.`, 'success');
           } catch (err) {
             showToast(`Banco conectado, mas a sincronização falhou: ${err.message}`, 'error');
           }
@@ -11118,7 +11120,7 @@ ${userName}`;
         closeOpenFinanceModal();
         clearStoredCache();
         await bootHydration(true);
-        showToast(`${connData.bankName || connectorName || 'Banco'} conectado e sincronizado com sucesso!`, 'success');
+        showToast(`Pronto: ${connData.bankName || connectorName || 'banco'} conectado e atualizado.`, 'success');
         return;
       }
       if (st === 'LOGIN_ERROR' || st === 'OUTDATED' || st === 'ERROR') {
@@ -11171,9 +11173,9 @@ ${userName}`;
   async function disconnectConnection(itemId, bankName) {
     if (!itemId) return;
     const okDisconnect = await confirmActionDialog({
-      title: 'Revogar consentimento e desconectar?',
-      message: `A conexão Open Finance com ${bankName || 'esta instituição'} será encerrada e o FiFlow para de sincronizar saldos, faturas e novos lançamentos dela. O histórico já sincronizado permanece na sua conta; para voltar a sincronizar, será preciso conectar e autorizar de novo no banco.`,
-      confirmLabel: 'Revogar e desconectar'
+      title: 'Revogar sua autorização e desconectar?',
+      message: `Você revoga a autorização do ${bankName || 'banco'} e o FiFlow para de atualizar saldos, faturas e novos lançamentos dele. O que já foi importado continua na sua conta; para voltar, é só conectar e autorizar de novo no banco.`,
+      confirmLabel: 'Revogar autorização'
     });
     if (!okDisconnect) return;
     showToast(`Desconectando ${bankName || 'instituição'}...`, 'info');
@@ -11187,7 +11189,7 @@ ${userName}`;
       if (!res.ok) throw new Error(data.error || 'Erro ao desconectar');
       clearStoredCache();
       await bootHydration(true);
-      showToast(`${bankName || 'Banco'} desconectado com sucesso.`);
+      showToast(`Pronto: ${bankName || 'banco'} desconectado e autorização revogada.`);
     } catch (err) {
       showToast(err.message, 'error');
     }
@@ -11250,8 +11252,8 @@ ${userName}`;
     const statusText = document.getElementById('fiflow-of-status-text');
     if (statusText) {
       statusText.textContent = counts.conectadasOpenFinance > 0
-        ? 'Conectado via Open Finance Brasil'
-        : 'Aguardando conexão Open Finance';
+        ? 'Conectado pelo Open Finance — só leitura'
+        : 'Nenhum banco conectado ainda';
     }
 
     // Botões do banner
@@ -11665,11 +11667,11 @@ ${userName}`;
             </div>
             <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Nenhum banco conectado ainda</h4>
             <p class="mt-1 max-w-md text-sm text-bgray-500 dark:text-bgray-50">
-              Conecte sua conta corrente, poupança ou cartões de crédito via Open Finance para sincronizar extratos, saldos e faturas automaticamente.
+              Conecte sua conta ou cartão pelo Open Finance: você autoriza no banco, o FiFlow só lê e atualiza saldos, faturas e lançamentos sozinho. Dá para revogar aqui quando quiser.
             </p>
             <button type="button" class="fiflow-empty-connect-btn mt-6 flex items-center gap-2 rounded-xl bg-success-300 px-6 py-3 text-sm font-bold text-white transition hover:bg-success-400 shadow-sm">
               <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-              <span>+ Conectar Meu Primeiro Banco</span>
+              <span>+ Conectar meu primeiro banco</span>
             </button>
           </div>
         `;
@@ -11710,19 +11712,19 @@ ${userName}`;
             : (inst.hasError ? 'bg-error-50 text-error-300' : 'bg-success-50 text-success-300 dark:bg-success-300/10');
 
           const subtitleText = inst.isManual
-            ? 'Conta manual • Sem conexão Open Finance'
-            : 'Open Finance Brasil • Somente leitura';
+            ? 'Você cadastrou • sem conexão com o banco'
+            : 'Open Finance • só leitura, nunca movimenta seu dinheiro';
 
           const metadataRowsHtml = inst.isManual
             ? `<div class="mt-2.5 space-y-1 text-xs text-bgray-500 dark:text-bgray-50">
-                 <p>Origem: <strong class="text-bgray-900 dark:text-white">Controle manual</strong></p>
-                 <p>Atualização: <strong class="text-bgray-900 dark:text-white">Via lançamento ou arquivo OFX/CSV</strong></p>
-                 <p class="pt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">Trava anti-duplicidade: Open Finance indisponível para contas manuais.</p>
+                 <p>Origem: <strong class="text-bgray-900 dark:text-white">Você cadastrou</strong></p>
+                 <p>Atualização: <strong class="text-bgray-900 dark:text-white">Quando você lança ou importa OFX/CSV</strong></p>
+                 <p class="pt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">Para não duplicar lançamento, conta cadastrada à mão não conecta pelo Open Finance.</p>
                </div>`
             : `<div class="mt-2.5 space-y-1 text-xs text-bgray-500 dark:text-bgray-50">
-                 <p>Última sincronização: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.lastSyncFormatted)}</strong></p>
-                 <p>Validade do consentimento: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.expiresFormatted)}</strong></p>
-                 ${inst.lastError ? `<p class="text-error-300 font-semibold">Último erro: ${escapeHtml(inst.lastError)}</p>` : ''}
+                 <p>Última atualização: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.lastSyncFormatted)}</strong></p>
+                 <p>Você autorizou até: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.expiresFormatted)}</strong></p>
+                 ${inst.lastError ? `<p class="text-error-300 font-semibold">Algo falhou na última atualização: ${escapeHtml(inst.lastError)} Seus dados já importados estão salvos.</p>` : ''}
                </div>`;
 
           const actionsHtml = inst.isManual
@@ -11733,10 +11735,10 @@ ${userName}`;
                  ${linkedAccs.length > 1 ? 'Excluir conta...' : 'Excluir conta'}
                </button>`
             : `<button type="button" class="fiflow-sync-card-btn flex-1 rounded-xl bg-success-300 py-2.5 text-xs font-bold text-white transition hover:bg-success-400 shadow-sm">
-                 Sincronizar
+                 Atualizar agora
                </button>
                <button type="button" class="fiflow-disc-card-btn rounded-xl border border-error-200 px-3 py-2.5 text-xs font-semibold text-error-300 transition hover:bg-error-50 dark:border-error-300/30 dark:hover:bg-error-500/10">
-                 Revogar consentimento
+                 Revogar autorização
                </button>`;
 
           const trustMeta = !inst.isManual && global.FiFlowSelectors?.resolveDataTrustState

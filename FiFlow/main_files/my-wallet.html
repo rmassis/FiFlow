@@ -21,7 +21,7 @@
       <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE=" active" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
       <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
 
-        <!-- @include partials/header.html PAGE_TITLE="Minha Carteira" PAGE_SUBTITLE="Onde está o seu dinheiro hoje" HAS_HEADER_FILTERS="true" -->
+        <!-- @include partials/header.html PAGE_TITLE="Minha Carteira" PAGE_SUBTITLE="Onde está o seu dinheiro hoje — Casa e Negócio, sem misturar" HAS_HEADER_FILTERS="true" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
           <!-- write your code here-->
@@ -90,7 +90,7 @@
                   <p id="fiflow-kpi-networth-val"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Saldo disponível menos faturas abertas
+                    O que sobra depois das faturas abertas
                   </p>
                 </div>
               </div>
@@ -118,7 +118,7 @@
                   <p id="fiflow-kpi-available-val"
                     class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Soma dos saldos em contas bancárias
+                    Somando o saldo de todas as suas contas
                   </p>
                 </div>
               </div>
@@ -146,7 +146,7 @@
                   <p id="fiflow-kpi-bills-val" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">
                     R$ 0,00</p>
                   <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
-                    Total em aberto nos cartões de crédito
+                    Total das faturas ainda não pagas
                   </p>
                 </div>
               </div>
@@ -163,7 +163,7 @@
                   class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                   <div>
                     <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Contas e cartões</h3>
-                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Clique em um item para filtrar os lançamentos
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Toque em uma conta ou cartão para ver os lançamentos dele
                     </p>
                   </div>
                   <span id="fiflow-wallet-list-count"
@@ -182,14 +182,13 @@
                   class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                   <div>
                     <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Faturas nos próximos 30 dias</h3>
-                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Cartões com vencimento informado</p>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Faturas que vencem nos próximos 30 dias</p>
                   </div>
                   <span id="fiflow-upcoming-bills-badge"
                     class="rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-bold text-success-300 dark:bg-success-300/10">0</span>
                 </div>
                 <div id="fiflow-upcoming-bills-list" class="space-y-2.5">
-                  <p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma fatura prevista para os
-                    próximos 30 dias. Conecte seu cartão em Open Finance ou cadastre em Contas a pagar.</p>
+                  <p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma fatura vencendo nos próximos 30 dias. Se faltar um cartão, conecte em Open Finance ou cadastre em Contas a pagar.</p>
                 </div>
               </div>
             </div>
@@ -202,10 +201,10 @@
                   <div>
                     <h3 id="fiflow-wallet-selected-account-title"
                       class="text-xl font-bold text-bgray-900 dark:text-white">
-                      Lançamentos do item selecionado
+                      Lançamentos desta conta ou cartão
                     </h3>
                     <p id="fiflow-wallet-selected-account-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
-                      Selecione uma conta ou cartão ao lado para visualizar os lançamentos.
+                      Escolha uma conta ou cartão ao lado para ver os lançamentos dele.
                     </p>
                   </div>
                   <div class="flex flex-wrap items-center gap-2 shrink-0">
@@ -235,7 +234,7 @@
                         <tr>
                           <td colspan="4"
                             class="py-10 px-4 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
-                            Nenhuma movimentação encontrada para os filtros selecionados.
+                            Nenhum lançamento por aqui com estes filtros. Ajuste os filtros — nada foi apagado.
                           </td>
                         </tr>
                       </tbody>
@@ -269,8 +268,8 @@
               <div class="rounded-lg bg-white p-6 dark:bg-darkblack-600 xl:col-span-5">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                   <div>
-                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Evolução mensal das faturas</h3>
-                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Últimos 6 ciclos por cartão ou consolidado</p>
+                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Como suas faturas mudaram mês a mês</h3>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Últimas 6 faturas, por cartão ou somando todos</p>
                   </div>
                 </div>
                 <div class="relative h-[260px] w-full">
@@ -282,7 +281,7 @@
                 <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                   <div>
                     <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Histórico de faturas</h3>
-                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Clique em uma fatura para ver os lançamentos do ciclo</p>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Toque em uma fatura para ver as compras dela</p>
                   </div>
                 </div>
                 <div class="overflow-x-auto">
@@ -327,7 +326,7 @@
                 <div class="flex items-end justify-between">
                   <div class="flex-1">
                     <p id="fiflow-inst-kpi-remaining" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
-                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Total de parcelas ainda não liquidadas</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Parcelas que ainda faltam pagar</p>
                   </div>
                 </div>
               </div>
@@ -348,7 +347,7 @@
                 <div class="flex items-end justify-between">
                   <div class="flex-1">
                     <p id="fiflow-inst-kpi-next-month" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
-                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Comprometimento previsto em parcelas</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Quanto do próximo mês já está comprometido em parcelas</p>
                   </div>
                 </div>
               </div>
@@ -369,7 +368,7 @@
                 <div class="flex items-end justify-between">
                   <div class="flex-1">
                     <p id="fiflow-inst-kpi-end-month" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">--</p>
-                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Último mês com parcela ativa</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Último mês em que ainda há parcela</p>
                   </div>
                 </div>
               </div>
@@ -379,7 +378,7 @@
               <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                 <div>
                   <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Comprometimento mensal (próximos 6 meses)</h3>
-                  <p class="text-xs text-bgray-500 dark:text-bgray-50">Veja quando as parcelas encerram e liberam espaço no orçamento</p>
+                  <p class="text-xs text-bgray-500 dark:text-bgray-50">Veja quando cada parcela termina e libera espaço no seu mês</p>
                 </div>
               </div>
               <div class="relative h-[240px] w-full">
@@ -391,7 +390,7 @@
               <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
                 <div>
                   <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Compras parceladas ativas</h3>
-                  <p class="text-xs text-bgray-500 dark:text-bgray-50">Parcelamentos cadastrados e detectados automaticamente nas faturas</p>
+                  <p class="text-xs text-bgray-500 dark:text-bgray-50">Parcelamentos que você cadastrou ou que o FiFlow reconheceu nas faturas</p>
                 </div>
               </div>
               <div class="fiflow-installments-table-wrap overflow-x-auto">
@@ -408,7 +407,7 @@
                   </thead>
                   <tbody id="fiflow-installments-tbody">
                     <tr>
-                      <td colspan="6" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhum parcelamento ativo identificado.</td>
+                      <td colspan="6" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhum parcelamento em aberto por aqui. Quando uma compra parcelada aparecer na fatura, ela entra nesta lista.</td>
                     </tr>
                   </tbody>
                 </table>
@@ -615,7 +614,7 @@
           <input type="text" id="fiflowManualBalanceInput" placeholder="0,00"
             class="h-12 w-full rounded-lg border border-bgray-200 bg-bgray-50 px-4 text-base font-bold text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
           <p class="mt-1.5 text-xs text-bgray-500 dark:text-bgray-50">
-            Valor de partida antes dos lançamentos manuais e extratos importados nesta conta.
+            Quanto havia nesta conta antes dos lançamentos que você cadastrou ou importou.
           </p>
         </div>
         <div class="flex justify-end gap-3 pt-2">

@@ -21,7 +21,7 @@
       <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE=" active" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
       <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
 
-        <!-- @include partials/header.html PAGE_TITLE="Categorias e Regras" PAGE_SUBTITLE="Organize categorias por grupo e automatize a classificação" HAS_HEADER_FILTERS="true" -->
+        <!-- @include partials/header.html PAGE_TITLE="Categorias e Regras" PAGE_SUBTITLE="Quem definiu cada categoria: você, uma regra sua ou o FiFlow" HAS_HEADER_FILTERS="true" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
           <!-- Barra de abas e ações padrão -->
@@ -78,7 +78,7 @@
 
               <div id="fiflow-categories-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-6 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 sm:col-span-2 lg:col-span-3">
-                  Carregando categorias...
+                  Carregando suas categorias...
                 </div>
               </div>
             </div>
@@ -108,7 +108,7 @@
                   </div>
                 </div>
                 <p class="text-xs font-medium text-bgray-500 dark:text-bgray-50">
-                  As regras são aplicadas de cima para baixo. Lançamentos editados manualmente nunca são sobrescritos.
+                  Suas regras valem de cima para baixo. O que você definiu à mão nunca é trocado por uma regra.
                 </p>
               </div>
 
@@ -116,16 +116,16 @@
                 <table id="fiflow-rules-table" class="w-full">
                   <thead>
                     <tr class="border-b border-bgray-300 dark:border-darkblack-400">
-                      <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Prioridade</th>
+                      <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Ordem</th>
                       <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Se a descrição contém</th>
-                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Condições extras</th>
-                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Categoria destino</th>
+                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Só quando também…</th>
+                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Vai para a categoria</th>
                       <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
                     </tr>
                   </thead>
                   <tbody id="fiflow-rules-tbody">
                     <tr>
-                      <td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Carregando regras automáticas...</td>
+                      <td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Carregando suas regras...</td>
                     </tr>
                   </tbody>
                 </table>

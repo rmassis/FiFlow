@@ -21,14 +21,14 @@
       <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE=" active" NAV_SETTINGS_ACTIVE="" -->
       <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
 
-        <!-- @include partials/header.html PAGE_TITLE="Conexões Bancárias &amp; Open Finance" PAGE_SUBTITLE="Gerencie suas contas conectadas, acompanhe sincronizações e adicione novas instituições" -->
+        <!-- @include partials/header.html PAGE_TITLE="Seus bancos conectados" PAGE_SUBTITLE="Você autoriza, o FiFlow só lê: veja a última atualização e revogue quando quiser" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
           <!-- Banner de Status & Ações Open Finance -->
           <div id="fiflow-of-status-banner"
             class="mb-8 flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-sm dark:bg-darkblack-600 lg:flex-row lg:items-center lg:justify-between border border-bgray-200 dark:border-darkblack-400">
             <div>
               <div class="flex flex-wrap items-center gap-2.5">
-                <h2 class="text-2xl font-bold text-bgray-900 dark:text-white">Conexões Open Finance Brasil</h2>
+                <h2 class="text-2xl font-bold text-bgray-900 dark:text-white">Seus bancos no Open Finance</h2>
                 <span id="fiflow-conn-count-badge"
                   class="rounded-full bg-success-50 px-3 py-1 text-xs font-bold text-success-300 dark:bg-success-300/10">0
                   bancos ativos</span>
@@ -38,17 +38,17 @@
               </div>
               <p class="mt-2 text-sm text-bgray-500 dark:text-bgray-50">
                 <strong id="fiflow-of-status-text" class="text-success-300">Open Finance Brasil</strong> •
-                Consentimento pelo Open Finance Brasil • Acesso somente leitura • Dados criptografados em trânsito (TLS) e em repouso
+                Você autoriza no seu banco • O FiFlow só lê, nunca movimenta seu dinheiro • Dá para revogar aqui quando quiser
               </p>
             </div>
             <div class="flex flex-wrap items-center gap-3">
               <button type="button" id="fiflowLeakRadarBtn"
                 class="flex items-center gap-2 rounded-xl border border-amber-400/80 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-700 shadow-sm transition hover:bg-amber-100 dark:border-amber-400/30 dark:bg-amber-400/10 dark:text-amber-300 dark:hover:bg-amber-400/20"
-                title="Diagnóstico instantâneo de assinaturas, tarifas e gastos formiga dos últimos 90 dias">
+                title="Veja assinaturas, tarifas e gastos pequenos que se repetem nos últimos 90 dias">
                 <svg class="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
-                <span>Rodar Raio-X de Vazamentos</span>
+                <span>Ver gastos que se repetem</span>
               </button>
               <button type="button" id="fiflowSyncAllBtn"
                 class="flex items-center gap-2 rounded-xl border border-success-300 px-5 py-3 text-sm font-semibold text-success-300 transition hover:bg-success-50 dark:hover:bg-success-300/10">
@@ -57,14 +57,14 @@
                     d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15">
                   </path>
                 </svg>
-                <span>Sincronizar Tudo</span>
+                <span>Atualizar agora</span>
               </button>
               <button type="button" id="fiflowOpenModalAllBtn"
                 class="flex items-center gap-2 rounded-xl bg-success-300 px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-success-400">
                 <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path>
                 </svg>
-                <span>+ Conectar Banco (200+)</span>
+                <span>+ Conectar um banco</span>
               </button>
             </div>
           </div>
@@ -73,9 +73,8 @@
           <div class="mb-10">
             <div class="mb-5 flex items-center justify-between">
               <div>
-                <h3 class="text-xl font-bold text-bgray-900 dark:text-white">Minhas Instituições Conectadas</h3>
-                <p class="text-sm text-bgray-500 dark:text-bgray-50">Contas bancárias e cartões com sincronização ativa
-                  em tempo real</p>
+                <h3 class="text-xl font-bold text-bgray-900 dark:text-white">Bancos conectados</h3>
+                <p class="text-sm text-bgray-500 dark:text-bgray-50">Contas e cartões que você autorizou. Cada card mostra a última atualização e até quando vale a sua autorização.</p>
               </div>
             </div>
             <div id="fiflow-connected-banks-grid" class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
@@ -86,8 +85,8 @@
           <!-- Seção 2: Outras Formas de Integração (Importação Manual por Conta) -->
           <div>
             <div class="mb-5">
-              <h3 class="text-xl font-bold text-bgray-900 dark:text-white">Importação Manual de Extratos</h3>
-              <p class="text-sm text-bgray-500 dark:text-bgray-50">Para contas manuais já cadastradas acima, clique em <strong>Importar OFX ou CSV</strong> no próprio card ou use o botão abaixo para cadastrar uma nova conta manual. Contas conectadas via Open Finance sincronizam automaticamente e não aceitam importação manual para evitar duplicidade. A exportação Excel e os relatórios do IRPF ficam em
+              <h3 class="text-xl font-bold text-bgray-900 dark:text-white">Prefere importar o extrato?</h3>
+              <p class="text-sm text-bgray-500 dark:text-bgray-50">Para uma conta que você cadastrou à mão, use <strong>Importar OFX ou CSV</strong> no card dela ou o botão abaixo. Conta conectada pelo Open Finance atualiza sozinha e não aceita importação manual, para não duplicar lançamento. A exportação Excel e os relatórios do IRPF ficam em
                 <a href="settings.html#documentos" class="font-semibold text-success-300 underline">Configurações &gt; Documentos</a>.
               </p>
             </div>
@@ -104,14 +103,14 @@
                     </div>
                     <div>
                       <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Importação OFX / CSV</h4>
-                      <span class="text-xs text-bgray-500 dark:text-bgray-50">Vinculada por Conta ou Cartão</span>
+                      <span class="text-xs text-bgray-500 dark:text-bgray-50">Você escolhe a conta ou cartão de destino</span>
                     </div>
                   </div>
                   <span
                     class="inline-flex items-center rounded-full bg-bgray-100 px-3 py-1 text-xs font-medium text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Disponível</span>
                 </div>
                 <p class="mb-5 text-sm text-bgray-600 dark:text-bgray-50">
-                  Importe arquivos OFX ou planilhas CSV escolhendo a conta/cartão exato de destino (ou criando uma nova conta manual) com categorização automática e proteção contra duplicidades.
+                  Importe o extrato (OFX ou CSV) para a conta ou cartão certo — ou crie uma conta manual. O FiFlow organiza as categorias e evita lançar a mesma compra duas vezes.
                 </p>
                 <button type="button" id="fiflowOfxImportBtn"
                   class="flex w-full items-center justify-center gap-2 rounded-xl border border-bgray-300 py-3 text-sm font-semibold text-bgray-800 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
@@ -119,7 +118,7 @@
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                       d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path>
                   </svg>
-                  <span>Importar Extrato por Conta (OFX / CSV)</span>
+                  <span>Importar extrato (OFX / CSV)</span>
                 </button>
               </div>
             </div>
