@@ -5413,3 +5413,124 @@ button:focus:not(:focus-visible) {
 #fiflow-rules-table td {
   vertical-align: middle;
 }
+/* ============================================================================
+   FiFlow — Overflow mobile Carteira/Parcelamentos (parcial Fase 1, item 3)
+   Causa: a regra de pílulas acima força white-space:nowrap em
+   #fiflow-wallet-page-header .rounded-full, então o selo longo de contagem
+   ("… efetivados de … (69 previstos)") não quebrava e era cortado na borda
+   (html/body têm overflow-x:clip). E a tabela de Parcelamentos, com 6 colunas
+   dentro de overflow-x-auto sem layout mobile, empurrava Parcela/Saldo/
+   Conclusão para fora da tela.
+   ============================================================================ */
+
+/* Selo de contagem: quebra em duas linhas dentro do card, sem cortar. */
+#fiflow-wallet-page-header > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#fiflow-wallet-page-header #fiflow-wallet-acc-badge {
+  display: inline-block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: break-word;
+  line-height: 1.45;
+  border-radius: 1rem;
+  text-align: left;
+}
+
+@media (max-width: 767px) {
+  /* Parcelamentos: sem rolagem horizontal; cada compra vira um bloco em
+     linhas com rótulos (data-label), valores sempre visíveis. */
+  .fiflow-installments-card {
+    padding: 16px;
+    min-width: 0;
+  }
+
+  .fiflow-installments-table-wrap {
+    overflow-x: visible;
+    max-width: 100%;
+  }
+
+  .fiflow-installments-table,
+  .fiflow-installments-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  /* Cabeçalho só para leitor de tela: os rótulos vão em cada célula. */
+  .fiflow-installments-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .fiflow-installments-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 16px;
+    row-gap: 6px;
+    padding: 14px 0;
+    width: 100%;
+  }
+
+  .fiflow-installments-table tbody td {
+    min-width: 0;
+    padding: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .fiflow-installments-table tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: #9aa2b1;
+    margin-bottom: 2px;
+  }
+
+  /* Estabelecimento ocupa a linha inteira, sem rótulo repetido. */
+  .fiflow-installments-table tbody td:nth-child(1) {
+    grid-column: 1 / -1;
+  }
+
+  .fiflow-installments-table tbody td:nth-child(1)::before {
+    content: none;
+  }
+
+  /* Cartão | Progresso, Parcela | Saldo restante: direita alinhada. */
+  .fiflow-installments-table tbody td:nth-child(3),
+  .fiflow-installments-table tbody td:nth-child(5) {
+    text-align: right;
+    justify-self: end;
+  }
+
+  /* Valores monetários nunca quebram nem cortam. */
+  .fiflow-installments-table tbody td:nth-child(4),
+  .fiflow-installments-table tbody td:nth-child(5) {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Conclusão em linha própria, alinhada à esquerda no mobile. */
+  .fiflow-installments-table tbody td:nth-child(6) {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+
+  /* Linha vazia (colspan): mensagem centralizada, sem rótulo. */
+  .fiflow-installments-table tbody td[colspan] {
+    grid-column: 1 / -1;
+    text-align: center;
+    padding: 24px 8px;
+  }
+
+  .fiflow-installments-table tbody td[colspan]::before {
+    content: none;
+  }
+}

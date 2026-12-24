@@ -13,6 +13,7 @@ test('rótulo único explica 1.712 efetivados de 1.781 (69 previstos)', () => {
   );
   assert.equal(S.buildLancamentosCountLabel(1781, 1781, 0), '1.781 lançamentos efetivados');
   assert.equal(S.formatCountBR(1712), '1.712');
+  assert.equal(S.formatCountBR(1467), '1.467'); // "outros" em Categorias
   assert.equal(S.formatCountBR(69), '69');
 });
 
