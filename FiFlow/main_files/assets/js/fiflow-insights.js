@@ -257,7 +257,7 @@
     const budgetsByCat = new Map();
     for (const b of model.orcamentos || []) {
       if (b && b.categoriaId) {
-        const lim = Number(b.limite || b.valorPlanejado || b.amount || 0);
+        const lim = Number(b.valorLimite || b.limite || b.valorPlanejado || b.amount || 0);
         if (lim > 0) budgetsByCat.set(String(b.categoriaId).trim(), lim);
       }
     }
