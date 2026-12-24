@@ -285,3 +285,49 @@ test('resíduo 3 (raiz): compra de cartão via billId/CREDIT_CARD não vira cont
   const predicted = S.detectRecurringBillsForecast(model, { activePeriod: '2026-12' }, REF);
   assert.ok(!predicted.some((p) => /hostinger/i.test(p.descricao)));
 });
+
+// Resíduo 4 (24/12/2026): código servido era o novo (v2.76, marcadores
+// presentes) e previstas nunca são 'atrasada' — as 5 linhas são ocorrências
+// persistidas cuja transação não estava classificada como cartão no modelo
+// (órfã após reconexão/remoção, tipo fora do vocabulário exato ou débito).
+test('resíduo 4: as 5 compras somem com tx órfã, débito ou tipo credit_card; contas reais ficam', () => {
+  const compras = [
+    ['DECOLAR', '2026-12-01', 91.97], ['AMAZONMKTPLC*LOIBRASIL', '2026-12-02', 56.45],
+    ['DM hostingercomb', '2026-12-03', 62.31], ['LANCHONETE E CONVEN', '2026-12-04', 12.10],
+    ['STP*riseguide.com', '2026-12-04', 167.99]
+  ];
+  const contasPagar = [
+    ...compras.map((c, i) => ({ id: `cp4-${i}`, descricao: c[0], valor: c[2], vencimento: c[1], recorrencia: 'unica', categoriaId: 'Compras', contaId: '', status: 'aberta' })),
+    { id: 'cp4-escola', descricao: 'Escola', valor: 500, vencimento: '2026-12-05', recorrencia: 'mensal', categoriaId: 'Educação', contaId: 'acc-inter', status: 'aberta', pagamentosPorData: { '2026-12-05': 'paga' } },
+    { id: 'cp4-energia', descricao: 'Fatura de energia Equatorial', valor: 91.97, vencimento: '2026-12-15', recorrencia: 'unica', categoriaId: 'Moradia', contaId: 'acc-inter', status: 'aberta' },
+    { id: 'cp4-seguro', descricao: 'Seguro do carro', valor: 210, vencimento: '2026-12-08', recorrencia: 'unica', categoriaId: 'Seguros', contaId: '', status: 'aberta' }
+  ];
+  const cenarios = [
+    // Tx órfã no formato do sync (sem accountType, operationType OUTROS)
+    { accounts: [{ id: 'acc-inter', name: 'Conta Inter', bank: 'Inter', type: 'checking' }],
+      transactions: compras.map((c, i) => ({ id: `o${i}`, accountId: 'acc-removida', date: c[1], amount: c[2], description: c[0], cat: 'Compras', status: 'Liquidado', openFinance: true, operationType: 'OUTROS', billId: null })) },
+    // Compra no débito (conta corrente)
+    { accounts: [{ id: 'acc-inter', name: 'Conta Inter', bank: 'Inter', type: 'checking' }],
+      transactions: compras.map((c, i) => ({ id: `d${i}`, accountId: 'acc-inter', date: c[1], amount: -c[2], description: c[0], cat: 'Compras', status: 'Liquidado', openFinance: true, operationType: 'OUTROS' })) },
+    // Conta com tipo fora do vocabulário exato
+    { accounts: [{ id: 'acc-cc', name: 'Cartão', bank: 'Inter', type: 'credit_card' }, { id: 'acc-inter', name: 'Conta Inter', bank: 'Inter', type: 'checking' }],
+      transactions: compras.map((c, i) => ({ id: `e${i}`, accountId: 'acc-cc', date: c[1], amount: c[2], description: c[0], cat: 'Compras', status: 'Liquidado', openFinance: true, operationType: 'OUTROS' })) }
+  ];
+  for (const cenario of cenarios) {
+    const store = { ...cenario, contasPagar,
+      transactions: [...cenario.transactions, { id: 'tx-escola4', accountId: 'acc-inter', date: '2026-12-05', amount: -500, description: 'Escola Municipal', cat: 'Educação', status: 'Liquidado' }] };
+    const model = S.buildNormalizedModel(store, REF);
+    const occ = S.getContasPagarOcorrencias(model, { periodo: '2026-12' }, REF);
+    assert.equal(occ.filter((o) => o.status === 'atrasada').length, 2); // energia + seguro
+    assert.ok(occ.some((o) => o.descricao === 'Escola' && o.status === 'paga'));
+    const kpis = S.selectContasPagarKPIs(model, '2026-12', REF);
+    assert.equal(kpis.atrasadas, 301.97);
+    assert.equal(kpis.pago, occ.filter((o) => o.status === 'paga').reduce((s, o) => s + o.valor, 0));
+  }
+  // Sem transação correspondente, mas item com evidência de cartão no cadastro
+  const store = { accounts: [], transactions: [], contasPagar: compras.map((c, i) => ({
+    id: `cp4e-${i}`, descricao: c[0], valor: c[2], vencimento: c[1], recorrencia: 'unica',
+    categoriaId: 'Compras', contaId: '', status: 'aberta', operationType: 'CREDIT_CARD' })) };
+  const occ = S.getContasPagarOcorrencias(S.buildNormalizedModel(store, REF), { periodo: '2026-12' }, REF);
+  assert.equal(occ.length, 0);
+});

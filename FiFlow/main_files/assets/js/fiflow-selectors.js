@@ -86,7 +86,9 @@
 
   function mapContaTipo(acc) {
     const raw = String(acc?.tipo || acc?.type || 'corrente').toLowerCase();
-    if (raw === 'credit' || raw === 'cartao') return 'cartao';
+    // Resíduo 4: variantes reais de tipo ('credit_card', 'cartao_credito',
+    // 'CREDIT') caíam em 'corrente' e a compra perdia a identidade de cartão.
+    if (raw.includes('credit') || raw.includes('cartao') || raw.includes('cartão')) return 'cartao';
     if (raw === 'savings' || raw === 'poupanca') return 'poupanca';
     if (raw === 'investment' || raw === 'investimento') return 'investimento';
     return 'corrente';
@@ -215,11 +217,23 @@
   // restaura a exibição.
   function isCardPurchaseTx(l, contaById) {
     if (!l) return false;
-    if (l.accountType === 'credit') return true;
-    if (contaById && contaById.get(String(l.contaId || ''))?.tipo === 'cartao') return true;
+    const accType = String(l.accountType || l.account_type || '').toLowerCase();
+    if (accType.includes('credit') || accType.includes('cartao') || accType.includes('cartão')) return true;
+    if (contaById && contaById.get(String(l.contaId || l.accountId || ''))?.tipo === 'cartao') return true;
     if (l.billId || l.creditCardMetadata?.billId) return true;
-    const op = String(l.operationType || '').toUpperCase();
+    const op = String(l.operationType || l.paymentMethod || l.paymentData?.paymentMethod || '').toUpperCase();
     return op.includes('CARTAO') || op.includes('CREDIT');
+  }
+
+  // Resíduo 4: evidência de cartão gravada no próprio item de contas a pagar
+  // (criado a partir da compra). A normalização descartava esses campos, então
+  // item sem transação correspondente nunca reconciliava.
+  function itemHasCardEvidence(item) {
+    if (!item) return false;
+    if (item.billId || item.creditCardMetadata?.billId) return true;
+    const markers = [item.accountType, item.operationType, item.paymentMethod, item.origem, item.source]
+      .map((v) => String(v || '').toUpperCase()).join(' ');
+    return markers.includes('CARTAO') || markers.includes('CREDIT');
   }
 
   function merchantTokens(descricao) {
@@ -246,7 +260,7 @@
     });
   }
 
-  function isIndividualCardPurchaseDuplicate(item, occDate, cardPurchasesByValor, cardPurchaseIds) {
+  function isIndividualCardPurchaseDuplicate(item, occDate, cardPurchasesByValor, cardPurchaseIds, launchedExpensesByValor, occStatus) {
     if (!item || !occDate) return false;
     const descFold = foldSearchText(item.descricao);
     // Fatura/pagamento de fatura é a conta real do cartão, não compra
@@ -255,6 +269,10 @@
     // Vínculo direto item -> transação de cartão: evidência estrutural
     // máxima, dispensa casamento de nome/valor/data.
     if (item.transacaoId && cardPurchaseIds && cardPurchaseIds.has(String(item.transacaoId))) return true;
+    // Item que nasceu da compra no cartão (evidência no próprio cadastro):
+    // nunca é conta a pagar, mesmo sem transação correspondente no modelo
+    // (conta removida/reconectada, compra fora da janela sincronizada).
+    if (itemHasCardEvidence(item)) return true;
     const itemTokens = merchantTokens(item.descricao);
     if (itemTokens.length === 0) return false;
     const occParts = parseIsoDayParts(occDate);
@@ -283,6 +301,35 @@
       const txTokens = merchantTokens(txDesc);
       const matched = itemTokens.filter((t) => merchantTokenMatches(t, txTokens, txHay)).length;
       if (matched >= 1 && matched / itemTokens.length >= 0.5) return true;
+    }
+    // Resíduo 4 (prova no app real): código servido era o novo, previstas
+    // nunca são 'atrasada' e lista/KPI usam esta mesma função — logo as 5
+    // linhas são ocorrências persistidas cuja transação correspondente não
+    // estava classificada como cartão no modelo (órfã após reconexão/remoção
+    // de conta — o sync não gravava accountType na transação —, conta com
+    // tipo fora do vocabulário exato, ou compra no débito). Casamento exato
+    // com despesa já lançada no extrato (mesmo valor ao centavo, comerciante
+    // compatível, data próxima) é evidência de que já foi lançada/paga:
+    // duplicar como 'atrasada' é o erro. Ocorrência 'paga' é preservada
+    // (conta real paga continua na lista e no KPI Pago).
+    if (occStatus !== 'paga' && launchedExpensesByValor) {
+      const launched = launchedExpensesByValor.get(Math.round(round2(item.valor) * 100)) || [];
+      for (const tx of launched) {
+        const txParts = parseIsoDayParts(tx.data);
+        if (!txParts) continue;
+        if (!item.vencimentoAusente) {
+          const diffDays = Math.abs(Math.round((txParts.ms - occParts.ms) / 86400000));
+          const samePeriod = txParts.iso.slice(0, 7) === occDate.slice(0, 7);
+          const dateOk = item.recorrencia === 'mensal' ? (samePeriod || diffDays <= 15) : diffDays <= 45;
+          if (!dateOk) continue;
+        }
+        const txDesc = tx.descricao || tx.description || '';
+        const txHay = foldSearchText(`${txDesc} ${cleanMerchantDescription(txDesc)} ${tx.merchantName || ''}`);
+        if (!txHay) continue;
+        const txTokens = merchantTokens(txDesc);
+        const matched = itemTokens.filter((t) => merchantTokenMatches(t, txTokens, txHay)).length;
+        if (matched >= 1 && matched / itemTokens.length >= 0.5) return true;
+      }
     }
     return false;
   }
@@ -527,7 +574,7 @@
       if (!t || t.isDemo) continue;
       const contaId = String(t.contaId || t.accountId || '');
       const acc = rawAccById.get(contaId);
-      const isCard = acc ? mapContaTipo(acc) === 'cartao' : (t.accountType === 'credit');
+      const isCard = (acc ? mapContaTipo(acc) === 'cartao' : false) || isCardPurchaseTx(t, null);
       const data = String(t.data || t.dateStr || t.date || t.period || '').slice(0, 10);
       const periodo = String(t.period || data.slice(0, 7) || '');
 
@@ -601,7 +648,7 @@
         accountName: acc?.name || t.accountName || acc?.bank || 'Conta',
         bankName: acc?.bank || acc?.institution || t.bankName || 'Instituição',
         bankColor: acc?.color || t.bankColor || '#1A202C',
-        accountType: isCard ? 'credit' : (acc?.type || 'checking')
+        accountType: isCard ? 'credit' : (t.accountType || acc?.type || 'checking')
       });
     }
 
@@ -794,7 +841,14 @@
           // (hoje, rolante) e não pode barrar a reconciliação de compra de
           // cartão; o vínculo direto com a transação também é preservado.
           vencimentoAusente: !vencimentoRaw,
-          transacaoId: String(item.transactionId || item.transacaoId || item.lancamentoId || item.txId || '').trim()
+          transacaoId: String(item.transactionId || item.transacaoId || item.lancamentoId || item.txId || '').trim(),
+          // Resíduo 4: preserva evidência de cartão do cadastro (era descartada)
+          accountType: item.accountType || item.account_type || '',
+          operationType: item.operationType || '',
+          paymentMethod: item.paymentMethod || item.paymentData?.paymentMethod || '',
+          billId: item.billId || item.creditCardMetadata?.billId || null,
+          origem: item.origem || '',
+          source: item.source || ''
         };
       });
 
@@ -1573,6 +1627,22 @@
         cardPurchasesByValor.get(key).push(l);
       }
     }
+    // Despesas já lançadas no extrato (qualquer conta): evidência de
+    // lançamento/pagamento para o fallback do resíduo 4. Receita,
+    // transferência e pagamento de fatura não contam.
+    const launchedExpensesByValor = new Map();
+    for (const l of model.lancamentos || []) {
+      // Órfã (conta removida): compra de cartão tem amount positivo e a
+      // normalização a classifica como receita sem a conta — continua sendo
+      // evidência de compra lançada.
+      const orphanTx = !contaById.has(String(l.contaId || ''));
+      if ((l.tipo !== 'despesa' && !orphanTx) || l.status !== 'efetivado' || l.isTransfer) continue;
+      if (isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat)) continue;
+      if (!(round2(l.valor) > 0)) continue;
+      const key = Math.round(round2(l.valor) * 100);
+      if (!launchedExpensesByValor.has(key)) launchedExpensesByValor.set(key, []);
+      launchedExpensesByValor.get(key).push(l);
+    }
     const itemById = new Map((model.contasPagar || []).map((cp) => [String(cp.id), cp]));
 
     const filterPeriodo = options.periodo && options.periodo !== 'all' ? String(options.periodo) : null;
@@ -1583,7 +1653,7 @@
     return ocorrencias
       .filter((o) => {
         if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
-        if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds)) return false;
+        if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds, launchedExpensesByValor, o.status)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
