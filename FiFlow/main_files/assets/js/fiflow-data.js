@@ -2721,13 +2721,18 @@
           vaultEl = row.querySelector('#fiflow-ai-savings-vault');
         }
         if (vaultEl) {
-          // Cofre exibe só economia confirmada registrada (savingsVault /
-          // savings_vault). Saldos antigos em localStorage
-          // (fiFlow_savings_vault, fiflow_confirmed_ai_savings_v1) podem
-          // conter créditos fictícios de regras aprovadas e não são mais
-          // exibidos nem apagados (sem migração destrutiva).
+          // Cofre exibe só economia confirmada explicitamente pelo usuário
+          // (botão "Marcar como Cancelado / Economizado"), identificada pela
+          // procedência gravada pelo servidor em resolution_details.
+          // Registros antigos de savingsVault/savings_vault sem essa marca
+          // (ex.: saldo fictício de R$ 670,80) e saldos de localStorage
+          // (fiFlow_savings_vault, fiflow_confirmed_ai_savings_v1) não são
+          // exibidos nem apagados: migração por filtro, segura e idempotente.
           const storeVaultSum = (Array.isArray(store?.savingsVault) ? store.savingsVault : [])
-            .reduce((acc, item) => acc + (Number(item?.annualized_amount) || 0), 0);
+            .filter((item) => item?.status !== 'reverted'
+              && (item?.resolution_details?.provenance === 'explicit_user_confirmation_v1'
+                || item?.resolutionDetails?.provenance === 'explicit_user_confirmation_v1'))
+            .reduce((acc, item) => acc + (Number(item?.annualized_amount ?? item?.annualizedAmount) || 0), 0);
           const val = storeVaultSum;
           vaultEl.textContent = formatBRL(val);
 
@@ -4722,14 +4727,12 @@ ${userName}`;
       markSavedBtn.onclick = async () => {
         const savedAmount = Math.max(0.01, Number(effectiveLeak.annualImpact || (effectiveLeak.amount * 12)) || 0);
 
-        const currentVault = Number(localStorage.getItem('fiFlow_savings_vault') || localStorage.getItem('fiflow_savings_vault') || 0);
-        const nextVault = Math.round((currentVault + savedAmount) * 100) / 100;
-        localStorage.setItem('fiFlow_savings_vault', String(nextVault));
-        localStorage.setItem('fiflow_savings_vault', String(nextVault));
-
-        // Persistência relacional direta no Supabase (tabela savings_vault)
+        // Sem acumular saldos antigos de localStorage (podem conter crédito
+        // fictício): o total exibido é só o retornado pelo servidor, que
+        // soma apenas economias com confirmação explícita registrada.
+        let serverVaultTotal = null;
         try {
-          fetch('/api/oaas', {
+          const resp = await fetch('/api/oaas', {
             method: 'POST',
             headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify({
@@ -4746,30 +4749,20 @@ ${userName}`;
                 date: tx.date
               }
             })
-          }).then(r => r.json()).then(data => {
-            if (data?.totalAnnualized) {
-              localStorage.setItem('fiflow_savings_vault', String(data.totalAnnualized));
-              localStorage.setItem('fiFlow_savings_vault', String(data.totalAnnualized));
-              const vel = document.getElementById('fiflow-ai-savings-vault');
-              if (vel) vel.textContent = formatBRL(data.totalAnnualized);
-            }
-          }).catch(() => { });
+          });
+          const data = await resp.json().catch(() => null);
+          if (resp.ok && data?.totalAnnualized !== undefined) {
+            serverVaultTotal = Number(data.totalAnnualized) || 0;
+          }
         } catch { }
 
-        if (global.FiFlowInsights?.addConfirmedAiSavings) {
-          global.FiFlowInsights.addConfirmedAiSavings(savedAmount, `Cancelamento de ${effectiveLeak.cleanName} (${effectiveLeak.categoryLabel})`);
-        } else {
-          const curAi = Number(localStorage.getItem('fiflow_confirmed_ai_savings_v1') || 0);
-          localStorage.setItem('fiflow_confirmed_ai_savings_v1', String(Math.round((curAi + savedAmount) * 100) / 100));
-        }
-
         window.dispatchEvent(new CustomEvent('fiflow:ai-savings-updated', {
-          detail: { total: nextVault, amount: savedAmount, item: tx, leak: effectiveLeak }
+          detail: { total: serverVaultTotal, amount: savedAmount, item: tx, leak: effectiveLeak }
         }));
 
         const vaultEl = document.getElementById('fiflow-ai-savings-vault');
-        if (vaultEl) {
-          vaultEl.textContent = formatBRL(nextVault);
+        if (vaultEl && serverVaultTotal !== null) {
+          vaultEl.textContent = formatBRL(serverVaultTotal);
         }
 
         showToast(`🎉 Economia de ${formatBRL(savedAmount)}${effectiveLeak.isRecurrent ? '/ano' : ''} garantida no seu Cofre FiFlow!`, 'success');

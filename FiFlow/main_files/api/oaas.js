@@ -18,6 +18,30 @@ function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
 }
 
+// Só conta como economia do Cofre o registro criado a partir da confirmação
+// explícita do usuário ("Marcar como Cancelado / Economizado"), marcado pelo
+// servidor com esta procedência. Registros antigos sem a marca (ex.: saldo
+// fictício de R$ 670,80 em savingsVault/savings_vault) são preservados, mas
+// não exibidos nem somados: migração por filtro, segura e idempotente.
+const VAULT_PROVENANCE = 'explicit_user_confirmation_v1';
+
+function isConfirmedVaultEntry(item) {
+  if (!item || item.status === 'reverted') return false;
+  const details = item.resolution_details || item.resolutionDetails || {};
+  return details.provenance === VAULT_PROVENANCE;
+}
+
+function vaultEntryAnnualized(item) {
+  return Number(item?.annualized_amount ?? item?.annualizedAmount
+    ?? ((Number(item?.monthly_amount ?? item?.monthlyAmount ?? item?.amount) || 0) * 12)) || 0;
+}
+
+function confirmedVaultTotal(items) {
+  return round2((Array.isArray(items) ? items : [])
+    .filter(isConfirmedVaultEntry)
+    .reduce((s, v) => s + vaultEntryAnnualized(v), 0));
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -90,7 +114,8 @@ export default async function handler(req, res) {
 
       // 2. View: Cofre de Economia (savings_vault)
       if (view === 'vault') {
-        let vaultItems = Array.isArray(store.savingsVault) ? [...store.savingsVault] : [];
+        const storeItems = Array.isArray(store.savingsVault) ? [...store.savingsVault] : [];
+        let vaultItems = storeItems;
         const dbRes = await supabaseRequest(
           `/savings_vault?user_id=eq.${encodeURIComponent(user.id)}&order=confirmed_at.desc&limit=100`
         );
@@ -101,11 +126,15 @@ export default async function handler(req, res) {
           }
         }
 
-        const totalAnnualized = round2(
-          vaultItems
-            .filter(v => v.status !== 'reverted')
-            .reduce((s, v) => s + (Number(v.annualized_amount || v.annualizedAmount || (Number(v.monthly_amount || v.amount || 0) * 12)) || 0), 0)
-        );
+        // Total só de economias com confirmação explícita, unindo store e
+        // tabela sem contar duas vezes o mesmo registro (vault_entry_id).
+        const confirmedById = new Map();
+        for (const item of [...storeItems, ...vaultItems].filter(isConfirmedVaultEntry)) {
+          const details = item.resolution_details || item.resolutionDetails || {};
+          const key = details.vault_entry_id || item.id || `${item.title}|${item.confirmed_at || item.confirmedAt || ''}|${vaultEntryAnnualized(item)}`;
+          if (!confirmedById.has(key)) confirmedById.set(key, item);
+        }
+        const totalAnnualized = confirmedVaultTotal([...confirmedById.values()]);
         const totalMonthly = round2(totalAnnualized / 12);
 
         return res.status(200).json({
@@ -176,31 +205,49 @@ export default async function handler(req, res) {
       const mAmount = round2(monthlyAmount || 0);
       const aAmount = round2(annualizedAmount || (mAmount * 12));
 
+      store.savingsVault = Array.isArray(store.savingsVault) ? store.savingsVault : [];
+
+      // Idempotente: confirmar de novo a mesma cobrança não credita duas vezes.
+      const sourceTxId = sourceTransactionId ? Number(sourceTransactionId) : null;
+      const alreadyConfirmed = sourceTxId
+        ? store.savingsVault.find(v => isConfirmedVaultEntry(v)
+          && Number(v.source_transaction_id ?? v.sourceTransactionId) === sourceTxId
+          && v.title === String(title).slice(0, 200))
+        : null;
+      if (alreadyConfirmed) {
+        return res.status(200).json({
+          success: true,
+          item: alreadyConfirmed,
+          totalAnnualized: confirmedVaultTotal(store.savingsVault),
+          alreadyConfirmed: true
+        });
+      }
+
+      const vaultEntryId = `vault_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const vaultEntry = {
-        id: `vault_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        id: vaultEntryId,
         user_id: user.id,
-        source_transaction_id: sourceTransactionId ? Number(sourceTransactionId) : null,
+        source_transaction_id: sourceTxId,
         title: String(title).slice(0, 200),
         category_name: categoryName || 'Outros',
         monthly_amount: mAmount,
         annualized_amount: aAmount,
         action_type: actionType || 'subscription_cancel',
         status: 'confirmed',
-        resolution_details: details || {},
+        resolution_details: {
+          ...(details && typeof details === 'object' ? details : {}),
+          provenance: VAULT_PROVENANCE,
+          vault_entry_id: vaultEntryId
+        },
         confirmed_at: new Date().toISOString()
       };
 
-      store.savingsVault = Array.isArray(store.savingsVault) ? store.savingsVault : [];
       store.savingsVault.unshift(vaultEntry);
       store.savingsVault = store.savingsVault.slice(0, 100);
 
       await persistFullUserDataToSupabase(user, store);
 
-      const totalAnnualized = round2(
-        store.savingsVault
-          .filter(v => v.status !== 'reverted')
-          .reduce((s, v) => s + (Number(v.annualized_amount || v.annualizedAmount || 0) || 0), 0)
-      );
+      const totalAnnualized = confirmedVaultTotal(store.savingsVault);
 
       return res.status(200).json({
         success: true,
