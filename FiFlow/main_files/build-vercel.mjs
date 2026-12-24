@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '2.83';
+const ASSET_VERSION = '2.84';
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -91,7 +91,10 @@ const HASH_ROUTER_SCRIPT = `
         'integracoes': 'integrations.html',
         'configuracoes': 'settings.html',
         'perfil': 'settings.html',
-        'notificacoes': 'notifications.html'
+        'notificacoes': 'notifications.html',
+        'hoje': 'index.html',
+        'casa': 'espaco.html?espaco=casa',
+        'negocio': 'espaco.html?espaco=negocio'
       };
       if (map[clean]) {
         window.location.replace(map[clean] + search);
