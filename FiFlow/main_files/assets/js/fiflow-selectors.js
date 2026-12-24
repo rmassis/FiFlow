@@ -3394,25 +3394,59 @@
 
     const itemsMap = new Map();
 
+    // Dedupe entre origens: o mesmo parcelamento pode vir como grupo
+    // explícito, detecção "X/Y" e cluster de fatura futura (ex.: MOVIDA
+    // aparecia duas vezes e dobrava o saldo). Mesmo cartão + mesmo
+    // estabelecimento (grafia dobrada/contida) + mesmo valor de parcela
+    // é o mesmo parcelamento; a origem mais confiável (explícito >
+    // detectado > fatura futura) é a que fica.
+    const foldName = (v) => foldSearchText(v);
+    const isSameInstallment = (existing, cartaoId, estabelecimento, valorParcela) => {
+      if (String(existing.cartaoId || '') !== String(cartaoId || '')) return false;
+      const a = foldName(existing.estabelecimento);
+      const b = foldName(estabelecimento);
+      if (!a || !b) return false;
+      const sameName = a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b));
+      if (!sameName) return false;
+      const va = Number(existing.valorParcela) || 0;
+      const vb = Number(valorParcela) || 0;
+      return va > 0 && vb > 0 && Math.abs(va - vb) <= Math.max(0.02, va * 0.01);
+    };
+    const alreadyListed = (cartaoId, estabelecimento, valorParcela) =>
+      Array.from(itemsMap.values()).some((it) => isSameInstallment(it, cartaoId, estabelecimento, valorParcela));
+
     // 1. Grupos explícitos (store.installmentGroups)
     for (const g of model.gruposParcela || []) {
       const acc = accById.get(String(g.contaId));
       const totalParcelas = Math.max(2, Number(g.totalParcelas) || 2);
       const parcelas = Array.isArray(g.parcelas) ? g.parcelas : [];
-      const paidOrCurrent = parcelas.filter((p) => p.status === 'efetivado' || (p.data && p.data <= today.iso));
-      const latestPaid = paidOrCurrent[paidOrCurrent.length - 1] || parcelas[0] || null;
-      const parcelaAtual = latestPaid?.numeroParcela
-        ? Number(latestPaid.numeroParcela)
-        : Math.min(totalParcelas, paidOrCurrent.length || 1);
+      // Parcela paga = efetivada até hoje, sem contar o mesmo número duas
+      // vezes. Sem nenhuma paga, parcelaAtual é 0 (antes assumia 1 e o
+      // saldo restante perdia uma parcela).
+      const paidByNumero = new Map();
+      for (const p of parcelas) {
+        if (p.status !== 'efetivado' || (p.data && p.data > today.iso)) continue;
+        const numero = Number(p.numeroParcela) || (paidByNumero.size + 1);
+        if (!paidByNumero.has(numero)) paidByNumero.set(numero, p);
+      }
+      const paidList = Array.from(paidByNumero.values())
+        .sort((a, b) => (Number(a.numeroParcela) || 0) - (Number(b.numeroParcela) || 0));
+      const latestPaid = paidList[paidList.length - 1] || null;
+      const parcelaAtual = latestPaid
+        ? Math.min(totalParcelas, Math.max(...paidList.map((p) => Number(p.numeroParcela) || 0), paidList.length))
+        : 0;
       const parcelasRestantes = Math.max(0, totalParcelas - parcelaAtual);
-      const valorParcela = round2(g.valorParcela || latestPaid?.valor || 0);
+      const valorParcela = round2(g.valorParcela || latestPaid?.valor || parcelas[0]?.valor || 0);
       if (valorParcela <= 0) continue;
 
       const basePeriod = (latestPaid?.period && /^\d{4}-\d{2}$/.test(latestPaid.period))
         ? latestPaid.period
-        : ((g.primeiraData && /^\d{4}-\d{2}/.test(g.primeiraData)) ? addMonthsToPeriod(g.primeiraData.slice(0, 7), parcelaAtual - 1) : today.period);
+        : ((g.primeiraData && /^\d{4}-\d{2}/.test(g.primeiraData))
+          ? addMonthsToPeriod(g.primeiraData.slice(0, 7), Math.max(0, parcelaAtual - 1))
+          : today.period);
       const mesConclusao = addMonthsToPeriod(basePeriod, parcelasRestantes);
       const estClean = cleanBankDescription(g.descricao || 'Compra parcelada').cleanName || g.descricao;
+      if (alreadyListed(g.contaId, estClean, valorParcela)) continue;
       const key = `${g.contaId}::${estClean.toLowerCase()}::${totalParcelas}`;
 
       itemsMap.set(key, {
@@ -3450,25 +3484,34 @@
 
     for (const [key, list] of detectedGroups.entries()) {
       if (itemsMap.has(key)) continue;
-      const realizedList = list
-        .filter((e) => e.tx.status === 'efetivado' && (!e.tx.data || e.tx.data <= today.iso))
+      // Mesmo número de parcela lançado duas vezes (reconexão/duplicidade
+      // de fatura) não pode inflar restantes nem saldo: fica uma por número.
+      const dedupeByNumero = (entries) => {
+        const byNumero = new Map();
+        for (const e of entries) {
+          if (!byNumero.has(e.info.current)) byNumero.set(e.info.current, e);
+        }
+        return Array.from(byNumero.values());
+      };
+      const realizedList = dedupeByNumero(list
+        .filter((e) => e.tx.status === 'efetivado' && (!e.tx.data || e.tx.data <= today.iso)))
         .sort((a, b) => (b.info.current - a.info.current) || String(b.tx.data).localeCompare(String(a.tx.data)));
-      const futureList = list
-        .filter((e) => e.tx.status === 'previsto' || (e.tx.data && e.tx.data > today.iso))
-        .sort((a, b) => (a.info.current - b.info.current) || String(a.tx.data).localeCompare(String(b.tx.data)));
-
       const totalParcelas = Math.max(...list.map((e) => e.info.total));
-      const parcelaAtual = realizedList.length > 0
-        ? realizedList[0].info.current
-        : Math.max(0, (futureList[0]?.info.current || 1) - 1);
-      const parcelasRestantes = Math.max(futureList.length, totalParcelas - parcelaAtual);
+      const parcelaAtual = realizedList.length > 0 ? realizedList[0].info.current : 0;
+      // Restantes sai da conta paga/total — não do tamanho da lista futura,
+      // que pode trazer duplicadas ou parcelas já pagas como "previsto".
+      const parcelasRestantes = Math.max(0, totalParcelas - parcelaAtual);
       if (parcelasRestantes <= 0) continue;
+      const futureList = dedupeByNumero(list
+        .filter((e) => (e.tx.status === 'previsto' || (e.tx.data && e.tx.data > today.iso)) && e.info.current > parcelaAtual))
+        .sort((a, b) => (a.info.current - b.info.current) || String(a.tx.data).localeCompare(String(b.tx.data)));
 
       const refEntry = realizedList[0] || futureList[0] || list[0];
       const tx = refEntry.tx;
       const acc = accById.get(String(tx.contaId));
       const valorParcela = round2(tx.valor || 0);
       if (valorParcela <= 0) continue;
+      if (alreadyListed(tx.contaId, refEntry.estClean, valorParcela)) continue;
 
       const futureByMes = {};
       let futureSum = 0;
@@ -3541,9 +3584,17 @@
       if (!futureCreditClusters.has(cKey)) futureCreditClusters.set(cKey, []);
       futureCreditClusters.get(cKey).push({ tx: l, period: p, val, estClean });
     }
-    for (const [cKey, fList] of futureCreditClusters.entries()) {
+    for (const [cKey, rawFList] of futureCreditClusters.entries()) {
+      // Uma parcela por mês: o mesmo lançamento futuro duplicado na fatura
+      // não vira duas parcelas restantes.
+      const byPeriod = new Map();
+      for (const fe of rawFList) {
+        if (!byPeriod.has(fe.period)) byPeriod.set(fe.period, fe);
+      }
+      const fList = Array.from(byPeriod.values());
       fList.sort((a, b) => a.period.localeCompare(b.period));
       const first = fList[0];
+      if (alreadyListed(first.tx.contaId, first.estClean, first.val)) continue;
       const acc = accById.get(String(first.tx.contaId));
       const futureByMes = {};
       let saldoRestante = 0;
@@ -3563,11 +3614,13 @@
         cartaoNome: acc?.nome || first.tx.accountName || 'Cartão',
         bancoNome: acc?.bankLabel || first.tx.bankName || 'Instituição',
         cor: acc?.color || first.tx.bankColor || '#FF7A00',
-        parcelaAtual: 1,
-        totalParcelas: Math.max(2, parcelasRestantes),
+        // Só as parcelas futuras são conhecidas: pagas/total/total da
+        // compra são desconhecidos (null), não "1/N" com total = saldo.
+        parcelaAtual: null,
+        totalParcelas: null,
         parcelasRestantes,
         valorParcela: first.val,
-        valorTotal: saldoRestante,
+        valorTotal: null,
         saldoRestante,
         ultimoMesLancado: today.period,
         futureByMes,
