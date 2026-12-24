@@ -78,6 +78,7 @@
         out.innerHTML = `
           <h3 class="font-bold">Prévia de recategorização — nada foi alterado</h3>
           ${preview.scope ? `<p class="mt-1">${esc(preview.scope.label)}</p>` : ''}
+          ${preview.baseFingerprint ? `<p class="mt-1">Versão da base: <code>${esc(preview.baseFingerprint)}</code> — se a base mudar (sync/outra aba), a aplicação é recusada e a prévia precisa ser refeita.</p>` : ''}
           <ul class="mt-2 list-disc pl-5">
             <li>Total analisado: <strong>${num(preview.totalAnalyzed)}</strong></li>
             <li>Categoria manual preservada (nunca recategoriza): <strong>${num(preview.preservedManualCategory.count)}</strong> (${brl(preview.preservedManualCategory.absoluteTotal)})</li>
@@ -113,6 +114,7 @@
             const r = await api({
               action: 'apply-recategorization',
               confirmationText: out.querySelector('#fso-recat-confirm').value.trim(),
+              baseFingerprint: preview.baseFingerprint,
               suggestionIds
             });
             out.innerHTML = `<p class="font-semibold">Aplicado: ${num(r.appliedCount)} lançamento(s). ` +
@@ -132,6 +134,7 @@
           <h3 class="font-bold">Prévia de limpeza por origem — nada foi apagado</h3>
           <p class="mt-1">Total analisado: <strong>${num(preview.totalAnalyzed)}</strong> ·
              já apagados (soft-delete): <strong>${num(preview.alreadySoftDeleted)}</strong>.
+             ${preview.baseFingerprint ? `Versão da base: <code>${esc(preview.baseFingerprint)}</code>.` : ''}
              ${preview.scope ? esc(preview.scope.label) : ''}
              Categoria manual não é origem manual: lançamento Pluggy com categoria manual
              está no balde protegido.</p>
@@ -172,6 +175,7 @@
             const r = await api({
               action: 'soft-delete',
               confirmationText: out.querySelector('#fso-del-confirm').value.trim(),
+              baseFingerprint: preview.baseFingerprint,
               buckets
             });
             out.innerHTML = `<p class="font-semibold">Soft-delete feito: ${num(r.deletedCount)} lançamento(s). ` +
