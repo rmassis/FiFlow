@@ -97,7 +97,7 @@
     var period = model.today.period;
     var resumo = SP.summarizeSpaces(model, store, { period: period });
     var actions = SP.buildHojeActions(model, store, { period: period });
-    var upcoming = (model.contasPagar || [])
+    var upcoming = (model.contasPagarCanonicas || model.contasPagar || [])
       .filter(function (b) { return b.status !== 'paga' && b.vencimento >= model.today.iso; })
       .sort(function (a, b) { return String(a.vencimento).localeCompare(String(b.vencimento)); })
       .slice(0, 5);

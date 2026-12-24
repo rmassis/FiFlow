@@ -120,5 +120,22 @@
       "source": "/api/referrals/:action",
       "destination": "/api/plans?scope=referrals&action=:action"
     }
+  ],
+  "redirects": [
+    {
+      "source": "/wallet.html",
+      "destination": "/my-wallet.html",
+      "permanent": false
+    },
+    {
+      "source": "/payables.html",
+      "destination": "/bills.html",
+      "permanent": false
+    },
+    {
+      "source": "/open-finance.html",
+      "destination": "/integrations.html",
+      "permanent": false
+    }
   ]
 }

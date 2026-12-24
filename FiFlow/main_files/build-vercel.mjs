@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '2.84';
+const ASSET_VERSION = '2.85';
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -80,6 +80,8 @@ const HASH_ROUTER_SCRIPT = `
         'transactions': 'transaction.html',
         'carteira': 'my-wallet.html',
         'wallet': 'my-wallet.html',
+        'payables': 'bills.html',
+        'open-finance': 'integrations.html',
         'contas': 'bills.html',
         'contas-a-pagar': 'bills.html',
         'faturas': 'bills.html',
