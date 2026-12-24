@@ -15,10 +15,19 @@
 // que o maxDuration da função e converte QUALQUER falha (import, exceção do
 // handler ou timeout) em resposta 200 degradada com mensagem útil e
 // `errorCode` diagnosticável — nunca HTTP 500 para esta consulta.
+//
+// Parcial Fase 1 (24/12/2026): o deadline era 20s, menor que o orçamento do
+// provedor externo (25s no handler) e que a soma dos timeouts sequenciais
+// ao Supabase (auth 8s + store/config 15s + entitlements 15s + contexto
+// nativo 8s + save 15s + stats 8s). Com dados reais a consulta de
+// Recorrências estourava os 20s mesmo com cada etapa funcionando, e a
+// borda devolvia a mensagem degradada em vez do resumo nativo. O
+// maxDuration da função é 60s (vercel.json); 50s deixa margem para a
+// resposta degradada e ainda permite provedor (25s) + fallback nativo.
 
 import { getSubroute } from './_lib/subroute.js';
 
-const DEFAULT_ROUTE_DEADLINE_MS = 20000;
+const DEFAULT_ROUTE_DEADLINE_MS = 50000;
 
 function routeDeadlineMs() {
   const fromEnv = Number(process.env.FIFLOW_AI_ROUTE_DEADLINE_MS);

@@ -924,6 +924,54 @@
     renderMessages();
   }
 
+  // Parcial Fase 1 (24/12/2026) — resumo nativo local de Recorrências.
+  // Se o servidor degradar/falhar (provedor de IA indisponível, chave
+  // inválida, timeout da rota), o front já tem os dados carregados — é a
+  // mesma fonte da aba "Assinaturas e recorrências"
+  // (FiFlowSelectors.selectSubscriptionsOverview sobre o store em memória).
+  // Só devolve null quando não há dados locais para resumir; aí sim o
+  // usuário vê a mensagem tratada de erro.
+  function buildLocalRecurringSummaryText(overview, todayISO) {
+    if (!overview || typeof overview !== 'object') return null;
+    const items = Array.isArray(overview.items) ? overview.items : [];
+    const count = Number(overview.count) || items.length;
+    if (count === 0) {
+      return 'Não encontrei assinaturas recorrentes nos seus lançamentos. Se você tem alguma assinatura, confira se ela aparece nos lançamentos (descrição e categoria) e tente de novo após sincronizar.';
+    }
+    const today = String(todayISO || new Date().toISOString().slice(0, 10));
+    const fmtDateBR = (iso) => {
+      const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+    };
+    const nextCharges = items
+      .filter((it) => it.proximaCobrancaISO && it.proximaCobrancaISO >= today)
+      .sort((a, b) => String(a.proximaCobrancaISO).localeCompare(String(b.proximaCobrancaISO)))
+      .slice(0, 5)
+      .map((it) => `- **${fmtDateBR(it.proximaCobrancaISO)}** — ${it.nome}: **${formatBRL(it.custoMensal)}**`)
+      .join('\n');
+    const topItems = items.slice(0, 5)
+      .map((it) => `- **${it.nome}** (${it.categoria || 'Assinatura'}): **${formatBRL(it.custoMensal)}**/mês${it.proximaCobrancaISO ? `, próxima cobrança estimada em **${fmtDateBR(it.proximaCobrancaISO)}**` : ''}`)
+      .join('\n');
+    return [
+      `Identifiquei **${count} ${count === 1 ? 'assinatura recorrente' : 'assinaturas recorrentes'}**:`,
+      `- Total mensal estimado: **${formatBRL(overview.totalMensal)}/mês** (**${formatBRL(overview.totalAnual)}/ano**).`,
+      nextCharges ? `\n**Próximas cobranças estimadas:**\n${nextCharges}` : '',
+      topItems ? `\n**Principais assinaturas:**\n${topItems}` : ''
+    ].filter(Boolean).join('\n');
+  }
+
+  function tryLocalRecurringSummary() {
+    try {
+      const store = global.FiFlowApp?.getState?.()?.store;
+      if (!store || !Array.isArray(store.transactions) || store.transactions.length === 0) return null;
+      const overview = global.FiFlowSelectors?.selectSubscriptionsOverview?.(store);
+      return buildLocalRecurringSummaryText(overview);
+    } catch (err) {
+      console.warn('[FiFlow Copiloto IA] Resumo local de Recorrências indisponível:', err?.message || err);
+      return null;
+    }
+  }
+
   async function sendMessage(rawText) {
     const text = String(rawText || '').trim();
     if (!text || isSending) return;
@@ -992,9 +1040,18 @@
         applyContextStats(data.contextStats);
       }
 
+      // Servidor degradou (IA indisponível/timeout) numa consulta de
+      // Recorrências: entrega o resumo nativo local em vez da mensagem de
+      // erro, sempre que houver dados carregados na tela.
+      let replyText = data.reply || 'Operação concluída.';
+      if (data.degraded && /assinatur|recorren|parcel/i.test(text)) {
+        const localSummary = tryLocalRecurringSummary();
+        if (localSummary) replyText = localSummary;
+      }
+
       messages.push({
         role: 'assistant',
-        text: data.reply || 'Operação concluída.',
+        text: replyText,
         actions: Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [],
         uiBlocks: Array.isArray(data.uiBlocks) ? data.uiBlocks : [],
         trace: data.trace || null,
@@ -1024,17 +1081,19 @@
       }
     } catch (err) {
       // Recorrências nunca exibe o erro técnico (ex.: "HTTP 500" da
-      // plataforma): mensagem útil com o caminho alternativo na tela.
-      // O detalhe fica no console para diagnóstico.
+      // plataforma): primeiro tenta o resumo nativo local (mesma fonte da
+      // aba Assinaturas); sem dados locais, mensagem útil com o caminho
+      // alternativo na tela. O detalhe fica no console para diagnóstico.
       const isRecurringPrompt = /assinatur|recorren|parcel/i.test(text);
       if (isRecurringPrompt) {
         console.warn('[FiFlow Copiloto IA] Recorrências falhou:', err.message);
       }
+      const localSummary = isRecurringPrompt ? tryLocalRecurringSummary() : null;
       messages.push({
         role: 'assistant',
-        text: isRecurringPrompt
+        text: localSummary || (isRecurringPrompt
           ? 'Não consegui consultar suas assinaturas e parcelamentos agora. Tente novamente em instantes; enquanto isso, você pode ver suas assinaturas e próximas cobranças na aba "Assinaturas e recorrências", em Contas a pagar.'
-          : `Não consegui concluir agora: ${err.message}`,
+          : `Não consegui concluir agora: ${err.message}`),
         actions: [],
         uiBlocks: [],
         ts: Date.now()
@@ -1282,7 +1341,7 @@
     initAiChatWidget();
   }
 
-  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName };
+  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText };
 
   global.FiFlowAiChat = {
     sendMessage,

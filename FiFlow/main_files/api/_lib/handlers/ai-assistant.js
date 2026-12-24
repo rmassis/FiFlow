@@ -967,6 +967,18 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
       .map((r) => `- **${r.sampleDescription}** (${r.category}): média **${formatBRL(r.avgMonthlyAmount)}**/mês (${r.monthsCount} meses${nextChargeText(r)})`).join('\n');
     const topInst = rec.installments.slice(0, 4)
       .map((p) => `- **${p.sampleDescription}**: **${formatBRL(p.amount)}**/mês (parcela ${p.currentInstallment}/${p.totalInstallments}${nextChargeText(p)})`).join('\n');
+    // Próximas cobranças: só datas futuras estimadas (computeNextChargeDate
+    // devolve null para recorrência antiga), ordenadas da mais próxima.
+    const todayISO = new Date().toISOString().slice(0, 10);
+    const nextCharges = [
+      ...rec.recurring.map((r) => ({ name: r.sampleDescription, amount: r.avgMonthlyAmount, date: r.nextChargeDate })),
+      ...rec.installments.map((p) => ({ name: p.sampleDescription, amount: p.amount, date: p.nextChargeDate }))
+    ]
+      .filter((c) => c.date && c.date > todayISO)
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .slice(0, 5)
+      .map((c) => `- **${formatDateBR(c.date)}** — ${c.name}: **${formatBRL(c.amount)}**`).join('\n');
+    const totalMonthlyCommitment = round2(rec.estimatedMonthlyFixedRecurring + rec.estimatedMonthlyInstallments);
 
     const tableRows = [
       ...rec.recurring.slice(0, 6).map((r) => ({
@@ -985,6 +997,10 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         (rec.recurringCount === 0 && rec.installmentsCount === 0)
           ? 'Não encontrei assinaturas, contas fixas nem parcelamentos nos lançamentos dos últimos 6 meses. Se você tem alguma assinatura, confira se ela aparece nos lançamentos (descrição e categoria) e tente de novo após sincronizar.'
           : `- Compromisso mensal recorrente fixo estimado: **${formatBRL(rec.estimatedMonthlyFixedRecurring)}** (**${formatBRL(rec.estimatedAnnualFixedRecurring)}/ano**).`,
+        (rec.recurringCount > 0 || rec.installmentsCount > 0)
+          ? `- Total mensal estimado (recorrências fixas + parcelamentos): **${formatBRL(totalMonthlyCommitment)}/mês**.`
+          : '',
+        nextCharges ? `\n**Próximas cobranças estimadas:**\n${nextCharges}` : '',
         rec.recurringCount > 0 ? `\n**Principais recorrências:**\n${topRec}` : '',
         rec.installmentsCount > 0 ? `\n**Parcelamentos identificados (${formatBRL(rec.estimatedMonthlyInstallments)}/mês):**\n${topInst}` : ''
       ].filter(Boolean).join('\n'),
@@ -1479,6 +1495,62 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Token de autenticação inválido ou expirado' });
     }
 
+    // Parcial Fase 1 (24/12/2026) — Recorrências é consulta determinística
+    // sobre os dados do próprio usuário: responde direto pelo motor nativo,
+    // SEM passar por config do provedor, entitlements/quota de IA, save do
+    // store nem estatísticas de contexto. Antes, essa sequência de chamadas
+    // sequenciais ao Supabase (cada uma com timeout próprio de 8–15s, com o
+    // store completo transferido várias vezes) estourava o deadline da rota
+    // com dados reais e o usuário recebia a mensagem degradada mesmo com a
+    // aba "Assinaturas e recorrências" carregando normalmente — e uma chave
+    // de IA inválida/quota esgotada também não pode bloquear um resumo que
+    // não usa IA. Auth continua obrigatória (acima); se nem o motor nativo
+    // conseguir carregar os dados, degrada com mensagem útil (200).
+    if (req.method === 'POST') {
+      const earlyBody = req.body && typeof req.body === 'object' ? req.body : {};
+      const earlyMessage = String(earlyBody.message || '').trim();
+      if (earlyMessage && isRecurringIntent(earlyMessage)) {
+        const earlyMode = earlyBody.mode === 'agent' ? 'agent' : 'analytical';
+        const earlyFilters = earlyBody.activeFilters && typeof earlyBody.activeFilters === 'object'
+          ? earlyBody.activeFilters
+          : {};
+        try {
+          const nativeRes = await runBuiltInFinancialAgent(user, earlyMessage, earlyFilters, reqJwt, {
+            mode: earlyMode,
+            engineLabel: 'FiFlow Analítico'
+          });
+          return res.status(200).json({
+            reply: nativeRes.reply,
+            engineMode: 'native-agent',
+            activeModel: 'fiflow-analytical',
+            mode: earlyMode,
+            rlsEnforced: true,
+            latencyMs: nativeRes.latencyMs,
+            trace: nativeRes.trace,
+            uiBlocks: nativeRes.uiBlocks || [],
+            actionsExecuted: nativeRes.actionsExecuted || [],
+            uiAction: nativeRes.uiAction || null,
+            refreshRequired: Boolean(nativeRes.refreshRequired),
+            contextStats: null,
+            suggestions: nativeRes.suggestions || ['Receita vs. Despesas (6M)', 'Gastos por Categoria', 'Saúde & Metas']
+          });
+        } catch (nativeErr) {
+          console.error('[FiFlow Copiloto IA] Motor nativo (Recorrências) falhou:', nativeErr);
+          return res.status(200).json({
+            reply: 'Não consegui consultar suas assinaturas e parcelamentos agora porque não foi possível carregar seus lançamentos. Tente novamente em instantes; se persistir, sincronize suas contas e tente de novo.',
+            engineMode: 'native-agent',
+            activeModel: 'fiflow-analytical',
+            mode: earlyMode,
+            rlsEnforced: true,
+            degraded: true,
+            uiBlocks: [],
+            actionsExecuted: [],
+            suggestions: ['Recorrências', 'Receita vs. Despesas (6M)', 'Gastos por Categoria']
+          });
+        }
+      }
+    }
+
     const [aiCfg, rawStore] = await Promise.all([
       getSystemConfig('ai_engine').catch(() => null),
       getUserStore(user.id).catch(() => null)
@@ -1656,8 +1728,11 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error('[FiFlow Copiloto IA Error]:', err);
     if (req.method === 'POST') {
+      const outerMessage = String((req.body && typeof req.body === 'object' ? req.body.message : '') || '');
       return res.status(200).json({
-        reply: 'Não consegui consultar o Copiloto agora. Tente novamente em instantes; se persistir, selecione o modelo FiFlow Analítico e tente de novo.',
+        reply: isRecurringIntent(outerMessage)
+          ? 'Não consegui consultar suas assinaturas e parcelamentos agora porque não foi possível carregar seus lançamentos. Tente novamente em instantes; se persistir, sincronize suas contas e tente de novo.'
+          : 'Não consegui consultar o Copiloto agora. Tente novamente em instantes; se persistir, selecione o modelo FiFlow Analítico e tente de novo.',
         engineMode: 'native-agent',
         activeModel: 'fiflow-analytical',
         rlsEnforced: true,
