@@ -153,9 +153,9 @@ test('resumo local do front: nº de assinaturas, total mensal/anual e próximas 
       { nome: 'SPOTIFY', categoria: 'Assinaturas Digitais', custoMensal: 39.9, proximaCobrancaISO: past }
     ]
   });
-  assert.match(text, /2 assinaturas recorrentes/);
-  assert.match(text, /Total mensal estimado/);
-  assert.match(text, /\/ano/);
+  assert.match(text, /2 assinaturas que se repetem/);
+  assert.match(text, /Somando tudo/);
+  assert.match(text, /se repetir o ano todo/);
   assert.match(text, /Próximas cobranças estimadas/);
   assert.match(text, /NETFLIX\.COM/);
   // Cobrança no passado não entra na lista de próximas
@@ -165,6 +165,6 @@ test('resumo local do front: nº de assinaturas, total mensal/anual e próximas 
   assert.equal(buildLocalRecurringSummaryText(null), null, 'sem dados locais, sem resumo inventado');
   assert.match(
     buildLocalRecurringSummaryText({ count: 0, totalMensal: 0, totalAnual: 0, items: [] }),
-    /Não encontrei assinaturas recorrentes/
+    /Não encontrei nenhuma assinatura que se repete/
   );
 });
