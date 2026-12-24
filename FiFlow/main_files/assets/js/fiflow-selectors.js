@@ -2058,6 +2058,78 @@
     };
   }
 
+  // ===== Fase 1 (itens 4 e 5): ordenação por valor, selo de contagem e busca de regras =====
+
+  // Dobra acentos/caixa para busca: "Alimentação" casa com "alimentacao".
+  function foldSearchText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  // Busca de regra por trecho: cada termo digitado precisa aparecer (sem
+  // acento/caixa) no padrão, na categoria ou na conta da regra. Também casa
+  // na forma compacta (sem espaços/pontuação), para "47659919" encontrar
+  // "47.659.919 Antonia" e "rp3" encontrar "RP 3 ..." / "R.P.3 ...".
+  function ruleMatchesSearch(rule, query, accountName = '') {
+    const q = foldSearchText(query);
+    if (!q) return true;
+    const r = rule || {};
+    const haystack = foldSearchText([
+      r.pattern, r.cat, r.categoriaId, r.category, r.descricao, r.term, r.keyword, accountName
+    ].filter(Boolean).join(' '));
+    if (!haystack) return false;
+    const compactHay = haystack.replace(/[^a-z0-9]/g, '');
+    return q.split(/\s+/).filter(Boolean).every((token) => {
+      if (haystack.includes(token)) return true;
+      const compactToken = token.replace(/[^a-z0-9]/g, '');
+      return compactToken.length > 0 && compactHay.includes(compactToken);
+    });
+  }
+
+  // Valor exibido de uma linha da tabela de Transações: lançamento avulso usa
+  // o valor com sinal; grupo de parcelas usa o valor da parcela (despesa).
+  function transactionRowAmount(row) {
+    if (!row) return 0;
+    if (row.rowType === 'installment_group') {
+      const parcela = Number(row.group?.valorParcela);
+      if (Number.isFinite(parcela) && parcela !== 0) return -Math.abs(parcela);
+      return Number(row.representative?.signedDisplayAmount) || 0;
+    }
+    return Number(row.tx?.signedDisplayAmount ?? row.tx?.amount) || 0;
+  }
+
+  // Ordena o conjunto filtrado INTEIRO (antes da paginação) por valor.
+  // dir: 'desc' = maior -> menor; 'asc' = menor -> maior. Não muta a entrada.
+  function sortTransactionRowsByAmount(rows, dir) {
+    const list = Array.isArray(rows) ? [...rows] : [];
+    if (dir !== 'asc' && dir !== 'desc') return list;
+    const sign = dir === 'asc' ? 1 : -1;
+    return list
+      .map((row, idx) => ({ row, idx }))
+      .sort((a, b) => {
+        const diff = (transactionRowAmount(a.row) - transactionRowAmount(b.row)) * sign;
+        if (diff !== 0) return diff;
+        const dateA = String(a.row.tx?.dateStr || a.row.representative?.dateStr || '');
+        const dateB = String(b.row.tx?.dateStr || b.row.representative?.dateStr || '');
+        if (dateA !== dateB) return dateB.localeCompare(dateA);
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.row);
+  }
+
+  // Selo de contagem de Transações: sempre "filtrados de total", nunca um
+  // percentual solto (o "100%"/"96%" sem legenda confundia em busca filtrada).
+  function txCountBadgeLabel(filteredCount, totalCount) {
+    const filtered = Math.max(0, Number(filteredCount) || 0);
+    const total = Math.max(0, Number(totalCount) || 0);
+    if (filtered === 0) return '0 itens';
+    if (total > 0) return `${filtered.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}`;
+    return `${filtered.toLocaleString('pt-BR')} ${filtered === 1 ? 'item' : 'itens'}`;
+  }
+
   function buildTransactionDisplayRows(transactions, model, statusFilter = 'efetivado') {
     const gruposMap = model?.gruposMap || new Map();
     const result = [];
@@ -3978,6 +4050,10 @@
     selectMetasEconomia,
     evaluateMetaGastoEvents,
     buildTransactionDisplayRows,
+    foldSearchText,
+    ruleMatchesSearch,
+    sortTransactionRowsByAmount,
+    txCountBadgeLabel,
     resolveNextDueDateInfo,
     isYieldCategoryOrDescription,
     isTransferTransaction,

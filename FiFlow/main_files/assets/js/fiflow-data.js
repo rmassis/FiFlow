@@ -47,6 +47,7 @@
     page: 1,
     perPage: 10,
     searchQuery: '',
+    txAmountSort: null, // null | 'desc' | 'asc' (ordenação por Valor em Transações)
     categoryFilter: 'all',
     selectedCategories: new Set(),
     typeFilter: 'all',
@@ -5425,12 +5426,13 @@ ${userName}`;
         countEl.textContent = txCount.toLocaleString('pt-BR');
       }
       if (countBadgeEl) {
-        countBadgeEl.textContent =
-          txCount === 0
-            ? '0 itens'
-            : totalAll > 0
-              ? `${Math.round((txCount / totalAll) * 100)}%`
-              : `${txCount.toLocaleString('pt-BR')} itens`;
+        // Selo sempre "filtrados de total": percentual solto ("100%"/"96%")
+        // sem legenda era incorreto/confuso em busca e filtros.
+        countBadgeEl.textContent = global.FiFlowSelectors?.txCountBadgeLabel
+          ? global.FiFlowSelectors.txCountBadgeLabel(txCount, totalAll)
+          : `${txCount.toLocaleString('pt-BR')} de ${totalAll.toLocaleString('pt-BR')}`;
+        countBadgeEl.title = 'Lançamentos exibidos com os filtros atuais, de um total de '
+          + `${totalAll.toLocaleString('pt-BR')} lançamentos.`;
       }
       if (avgEl) {
         avgEl.removeAttribute('data-money-raw');
@@ -5444,9 +5446,45 @@ ${userName}`;
       }
     }
 
-    const displayRows = (!isHistory && global.FiFlowSelectors?.buildTransactionDisplayRows)
+    const groupedRows = (!isHistory && global.FiFlowSelectors?.buildTransactionDisplayRows)
       ? global.FiFlowSelectors.buildTransactionDisplayRows(filtered, analytics.model, state.statusFilter || 'efetivado')
       : filtered.map((tx) => ({ rowType: 'single', tx }));
+
+    // Ordenação por Valor sobre o conjunto filtrado INTEIRO (não só a página),
+    // aplicada antes do corte de paginação logo abaixo.
+    const displayRows = (state.txAmountSort && global.FiFlowSelectors?.sortTransactionRowsByAmount)
+      ? global.FiFlowSelectors.sortTransactionRowsByAmount(groupedRows, state.txAmountSort)
+      : groupedRows;
+
+    // Cabeçalho "Valor" clicável: alterna maior->menor / menor->maior com
+    // indicador visual e aria-sort (antes era apenas decorativo).
+    const amountHeaderCell = Array.from(headerRow.children || []).find((cell) =>
+      cell.hasAttribute?.('data-fiflow-sort-amount')
+      || String(cell.textContent || '').trim().startsWith('Valor'));
+    if (amountHeaderCell) {
+      const labelSpan = amountHeaderCell.querySelector('span');
+      if (labelSpan) {
+        const arrow = state.txAmountSort === 'desc' ? ' ↓' : state.txAmountSort === 'asc' ? ' ↑' : '';
+        labelSpan.textContent = `Valor${arrow}`;
+      }
+      amountHeaderCell.setAttribute('data-fiflow-sort-amount', state.txAmountSort || 'none');
+      amountHeaderCell.setAttribute('aria-sort',
+        state.txAmountSort === 'desc' ? 'descending' : state.txAmountSort === 'asc' ? 'ascending' : 'none');
+      amountHeaderCell.title = state.txAmountSort === 'desc'
+        ? 'Ordenado do maior para o menor valor. Clique para inverter.'
+        : state.txAmountSort === 'asc'
+          ? 'Ordenado do menor para o maior valor. Clique para inverter.'
+          : 'Clique para ordenar por valor (maior para o menor).';
+      amountHeaderCell.style.cursor = 'pointer';
+      if (!amountHeaderCell.__fiflowSortBound) {
+        amountHeaderCell.__fiflowSortBound = true;
+        amountHeaderCell.addEventListener('click', () => {
+          state.txAmountSort = state.txAmountSort === 'desc' ? 'asc' : 'desc';
+          state.page = 1;
+          applyFiltersAndRehydrate();
+        });
+      }
+    }
 
     const totalCount = displayRows.length;
     const totalPages = Math.max(1, Math.ceil(totalCount / state.perPage));
@@ -9725,6 +9763,7 @@ ${userName}`;
       ruleSearchInp.__fiflowBound = true;
       ruleSearchInp.addEventListener('input', () => {
         state.rulesSearch = ruleSearchInp.value.trim();
+        state.rulesPage = 1;
         hydrateCategoriesAndRulesPage(state.store, getEffectiveAnalytics(state.store, state.analytics));
       });
     }
@@ -9884,8 +9923,13 @@ ${userName}`;
     const accMap = new Map((store.accounts || []).map((a) => [String(a.id), a.name]));
     const rulesFiltered = rulesSorted.filter((r) => {
       if (!state.rulesSearch) return true;
-      const q = state.rulesSearch.toLowerCase();
-      return String(r.pattern || '').toLowerCase().includes(q) || String(r.cat || '').toLowerCase().includes(q);
+      // Substring sem acento/caixa (e forma compacta sem pontuação):
+      // "47659919", "rp3" e termos acentuados encontram a regra existente.
+      if (global.FiFlowSelectors?.ruleMatchesSearch) {
+        return global.FiFlowSelectors.ruleMatchesSearch(r, state.rulesSearch, accMap.get(String(r.accountId)) || '');
+      }
+      const q = normalizeSearchFold(state.rulesSearch);
+      return normalizeSearchFold(r.pattern).includes(q) || normalizeSearchFold(r.cat).includes(q);
     });
 
     const rulesTbody = document.getElementById('fiflow-rules-tbody');
@@ -9923,7 +9967,9 @@ ${userName}`;
 
     if (rulesTbody) {
       if (rulesPageItems.length === 0) {
-        rulesTbody.innerHTML = `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra automática cadastrada. Clique em "+ Nova regra" para automatizar a categorização.</td></tr>`;
+        rulesTbody.innerHTML = state.rulesSearch
+          ? `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra encontrada para "${escapeHtml(state.rulesSearch)}". Confira o trecho digitado ou limpe a busca para ver todas as regras.</td></tr>`
+          : `<tr><td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma regra automática cadastrada. Clique em "+ Nova regra" para automatizar a categorização.</td></tr>`;
       } else {
         rulesTbody.innerHTML = rulesPageItems.map((r, pageIdx) => {
           const idx = rulesStartIdx + pageIdx;
