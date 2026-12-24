@@ -180,31 +180,82 @@
     return false;
   }
 
-  // Reconciliação na leitura (sem apagar nada do store) — resíduo 2: conta a
+  // Reconciliação na leitura (sem apagar nada do store) — resíduo 2/3: conta a
   // pagar persistida que é uma COMPRA INDIVIDUAL no cartão de crédito já
-  // lançada (ex.: DECOLAR.COM, AMAZON, HOSTINGER, LANCHONETE, STP PAY
-  // marcadas como cartão e vencidas no início do mês) duplica a fatura: a
-  // compra já está na fatura, e a fatura é a conta a pagar. A ocorrência só
-  // some quando há evidência forte da compra lançada: conta vinculada é
-  // cartão (ou categoria de cartão), mesmo valor ao centavo, comerciante
-  // compatível e compra próxima ao vencimento da ocorrência (15 dias
-  // em conta mensal, 45 nas demais). Conta real continua: fatura (futura ou vencida sem pagamento — tratada acima),
-  // energia/escola/aluguel sem vínculo com cartão e item vinculado ao
-  // cartão sem compra correspondente lançada seguem aparecendo. Em conta
-  // mensal, só a ocorrência do mês já lançado some; o mês futuro (ainda sem
-  // compra) permanece como lembrete. Reversível: o dado persistido não é
-  // alterado; reverter este commit restaura a exibição.
-  function isIndividualCardPurchaseDuplicate(item, occDate, cardPurchasesByValor, conta) {
+  // lançada (ex.: DECOLAR.COM, AMAZON, HOSTINGER, LANCHONETE, STP PAY em
+  // "Atrasadas") duplica a fatura: a compra já está na fatura, e a fatura é a
+  // conta a pagar.
+  //
+  // Resíduo 3: a versão anterior exigia, do LADO DO ITEM, conta vinculada
+  // classificada como cartão (ou categoria de cartão) e janela curta de
+  // datas — e as 5 linhas persistiram idênticas no app real. O caminho de
+  // leitura foi rastreado (bills.html -> hydrateBillsPage ->
+  // getContasPagarOcorrencias + previstas; prevista nunca é "atrasada"), ou
+  // seja, as linhas são ocorrências de store.contasPagar cuja evidência
+  // falhava em alguma dessas travas frágeis: contaId vazio/órfão (conta
+  // removida/reconectada zera o vínculo), conta duplicada não classificada
+  // como cartão, categoria comum ("Compras"), vencimento rolante (item sem
+  // vencimento cai no "hoje" da normalização — exibido 23/12) estourando a
+  // janela de 15 dias da conta mensal, comerciante divergente no extrato
+  // ("AMZN MKTP" x "AMAZON") ou operationType do Pluggy diferente de
+  // "CARTAO" (ex.: "CREDIT_CARD").
+  //
+  // Regra estrutural agora: quem prova que é compra de cartão é a TRANSAÇÃO
+  // (conta de crédito, billId da fatura ou operationType de cartão — ver
+  // isCardPurchaseTx), não o cadastro do item. A ocorrência só some com
+  // compra de cartão lançada de mesmo valor ao centavo (ou valor total das
+  // parcelas), comerciante compatível e proximidade de datas (mesmo período
+  // em conta mensal; 45 dias nas demais; sem janela quando o vencimento do
+  // item é fabricado/ausente ou há vínculo direto com a transação). Conta
+  // real continua: fatura (futura ou vencida sem pagamento — tratada em
+  // isSettledCardBillDuplicate), energia/escola/aluguel sem compra de cartão
+  // correspondente e item sem lançamento correspondente seguem aparecendo.
+  // Em conta mensal, só a ocorrência do mês já lançado some; o mês futuro
+  // permanece como lembrete. Nada é apagado do store; reverter o commit
+  // restaura a exibição.
+  function isCardPurchaseTx(l, contaById) {
+    if (!l) return false;
+    if (l.accountType === 'credit') return true;
+    if (contaById && contaById.get(String(l.contaId || ''))?.tipo === 'cartao') return true;
+    if (l.billId || l.creditCardMetadata?.billId) return true;
+    const op = String(l.operationType || '').toUpperCase();
+    return op.includes('CARTAO') || op.includes('CREDIT');
+  }
+
+  function merchantTokens(descricao) {
+    const stopwords = new Set(['com', 'cartao', 'credito', 'debito', 'conta', 'pagamento', 'fatura', 'compra', 'parcela']);
+    const raw = `${descricao || ''} ${cleanMerchantDescription(descricao || '')}`;
+    return Array.from(new Set(foldSearchText(raw).split(' ')
+      .filter((t) => t.length >= 3 && !stopwords.has(t))));
+  }
+
+  function tokenSkeleton(token) {
+    return token.replace(/[aeiou]/g, '');
+  }
+
+  function merchantTokenMatches(itemToken, txTokens, txHay) {
+    if (txHay.includes(itemToken)) return true;
+    const itemSkel = tokenSkeleton(itemToken);
+    return txTokens.some((tt) => {
+      if (itemToken.length >= 4 && tt.length >= 4
+        && (tt.startsWith(itemToken) || itemToken.startsWith(tt))) return true;
+      // Grafia truncada do extrato: AMAZON -> AMZN, MARKETPLACE -> MKTP.
+      const txSkel = tokenSkeleton(tt);
+      return itemSkel.length >= 3 && txSkel.length >= 3
+        && (txSkel === itemSkel || itemSkel.startsWith(txSkel) || txSkel.startsWith(itemSkel));
+    });
+  }
+
+  function isIndividualCardPurchaseDuplicate(item, occDate, cardPurchasesByValor, cardPurchaseIds) {
     if (!item || !occDate) return false;
     const descFold = foldSearchText(item.descricao);
     // Fatura/pagamento de fatura é a conta real do cartão, não compra
     // individual: quem reconcilia é isSettledCardBillDuplicate.
     if (/\bfatura\b/.test(descFold) || isCardBillPaymentText(item.descricao, null)) return false;
-    const linkedCard = conta?.tipo === 'cartao' || conta?.type === 'credit';
-    const catCard = isCardBillPaymentText(null, item.categoriaId);
-    if (!linkedCard && !catCard) return false;
-    const stopwords = new Set(['com', 'cartao', 'credito', 'debito', 'conta', 'pagamento', 'fatura']);
-    const itemTokens = descFold.split(' ').filter((t) => t.length >= 3 && !stopwords.has(t));
+    // Vínculo direto item -> transação de cartão: evidência estrutural
+    // máxima, dispensa casamento de nome/valor/data.
+    if (item.transacaoId && cardPurchaseIds && cardPurchaseIds.has(String(item.transacaoId))) return true;
+    const itemTokens = merchantTokens(item.descricao);
     if (itemTokens.length === 0) return false;
     const occParts = parseIsoDayParts(occDate);
     if (!occParts) return false;
@@ -212,14 +263,25 @@
     for (const tx of candidates) {
       const txParts = parseIsoDayParts(tx.data);
       if (!txParts) continue;
-      // Mensal: janela curta (15 dias) para a compra de dezembro não apagar
-      // também a ocorrência de janeiro; única/anual: 45 dias (vencimento
-      // pode ser o da fatura, semanas depois da compra).
-      const windowDays = item.recorrencia === 'mensal' ? 15 : 45;
-      if (Math.abs(Math.round((txParts.ms - occParts.ms) / 86400000)) > windowDays) continue;
-      const txHay = foldSearchText(tx.descricao || tx.description || '');
+      // Mensal: compra no mesmo período da ocorrência (cobre vencimento
+      // rolante dentro do mês, ex.: compra dia 02 e ocorrência dia 23) ou
+      // até 15 dias — sem apagar o lembrete do mês seguinte. Única/anual:
+      // 45 dias (vencimento pode ser o da fatura, semanas depois da compra).
+      // Vencimento ausente/fabricado não é evidência de data: sem janela.
+      if (!item.vencimentoAusente) {
+        const samePeriod = txParts.iso.slice(0, 7) === occDate.slice(0, 7);
+        const diffDays = Math.abs(Math.round((txParts.ms - occParts.ms) / 86400000));
+        const windowDays = item.recorrencia === 'mensal' ? 15 : 45;
+        const dateOk = item.recorrencia === 'mensal'
+          ? (samePeriod || diffDays <= windowDays)
+          : diffDays <= windowDays;
+        if (!dateOk) continue;
+      }
+      const txDesc = tx.descricao || tx.description || '';
+      const txHay = foldSearchText(`${txDesc} ${cleanMerchantDescription(txDesc)} ${tx.merchantName || ''}`);
       if (!txHay) continue;
-      const matched = itemTokens.filter((t) => txHay.includes(t)).length;
+      const txTokens = merchantTokens(txDesc);
+      const matched = itemTokens.filter((t) => merchantTokenMatches(t, txTokens, txHay)).length;
       if (matched >= 1 && matched / itemTokens.length >= 0.5) return true;
     }
     return false;
@@ -699,7 +761,8 @@
     const contasPagar = rawContasPagar
       .filter((item) => item && typeof item === 'object')
       .map((item, idx) => {
-        const vencimento = String(item.vencimento || today.iso).slice(0, 10);
+        const vencimentoRaw = item.vencimento || item.dataVencimento || item.dueDate || item.vencimentoEm || item.data_vencimento || '';
+        const vencimento = String(vencimentoRaw || today.iso).slice(0, 10);
         const recRaw = String(item.recorrencia || 'unica').toLowerCase();
         const recorrencia = (recRaw === 'mensal' || recRaw === 'anual') ? recRaw : 'unica';
         const rawStatus = String(item.status || 'aberta').toLowerCase();
@@ -726,7 +789,12 @@
           categoriaId: String(item.categoriaId || 'Outros').trim() || 'Outros',
           contaId: String(item.contaId || '').trim(),
           status,
-          pagamentosPorData
+          pagamentosPorData,
+          // Resíduo 3: sem vencimento persistido, a data acima é fabricada
+          // (hoje, rolante) e não pode barrar a reconciliação de compra de
+          // cartão; o vínculo direto com a transação também é preservado.
+          vencimentoAusente: !vencimentoRaw,
+          transacaoId: String(item.transactionId || item.transacaoId || item.lancamentoId || item.txId || '').trim()
         };
       });
 
@@ -1484,17 +1552,26 @@
       && isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat));
     // Compras individuais já lançadas no cartão (evidência para reconciliar
     // contas a pagar duplicadas de compra no cartão), indexadas por valor.
+    // Estrutural (resíduo 3): conta de crédito, billId ou operationType de
+    // cartão provam a compra — sem exigir tipo/status/flag ideais do
+    // lançamento (estorno, pendente, operationType "CREDIT_CARD" do Pluggy
+    // ou conta duplicada não classificada também contam). Pagamento de
+    // fatura nunca é compra individual.
     const cardPurchasesByValor = new Map();
+    const cardPurchaseIds = new Set();
     for (const l of model.lancamentos || []) {
-      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.isTransfer) continue;
-      const isCardTx = l.accountType === 'credit'
-        || String(l.operationType || '').toUpperCase() === 'CARTAO'
-        || contaById.get(String(l.contaId || ''))?.tipo === 'cartao';
-      if (!isCardTx) continue;
+      if (!isCardPurchaseTx(l, contaById)) continue;
       if (isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat)) continue;
-      const key = Math.round(round2(l.valor) * 100);
-      if (!cardPurchasesByValor.has(key)) cardPurchasesByValor.set(key, []);
-      cardPurchasesByValor.get(key).push(l);
+      if (!(round2(l.valor) > 0)) continue;
+      cardPurchaseIds.add(String(l.id));
+      if (l.pluggyTransactionId) cardPurchaseIds.add(String(l.pluggyTransactionId));
+      const keys = [Math.round(round2(l.valor) * 100)];
+      const totalParcelas = Number(l.totalInstallments) || 0;
+      if (totalParcelas > 1) keys.push(Math.round(round2(l.valor * totalParcelas) * 100));
+      for (const key of keys) {
+        if (!cardPurchasesByValor.has(key)) cardPurchasesByValor.set(key, []);
+        cardPurchasesByValor.get(key).push(l);
+      }
     }
     const itemById = new Map((model.contasPagar || []).map((cp) => [String(cp.id), cp]));
 
@@ -1506,7 +1583,7 @@
     return ocorrencias
       .filter((o) => {
         if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
-        if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
+        if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
@@ -2398,9 +2475,7 @@
     // Compra no cartão de crédito nunca vira conta prevista: ela já está na
     // fatura do cartão (que é a conta a pagar). Sem isso, compra repetida no
     // cartão aparecia duplicada como conta prevista/atrasada.
-    const isCreditCardTx = (l) => l.accountType === 'credit'
-      || String(l.operationType || '').toUpperCase() === 'CARTAO'
-      || contaById.get(String(l.contaId || ''))?.tipo === 'cartao';
+    const isCreditCardTx = (l) => isCardPurchaseTx(l, contaById);
 
     // Despesas efetivadas nos últimos 90 a 120 dias (excluindo transferências, cartão e varejo/juros)
     const recentExpenses = (model.lancamentos || []).filter((l) => {
