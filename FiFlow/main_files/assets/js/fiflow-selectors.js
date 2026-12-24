@@ -362,6 +362,49 @@
     return false;
   }
 
+  // Conclusão da Fase 1 (24/12/2026) — projeção de recorrência não é dívida.
+  //
+  // Causa raiz final das 5 linhas (R$ 390,82): os itens persistidos em
+  // store.contasPagar têm recorrência "mensal" e vencimento-base em
+  // nov/2026 (4 com status interno "paga"). getContasPagarOcorrencias
+  // expande a recorrência mês a mês e resolveContaPagarOccurrenceStatus
+  // marca a ocorrência projetada de dez/2026 como "atrasada" só porque o
+  // dia projetado já passou — sem lançamento de dez correspondente e sem
+  // confirmação do usuário para aquela data. As reconciliações anteriores
+  // (resíduos 2–4) só escondiam a ocorrência que casava com uma compra já
+  // lançada NO MÊS da ocorrência; a projeção para o mês seguinte, sem
+  // lançamento, escapava e virava "atrasada" pelo calendário.
+  //
+  // Regra estrutural: ocorrência PROJETADA (depois do vencimento-base) de
+  // recorrência cuja origem é compra/despesa já lançada — ou, em geral,
+  // sem evidência de obrigação real futura — não entra na lista nem nos
+  // KPIs. Só projeta quem tem evidência de obrigação recorrente real
+  // (aluguel, escola/mensalidade, energia/água, internet/telefone,
+  // condomínio, seguro, financiamento, fatura etc., pela descrição ou
+  // categoria) ou confirmação explícita do usuário para aquela data
+  // (pagamentosPorData). A ocorrência-base nunca é afetada: o registro
+  // persistido continua visível no mês dele e nada é apagado do store;
+  // reverter este commit restaura a projeção.
+  const REAL_RECURRING_DESC_RX = /\b(aluguel|locacao|arrendamento|condominio|condominial|escola|creche|faculdade|universidade|mensalidade|curso|educacao|energia|eletricidade|luz|agua|esgoto|saneamento|gas|comgas|ultragaz|equatorial|enel|cemig|copel|sabesp|sanepar|copasa|internet|fibra|banda larga|telecom|telefone|celular|tv a cabo|seguro|seguros|plano de saude|plano odontologico|unimed|sulamerica|hapvida|amil|financiamento|emprestimo|prestacao|consorcio|previdencia|imposto|tributo|iptu|ipva|inss|das mei|fatura|assinatura|streaming|netflix|spotify|disney|hbo|youtube|icloud|academia|pilates|clube|diarista|domestica|baba|cuidador|jardineiro|terapia|psicolog\w*|fisioterapia|pensao|mesada|contabilidade|contador|honorarios|dominio|certificado digital|moradia|habitacao|utilidades)\b/;
+  const REAL_RECURRING_CAT_RX = /\b(moradia|habitacao|educacao|seguros|utilidades|cartao de credito|contas e servicos)\b/;
+
+  function hasRealRecurringObligationEvidence(item) {
+    if (!item) return false;
+    if (REAL_RECURRING_DESC_RX.test(foldSearchText(item.descricao))) return true;
+    return REAL_RECURRING_CAT_RX.test(foldSearchText(item.categoriaId));
+  }
+
+  function isProjectedOccurrenceWithoutRealObligation(item, occDate, occStatus) {
+    if (!item || !occDate) return false;
+    if (item.recorrencia !== 'mensal' && item.recorrencia !== 'anual') return false;
+    // Ocorrência-base (vencimento persistido) nunca é projeção.
+    if (occDate <= item.vencimento) return false;
+    // Confirmação explícita do usuário para esta data (paga/aberta) vale.
+    if (item.pagamentosPorData && item.pagamentosPorData[occDate]) return false;
+    if (occStatus === 'paga') return false;
+    return !hasRealRecurringObligationEvidence(item);
+  }
+
   // Data ISO válida de calendário (rejeita 2026-02-31, texto solto etc.)
   function parseIsoDayParts(value) {
     const cleanIso = String(value || '').slice(0, 10);
@@ -1684,6 +1727,7 @@
       .filter((o) => {
         if (isSettledCardBillDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, todayIso, settlementTxs, o.contaId ? contaById.get(String(o.contaId)) : null)) return false;
         if (isIndividualCardPurchaseDuplicate(itemById.get(String(o.contaPagarId)), o.vencimento, cardPurchasesByValor, cardPurchaseIds, launchedExpensesByValor, o.status)) return false;
+        if (isProjectedOccurrenceWithoutRealObligation(itemById.get(String(o.contaPagarId)), o.vencimento, o.status)) return false;
         if (filterPeriodo && o.periodo !== filterPeriodo) return false;
         if (filterCat && o.categoriaId !== filterCat) return false;
         if (filterStatus && o.status !== filterStatus) return false;
@@ -2042,6 +2086,78 @@
       countMes: eventosMes.length,
       eventosDia
     };
+  }
+
+  // ===== Fase 1 (itens 4 e 5): ordenação por valor, selo de contagem e busca de regras =====
+
+  // Dobra acentos/caixa para busca: "Alimentação" casa com "alimentacao".
+  function foldSearchText(str) {
+    return String(str || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .trim();
+  }
+
+  // Busca de regra por trecho: cada termo digitado precisa aparecer (sem
+  // acento/caixa) no padrão, na categoria ou na conta da regra. Também casa
+  // na forma compacta (sem espaços/pontuação), para "47659919" encontrar
+  // "47.659.919 Antonia" e "rp3" encontrar "RP 3 ..." / "R.P.3 ...".
+  function ruleMatchesSearch(rule, query, accountName = '') {
+    const q = foldSearchText(query);
+    if (!q) return true;
+    const r = rule || {};
+    const haystack = foldSearchText([
+      r.pattern, r.cat, r.categoriaId, r.category, r.descricao, r.term, r.keyword, accountName
+    ].filter(Boolean).join(' '));
+    if (!haystack) return false;
+    const compactHay = haystack.replace(/[^a-z0-9]/g, '');
+    return q.split(/\s+/).filter(Boolean).every((token) => {
+      if (haystack.includes(token)) return true;
+      const compactToken = token.replace(/[^a-z0-9]/g, '');
+      return compactToken.length > 0 && compactHay.includes(compactToken);
+    });
+  }
+
+  // Valor exibido de uma linha da tabela de Transações: lançamento avulso usa
+  // o valor com sinal; grupo de parcelas usa o valor da parcela (despesa).
+  function transactionRowAmount(row) {
+    if (!row) return 0;
+    if (row.rowType === 'installment_group') {
+      const parcela = Number(row.group?.valorParcela);
+      if (Number.isFinite(parcela) && parcela !== 0) return -Math.abs(parcela);
+      return Number(row.representative?.signedDisplayAmount) || 0;
+    }
+    return Number(row.tx?.signedDisplayAmount ?? row.tx?.amount) || 0;
+  }
+
+  // Ordena o conjunto filtrado INTEIRO (antes da paginação) por valor.
+  // dir: 'desc' = maior -> menor; 'asc' = menor -> maior. Não muta a entrada.
+  function sortTransactionRowsByAmount(rows, dir) {
+    const list = Array.isArray(rows) ? [...rows] : [];
+    if (dir !== 'asc' && dir !== 'desc') return list;
+    const sign = dir === 'asc' ? 1 : -1;
+    return list
+      .map((row, idx) => ({ row, idx }))
+      .sort((a, b) => {
+        const diff = (transactionRowAmount(a.row) - transactionRowAmount(b.row)) * sign;
+        if (diff !== 0) return diff;
+        const dateA = String(a.row.tx?.dateStr || a.row.representative?.dateStr || '');
+        const dateB = String(b.row.tx?.dateStr || b.row.representative?.dateStr || '');
+        if (dateA !== dateB) return dateB.localeCompare(dateA);
+        return a.idx - b.idx;
+      })
+      .map((entry) => entry.row);
+  }
+
+  // Selo de contagem de Transações: sempre "filtrados de total", nunca um
+  // percentual solto (o "100%"/"96%" sem legenda confundia em busca filtrada).
+  function txCountBadgeLabel(filteredCount, totalCount) {
+    const filtered = Math.max(0, Number(filteredCount) || 0);
+    const total = Math.max(0, Number(totalCount) || 0);
+    if (filtered === 0) return '0 itens';
+    if (total > 0) return `${filtered.toLocaleString('pt-BR')} de ${total.toLocaleString('pt-BR')}`;
+    return `${filtered.toLocaleString('pt-BR')} ${filtered === 1 ? 'item' : 'itens'}`;
   }
 
   function buildTransactionDisplayRows(transactions, model, statusFilter = 'efetivado') {
@@ -3964,6 +4080,10 @@
     selectMetasEconomia,
     evaluateMetaGastoEvents,
     buildTransactionDisplayRows,
+    foldSearchText,
+    ruleMatchesSearch,
+    sortTransactionRowsByAmount,
+    txCountBadgeLabel,
     resolveNextDueDateInfo,
     isYieldCategoryOrDescription,
     isTransferTransaction,

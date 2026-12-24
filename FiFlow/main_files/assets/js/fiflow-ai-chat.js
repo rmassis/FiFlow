@@ -37,7 +37,7 @@
   const brlCompactFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
 
   let liveContextStats = {
-    userFirstName: 'Titular',
+    userFirstName: '',
     transactionsCount: 0,
     rulesCount: 0,
     accountsCount: 0
@@ -74,15 +74,31 @@
     return `<span class="fiflow-ai-money" data-money="true" data-money-raw="${safe}">${safe}</span>`;
   }
 
+  // Normaliza espaços ao redor de valores e datas para o texto do Copiloto
+  // nunca sair colado ("deR$ 15,60para", "em10/01/2027"): espaço não-quebrável
+  // do Intl vira espaço comum e falta de espaço é corrigida dos dois lados.
+  function normalizeCopilotText(text = '') {
+    return String(text || '')
+      .replace(/[\u00a0\u202f]/g, ' ')
+      .replace(/([A-Za-zÀ-ÿ0-9])(R\$)/g, '$1 $2')
+      .replace(/(R\$)(\d)/g, '$1 $2')
+      .replace(/(R\$\s*[\d.]+,\d{2})([A-Za-zÀ-ÿ])/g, '$1 $2')
+      .replace(/([A-Za-zÀ-ÿ])(\d{2}\/\d{2}\/\d{4})/g, '$1 $2')
+      .replace(/(\d{2}\/\d{2}\/\d{4})([A-Za-zÀ-ÿ])/g, '$1 $2')
+      .replace(/[ \t]{2,}/g, ' ');
+  }
+
   function maskMoneyInEscapedHtml(escaped = '') {
+    // O espaço ANTES do valor fica fora do span: se ele entrar no span, a
+    // máscara de privacidade apaga o espaço e o texto cola ("deR$ •••••para").
     return String(escaped || '').replace(
-      /(-?\s*R\$\s*[\d.]+(?:,\d{1,2})?(?:[kKmMbB])?)/g,
-      '<span class="fiflow-ai-money" data-money="true" data-money-raw="$1">$1</span>'
+      /(^|\s)(-?R\$\s*[\d.]+(?:,\d{1,2})?(?:[kKmMbB])?)/g,
+      '$1<span class="fiflow-ai-money" data-money="true" data-money-raw="$2">$2</span>'
     );
   }
 
   function formatInlineRich(rawLine) {
-    let escaped = escapeHtml(rawLine);
+    let escaped = escapeHtml(normalizeCopilotText(rawLine));
     escaped = escaped.replace(/`([^`]+)`/g, '<code class="fiflow-ai-inline-code">$1</code>');
     escaped = escaped.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     escaped = escaped.replace(/(^|[\s(])_([^_]+)_([\s).,;!?]|$)/g, '$1<em>$2</em>$3');
@@ -128,8 +144,48 @@
     return htmlParts.join('');
   }
 
+  // Primeiro nome válido: nunca o genérico "Titular". Aceita nome completo
+  // ou primeiro nome; rejeita vazio, e-mail e o placeholder antigo.
+  function cleanFirstName(raw) {
+    const first = String(raw || '').trim().split(/\s+/)[0] || '';
+    if (!first || first.includes('@') || foldName(first) === 'titular') return '';
+    return first;
+  }
+  function foldName(str) {
+    return String(str || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+
+  // Fontes síncronas do nome (sem esperar o backend): sessão salva no login,
+  // cache do store e nome já exibido no cabeçalho. É isso que evita a
+  // saudação oscilar conforme a corrida com /api/ai/assistant.
+  function resolveFirstNameFromLocalSources() {
+    try {
+      const authUser = JSON.parse(localStorage.getItem('fiflow_auth_user') || 'null');
+      const fromAuth = cleanFirstName(
+        authUser?.user_metadata?.full_name || authUser?.user_metadata?.name
+        || authUser?.user_metadata?.given_name || authUser?.fullName || authUser?.name
+      );
+      if (fromAuth) return fromAuth;
+    } catch { }
+    try {
+      const cache = JSON.parse(
+        localStorage.getItem('fiflow_v2_store_cache_v5')
+        || sessionStorage.getItem('fiflow_v2_store_cache_v5') || 'null'
+      );
+      const store = cache?.store || cache;
+      const fromStore = cleanFirstName(store?.userProfile?.fname || store?._user?.fullName);
+      if (fromStore) return fromStore;
+    } catch { }
+    try {
+      const headerName = document.querySelector('header h3[data-fiflow-header-name="true"]')?.textContent;
+      const fromHeader = cleanFirstName(headerName);
+      if (fromHeader && foldName(fromHeader) !== 'minha') return fromHeader;
+    } catch { }
+    return '';
+  }
+
   function getFirstName() {
-    return liveContextStats.userFirstName || 'Titular';
+    return cleanFirstName(liveContextStats.userFirstName) || resolveFirstNameFromLocalSources();
   }
 
   function buildWelcomeMessage() {
@@ -182,7 +238,7 @@
       return {
         role: 'assistant',
         text: [
-          `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**.`,
+          first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**.` : 'Olá! Sou seu **Copiloto IA FiFlow**.',
           `Identifiquei uma oportunidade importante nos seus dados do Open Finance hoje:`,
           `- **${priority.badgeLabel}**: ${priority.title}`,
           `- ${priority.message}`
@@ -199,7 +255,7 @@
     return {
       role: 'assistant',
       text: [
-        `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.`,
+        first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.` : 'Olá! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.',
         'Posso gerar **gráficos interativos**, auditar categorias e **executar tarefas** para você:',
         '- Comparar receitas vs. despesas e acompanhar margem líquida',
         '- Recategorizar lançamentos em lote e gravar regras automáticas'
@@ -233,7 +289,8 @@
   function applyContextStats(stats) {
     if (!stats || typeof stats !== 'object') return;
     liveContextStats = {
-      userFirstName: stats.userFirstName || liveContextStats.userFirstName || 'Titular',
+      // Placeholder/vazio do backend nunca apaga um nome real já conhecido.
+      userFirstName: cleanFirstName(stats.userFirstName) || cleanFirstName(liveContextStats.userFirstName),
       transactionsCount: Number(stats.transactionsCount ?? liveContextStats.transactionsCount ?? 0),
       transactionsEfetivadosCount: Number(stats.transactionsEfetivadosCount ?? liveContextStats.transactionsEfetivadosCount ?? 0),
       transactionsPrevistosCount: Number(stats.transactionsPrevistosCount ?? liveContextStats.transactionsPrevistosCount ?? 0),
@@ -286,6 +343,9 @@
         applyContextStats(data.contextStats);
         updateContextBar();
         if (messages.length === 0) {
+          renderMessages();
+        } else if (messages[0]?.isWelcome && messages.length === 1) {
+          messages[0] = buildWelcomeMessage();
           renderMessages();
         }
       }
@@ -1212,6 +1272,8 @@
   } else {
     initAiChatWidget();
   }
+
+  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName };
 
   global.FiFlowAiChat = {
     sendMessage,
