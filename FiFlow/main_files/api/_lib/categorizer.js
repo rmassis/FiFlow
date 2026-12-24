@@ -616,6 +616,9 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     openFinance: true,
     pluggyTransactionId: rawTx.id,
     operationType: rawTx.operationType || (rawTx.paymentData?.paymentMethod || 'OUTROS'),
+    // Resíduo 4: sem accountType na transação, compra de cartão órfã (conta
+    // removida/reconectada) perdia a identidade de cartão na leitura.
+    accountType: isCreditCard ? 'credit' : (account?.type || 'checking'),
     billId: rawTx.creditCardMetadata?.billId || null,
     billForecastDate: rawTx.creditCardMetadata?.billForecastDate || null,
     installmentNumber: rawTx.creditCardMetadata?.installmentNumber ?? null,
