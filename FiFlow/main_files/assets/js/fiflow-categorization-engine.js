@@ -41,7 +41,10 @@
       .replace(/([A-ZÀ-Þ]+)([A-ZÀ-Þ][a-zà-ÿ])/g, '$1 $2');
   }
 
-  const BUSINESS_SIGNAL = /(PIZZA|RESTAURANT|REST|BUFFET|LANCHONETE|PADARIA|PAES|FARMA|DROGA|MERCADO|ATACAD|ATACA|SUPERMERC|LOJA|SHOP|STORE|COMERCIO|DISTRIBUIDORA|POSTO|HOTEL|ESCOLA|CLINICA|HOSPITAL|SALAO|BARBEARIA|NAIL|JOALHER|JOALHEIR|RELOJO|PET|ACADE|CURSO|SOFTWARE|SUBSCRIPTION|ASSINATURA|UBER|IFOOD|PEDAGIO|CONCEBRA|JARAGUA|SALARIO|REEMBOLSO)/;
+  // Sinais comerciais casam no INÍCIO de um token (ou, para radicais longos,
+  // dentro de nome colado). Substring curta dentro de outra palavra não é
+  // sinal: "PET" dentro de outra palavra, "RACAO" no fim de "REMUNERACAO".
+  const BUSINESS_SIGNAL_STEMS = ['PIZZA','RESTAURANT','REST','BUFFET','LANCHONETE','PADARIA','PAES','FARMA','DROGA','MERCADO','ATACAD','ATACA','SUPERMERC','LOJA','SHOP','STORE','COMERCIO','DISTRIBUIDORA','POSTO','HOTEL','ESCOLA','CLINICA','HOSPITAL','SALAO','BARBEARIA','NAIL','JOALHER','JOALHEIR','RELOJO','PET','ACADE','CURSO','SOFTWARE','SUBSCRIPTION','ASSINATURA','UBER','IFOOD','PEDAGIO','CONCEBRA','JARAGUA','SALARIO','REEMBOLSO'];
 
   function normalizeDescription(rawDescription) {
     const original = String(rawDescription || '').trim();
@@ -80,7 +83,8 @@
     const folded = fold(clean);
     const tokens = folded.split(/[^A-Z0-9]+/).filter(Boolean);
     const merchantKey = compact(clean);
-    const hasBusinessSignal = BUSINESS_SIGNAL.test(folded) || BUSINESS_SIGNAL.test(merchantKey);
+    const hasBusinessSignal = tokens.some((t) => BUSINESS_SIGNAL_STEMS.some((s) => t.startsWith(s))) ||
+      BUSINESS_SIGNAL_STEMS.filter((s) => s.length >= 5).some((s) => merchantKey.includes(s));
     // Prefixo de adquirente + nome sem sinal comercial = recebedor pessoa
     // física provável. Nome colado (FELIPECASTRO) também entra aqui.
     const isPersonLike = Boolean(acquirerPrefix && !hasBusinessSignal && tokens.length >= 1 && tokens.length <= 4 && !/\d/.test(clean));
@@ -236,6 +240,57 @@
     { r: /DIVIDENDO|\bJCP\b|JUROS.*CAPITAL/i, cat: 'Dividendos', confidence: 0.88, source: 'keyword' }
   ];
 
+  // ---------- Guardas de precisão (falsos positivos da prévia 24/12/2026) ----------
+  const INCOME_CATEGORIES = new Set(CATEGORY_TAXONOMY.find((g) => g.group === 'Receitas').items);
+  const FINANCIAL_CATEGORIES = new Set(CATEGORY_TAXONOMY.find((g) => g.group === 'Financeiro').items);
+  // Palavra genérica isolada é sinal médio: sugere, nunca aplica sozinha.
+  const GENERIC_SINGLE_TOKENS = new Set(['ACAI','CAFE','BAR','PUB','MERCADO','POSTO','HOTEL','ESCOLA','CURSO','CLINICA','CONSULTA','OFICINA','LOJA','SHOP','PIZZA','SORVETE','BEBIDAS','SEGURO','MULTA','TARIFA','SALAO','HAIR','GYM','EXAME','MEDICO','HOSPITAL','JOGOS','JOGO','APOSTA','LOTERIA','INGRESSO','TICKET','BUFFET','CANTINA','BISTRO','EMPORIO','CONVENIENCIA','PERFUMARIA','COSMETICO','HIGIENE','FRALDA','MESADA','PRESENTE','DOACAO','SUPLEMENTO','VITAMINA','CREATINA','MARCENEIRO','ELETRICISTA','ENCANADOR','CONSERTO','DIARISTA','FAXINA','ADVOGADO','CONTADOR','EMPRESTIMO','FINANCIAMENTO','PREVIDENCIA','DIVIDENDO','CASHBACK','REEMBOLSO','ESTORNO','SALARIO','FERIAS','HONORARIOS','DIVIDENDOS']);
+
+  // Match válido só se começa em fronteira de token: o caractere anterior não
+  // pode ser letra. Mata "RACAO\b" no fim de REMUNERACAO/APLICACAO, "POSTO"
+  // dentro de IMPOSTO/COMPOSTO e afins. Radical no início do token continua
+  // valendo (FARMAC em FARMACIA, JOALHER em JOALHEIROS, DROGASHOP).
+  function boundaryMatch(rule, texts) {
+    for (const text of texts) {
+      if (!text) continue;
+      const flags = rule.r.flags.includes('g') ? rule.r.flags : `${rule.r.flags}g`;
+      const re = new RegExp(rule.r.source, flags);
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        const before = m.index > 0 ? text[m.index - 1] : '';
+        if (!/[A-ZÀ-Þ]/.test(before)) return m[0];
+        if (m.index === re.lastIndex) re.lastIndex += 1;
+      }
+    }
+    return null;
+  }
+
+  function currentCategoryOf(tx) {
+    const current = tx?.cat || tx?.categoria || tx?.categoriaId || tx?.category || '';
+    return current && !GENERIC_CATEGORIES.has(current) && fold(current) !== 'IDENTIFICAR' ? current : null;
+  }
+  function txAmountOf(tx) {
+    const raw = tx?.amount ?? tx?.valor;
+    return raw == null || raw === '' ? null : Number(raw);
+  }
+
+  // Receita reconhecível pela descrição: nunca vira despesa de consumo.
+  const INCOME_PATTERNS = [
+    { r: /(^|[^A-Z])(REMUNERACAO|RENDIMENTO|RENDIMENTOS|APLICACAO AUTOMATICA|JUROS DE APLICACAO|PROVENTOS)([^A-Z]|$)/, cat: 'Rendimento Financeiro' },
+    { r: /(^|[^A-Z])(FGTS|TED RECEBIDA|DOC RECEBIDO|TRANSFERENCIA RECEBIDA)([^A-Z]|$)/, cat: 'Transferência Recebida' },
+    { r: /(^|[^A-Z])PIX RECEBIDO([^A-Z]|$)/, cat: 'PIX Recebido' },
+    { r: /(^|[^A-Z])(SALARIO|CREDITO SALARIO|PAGAMENTO DE SALARIO)([^A-Z]|$)/, cat: 'Salário' },
+    { r: /(^|[^A-Z])(ESTORNO|REEMBOLSO|RESSARCIMENTO|DEVOLUCAO)([^A-Z]|$)/, cat: 'Reembolso' },
+    { r: /(^|[^A-Z])(DIVIDENDOS?|JCP|CASHBACK)([^A-Z]|$)/, cat: 'Dividendos' }
+  ];
+  function incomeCategoryFor(normalized, tx) {
+    const amount = txAmountOf(tx);
+    if (amount != null && amount < 0) return null;
+    const text = `${fold(normalized.original)} ${fold(normalized.clean)}`;
+    for (const p of INCOME_PATTERNS) if (p.r.test(text)) return p.cat;
+    return null;
+  }
+
   function actionFor(confidence) {
     if (confidence >= THRESHOLDS.apply) return 'aplicar';
     if (confidence >= THRESHOLDS.suggest) return 'sugerir';
@@ -287,16 +342,19 @@
       if (!desc || !cat || GENERIC_CATEGORIES.has(cat)) continue;
       const other = normalizeDescription(desc);
       if (other.merchantKey && other.merchantKey === normalized.merchantKey) {
-        const weight = item.userEditedCat || item.categorySource === 'manual' ? 3 : 1;
-        counts.set(cat, (counts.get(cat) || 0) + weight);
+        const manual = Boolean(item.userEditedCat || item.categorySource === 'manual');
+        const info = counts.get(cat) || { score: 0, manualCount: 0 };
+        info.score += manual ? 3 : 1;
+        if (manual) info.manualCount += 1;
+        counts.set(cat, info);
       }
     }
-    const ranked = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    const ranked = [...counts.entries()].sort((a, b) => b[1].score - a[1].score);
     if (!ranked.length) return null;
-    const [category, score] = ranked[0];
-    const total = ranked.reduce((s, [, v]) => s + v, 0);
-    if (score / total < 0.6) return null;
-    return { category, confidence: score >= 3 ? 0.96 : 0.9 };
+    const [category, info] = ranked[0];
+    const total = ranked.reduce((s, [, v]) => s + v.score, 0);
+    if (info.score / total < 0.6) return null;
+    return { category, confidence: info.score >= 3 ? 0.96 : 0.9, score: info.score, manualCount: info.manualCount };
   }
   function validCategory(category, categories) {
     const list = Array.isArray(categories) && categories.length ? categories : VALID_CATEGORIES;
@@ -318,10 +376,46 @@
       }
     }
 
-    // 2) Histórico/correção do usuário para o mesmo estabelecimento.
+    const current = currentCategoryOf(tx);
+    const amount = txAmountOf(tx);
+    // Sinal incompatível com a categoria sugerida (receita virando consumo ou
+    // despesa virando receita): mantém a atual específica ou pergunta.
+    const guardSign = (category, confidence, source, justification, extra = {}) => {
+      const incompatible = category && (
+        (amount != null && amount > 0 && !INCOME_CATEGORIES.has(category) && !FINANCIAL_CATEGORIES.has(category)) ||
+        (amount != null && amount < 0 && INCOME_CATEGORIES.has(category))
+      );
+      if (!incompatible) return result({ category, confidence, source, justification, normalized, extra });
+      if (current) {
+        return result({ category: current, confidence: 0.9, source, justification: 'Sinal do lançamento incompatível com a categoria sugerida; categoria atual mantida.', normalized, extra });
+      }
+      return result({ category: null, confidence: 0.3, source: 'identification', justification: 'Sinal do lançamento incompatível com a categoria sugerida; precisa de identificação.', normalized, extra: { needsIdentification: true } });
+    };
+    // Troca entre categorias específicas: keyword/IA/histórico fraco vira
+    // sugestão, nunca aplicação automática. Dicionário e regra podem aplicar.
+    const capSwap = (category, confidence) => (
+      current && fold(category) !== fold(current) ? Math.min(confidence, 0.8) : confidence
+    );
+
+    // 2) Receita reconhecível é protegida antes de histórico/keyword: nunca
+    // vira despesa de consumo. Subtipo de receita já específico é mantido.
+    const incomeCat = incomeCategoryFor(normalized, tx);
+    if (incomeCat) {
+      if (current && INCOME_CATEGORIES.has(current)) {
+        return result({ category: current, confidence: 0.92, source: 'keyword', justification: 'Receita reconhecida na descrição; categoria de receita atual mantida.', normalized });
+      }
+      return result({ category: incomeCat, confidence: 0.92, source: 'keyword', justification: 'Receita reconhecida na descrição (remuneração/rendimento/transferência recebida).', normalized });
+    }
+
+    // 3) Histórico/correção do usuário para o mesmo estabelecimento. Uma única
+    // correção manual não sobrescreve categoria específica diferente em
+    // aplicação automática: vira sugestão. Duas ou mais, aplica.
     const history = historyCategory(normalized, options.history || tx.history);
     if (history) {
-      return result({ category: history.category, confidence: history.confidence, source: 'history', justification: 'Você já categorizou este estabelecimento assim antes.', normalized });
+      const confidence = current && fold(history.category) !== fold(current) && history.manualCount < 2
+        ? Math.min(history.confidence, 0.8)
+        : history.confidence;
+      return guardSign(history.category, confidence, 'history', 'Você já categorizou este estabelecimento assim antes.');
     }
 
     // Pessoa física sem regra/histórico: pergunta, nunca chute.
@@ -329,31 +423,55 @@
       return result({ category: null, confidence: 0.2, source: 'identification', justification: 'Recebedor pessoa física não identificado; nome de pessoa não é categoria.', normalized, extra: { needsIdentification: true } });
     }
 
-    // 3) Dicionário de estabelecimentos conhecidos.
+    // 4) Dicionário de estabelecimentos conhecidos (específico: pode aplicar
+    // mesmo trocando categoria específica).
     for (const entry of MERCHANT_DICTIONARY) {
       if (entry.keys.some((k) => normalized.merchantKey.includes(k))) {
         const category = entry.cat || DICTIONARY_CATEGORY_BY_KEY[entry.keys.find((k) => normalized.merchantKey.includes(k))];
-        if (category) return result({ category, confidence: 0.94, source: 'dictionary', justification: `Dicionário: ${entry.evidence}.`, normalized });
+        if (category) return guardSign(category, 0.94, 'dictionary', `Dicionário: ${entry.evidence}.`);
       }
     }
 
-    // 4) Palavras-chave fortes/médias + regras brasileiras legadas.
-    const haystack = `${fold(normalized.clean)} ${normalized.merchantKey}`;
+    // 5) Palavras-chave: só fronteira de token, sem a chave compacta (que
+    // criava substring entre palavras, ex.: ECONOMICA+FEDERAL => "CAFE").
+    // Coleta todos os sinais e escolhe o mais forte/específico; sinal que
+    // sustenta a categoria atual impede a troca.
+    const texts = [fold(normalized.clean), fold(normalized.original)];
+    const matches = [];
     for (const rule of [...KEYWORD_RULES, ...LEGACY_KEYWORD_RULES]) {
-      rule.r.lastIndex = 0;
-      if (rule.r.test(haystack) || rule.r.test(fold(normalized.original))) {
-        if (GENERIC_CATEGORIES.has(rule.cat)) continue;
-        return result({ category: rule.cat, confidence: rule.confidence || 0.88, source: 'keyword', justification: `Palavra-chave: ${rule.evidence || 'sinal reconhecido na descrição'}.`, normalized });
+      if (GENERIC_CATEGORIES.has(rule.cat)) continue;
+      const matched = boundaryMatch(rule, texts);
+      if (!matched) continue;
+      let confidence = rule.confidence || 0.88;
+      const matchedTokens = fold(matched).split(/[^A-Z0-9]+/).filter(Boolean);
+      if (matchedTokens.length === 1 && GENERIC_SINGLE_TOKENS.has(matchedTokens[0])) {
+        confidence = Math.min(confidence, 0.72);
       }
+      matches.push({ rule, matched, confidence });
+    }
+    if (matches.length) {
+      matches.sort((a, b) => b.confidence - a.confidence || b.matched.length - a.matched.length);
+      const best = matches[0];
+      if (current && fold(best.rule.cat) !== fold(current) &&
+          matches.some((m) => fold(m.rule.cat) === fold(current))) {
+        return result({ category: current, confidence: 0.9, source: 'keyword', justification: 'A descrição também sustenta a categoria atual; mantida sem evidência decisiva de troca.', normalized });
+      }
+      return guardSign(
+        best.rule.cat,
+        capSwap(best.rule.cat, best.confidence),
+        'keyword',
+        `Palavra-chave: ${best.rule.evidence || 'sinal reconhecido na descrição'}.`
+      );
     }
 
-    // 5) IA só como fallback validado e com limiar.
+    // 6) IA só como fallback validado, com limiar e sem sobrescrever
+    // categoria específica em aplicação automática.
     const ai = options.aiSuggestion || tx.aiSuggestion;
     if (ai) {
       const category = validCategory(ai.categoria || ai.category, categories);
       const confidence = Math.max(0, Math.min(1, Number(ai.confianca ?? ai.confidence) || 0));
       if (category && !GENERIC_CATEGORIES.has(category) && confidence >= THRESHOLDS.suggest) {
-        return result({ category, confidence, source: 'ai', justification: ai.justificativa || ai.justification || 'Sugestão da IA com evidência na descrição.', normalized });
+        return guardSign(category, capSwap(category, confidence), 'ai', ai.justificativa || ai.justification || 'Sugestão da IA com evidência na descrição.');
       }
     }
 
