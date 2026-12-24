@@ -3316,7 +3316,12 @@
     }
     const accBadge = document.getElementById('fiflow-wallet-acc-badge');
     if (accBadge) {
-      accBadge.textContent = `${counts.totalContas} contas • ${lancamentosCountLabel(counts)}`;
+      const accBadgeText = `${formatCount(counts.totalContas)} contas • ${lancamentosCountLabel(counts)}`;
+      accBadge.textContent = accBadgeText;
+      // Selo quebra em duas linhas no mobile (style.css); legenda completa
+      // continua acessível via title/aria-label.
+      accBadge.title = accBadgeText;
+      accBadge.setAttribute('aria-label', accBadgeText);
     }
 
     const expBtn = document.getElementById('fiflowWalletExpenseBtn');
@@ -4004,18 +4009,18 @@
           const detalheTxt = it.detalheDistincao || '';
           return `
             <tr class="border-b border-bgray-100 dark:border-darkblack-400">
-              <td class="py-3 pr-3">
+              <td class="py-3 pr-3" data-label="Estabelecimento">
                 <p class="text-sm font-bold text-bgray-900 dark:text-white">${escapeHtml(it.estabelecimento)}</p>
                 ${detalheTxt ? `<p class="text-[11px] font-medium text-bgray-600 dark:text-bgray-50">${escapeHtml(detalheTxt)}</p>` : ''}
                 <p class="text-[11px] text-bgray-500 dark:text-bgray-50">${totalCompraTxt}</p>
               </td>
-              <td class="px-3 py-3 text-xs font-medium text-bgray-700 dark:text-bgray-50">${escapeHtml(it.cartaoNome)}</td>
-              <td class="px-3 py-3">
+              <td class="px-3 py-3 text-xs font-medium text-bgray-700 dark:text-bgray-50" data-label="Cartão">${escapeHtml(it.cartaoNome)}</td>
+              <td class="px-3 py-3" data-label="Progresso">
                 <span class="inline-flex rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">${parcelaBadge}</span>
               </td>
-              <td class="px-3 py-3 text-right text-sm font-semibold text-bgray-900 dark:text-white tabular-nums">${formatBRL(it.valorParcela)}</td>
-              <td class="px-3 py-3 text-right text-sm font-bold text-error-300 tabular-nums">${formatBRL(it.saldoRestante)}</td>
-              <td class="py-3 pl-3 text-right text-xs font-semibold text-bgray-600 dark:text-bgray-50">${escapeHtml(endFmt)}</td>
+              <td class="px-3 py-3 text-right text-sm font-semibold text-bgray-900 dark:text-white tabular-nums" data-label="Parcela">${formatBRL(it.valorParcela)}</td>
+              <td class="px-3 py-3 text-right text-sm font-bold text-error-300 tabular-nums" data-label="Saldo restante">${formatBRL(it.saldoRestante)}</td>
+              <td class="py-3 pl-3 text-right text-xs font-semibold text-bgray-600 dark:text-bgray-50" data-label="Conclusão">${escapeHtml(endFmt)}</td>
             </tr>
           `;
         }).join('');
@@ -9588,7 +9593,7 @@ ${userName}`;
     if (filterNoteEl) {
       if (qFold) {
         const subSum = visibleTxs.reduce((acc, t) => acc + Math.abs(Number(t.signedDisplayAmount) || 0), 0);
-        filterNoteEl.textContent = `Mostrando ${visibleTxs.length} de ${catTxs.length} lançamento(s) • Subtotal filtrado: ${isPrivacyHidden() ? MASKED_BRL : formatBRL(subSum)}`;
+        filterNoteEl.textContent = `Mostrando ${formatCount(visibleTxs.length)} de ${formatCount(catTxs.length)} lançamento(s) • Subtotal filtrado: ${isPrivacyHidden() ? MASKED_BRL : formatBRL(subSum)}`;
         filterNoteEl.classList.remove('hidden');
       } else {
         filterNoteEl.classList.add('hidden');
@@ -9601,7 +9606,7 @@ ${userName}`;
 
     const syncDetailBatchControls = () => {
       const selSize = state.catDetailSelectedIds.size;
-      if (selCountEl) selCountEl.textContent = `${selSize} selecionada${selSize === 1 ? '' : 's'}`;
+      if (selCountEl) selCountEl.textContent = `${formatCount(selSize)} selecionada${selSize === 1 ? '' : 's'}`;
       if (batchBtn) batchBtn.disabled = selSize === 0;
       if (selectAllChk) {
         selectAllChk.checked = visibleTxs.length > 0 && visibleTxs.every((t) => state.catDetailSelectedIds.has(String(t.id)));
@@ -9808,10 +9813,10 @@ ${userName}`;
       summaryBar.innerHTML = `
         <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${formatCount(stats.total)} lançamentos efetivados):</span>
         <div class="flex flex-wrap items-center gap-3 font-medium">
-          <span>Manual: <strong class="text-bgray-900 dark:text-white">${stats.manual}</strong></span>
-          <span>Regras: <strong class="text-success-300">${stats.rule}</strong></span>
-          <span>IA: <strong class="text-purple">${stats.ai}</strong></span>
-          <span>Automática / Banco: <strong class="text-bgray-900 dark:text-white">${autoCombined}</strong></span>
+          <span>Manual: <strong class="text-bgray-900 dark:text-white">${formatCount(stats.manual)}</strong></span>
+          <span>Regras: <strong class="text-success-300">${formatCount(stats.rule)}</strong></span>
+          <span>IA: <strong class="text-purple">${formatCount(stats.ai)}</strong></span>
+          <span>Automática / Banco: <strong class="text-bgray-900 dark:text-white">${formatCount(autoCombined)}</strong></span>
         </div>
       `;
     }
@@ -10147,7 +10152,7 @@ ${userName}`;
     const rulesPageBadge = document.getElementById('fiflow-rules-page-badge');
     const rulesPrevBtn = document.getElementById('fiflow-rules-prev-page');
     const rulesNextBtn = document.getElementById('fiflow-rules-next-page');
-    if (rulesCountLbl) rulesCountLbl.textContent = `${rulesFiltered.length} ${rulesFiltered.length === 1 ? 'regra' : 'regras'}`;
+    if (rulesCountLbl) rulesCountLbl.textContent = `${formatCount(rulesFiltered.length)} ${rulesFiltered.length === 1 ? 'regra' : 'regras'}`;
     if (rulesPageBadge) rulesPageBadge.textContent = `${state.rulesPage} / ${rulesTotalPages}`;
     if (rulesPrevBtn) {
       rulesPrevBtn.disabled = state.rulesPage <= 1;
