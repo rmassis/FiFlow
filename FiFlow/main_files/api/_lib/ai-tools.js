@@ -319,9 +319,12 @@ export async function getUserAiContextStats(user, reqJwt = null) {
   const ctx = await loadUserFinancialContext(user, reqJwt);
   const fullName = String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim();
   const userFirstName = fullName ? fullName.split(/\s+/)[0] : 'Titular';
+  const previstosCount = ctx.transactions.filter((t) => t.status === 'previsto').length;
   return {
     userFirstName,
     transactionsCount: ctx.transactions.length,
+    transactionsEfetivadosCount: ctx.transactions.length - previstosCount,
+    transactionsPrevistosCount: previstosCount,
     rulesCount: Array.isArray(ctx.store.userRules) ? ctx.store.userRules.length : 0,
     accountsCount: ctx.accounts.length
   };
@@ -875,6 +878,8 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
           balance: a.computedBalance
         })),
         totalTransactionsInBase: ctx.transactions.length,
+        transactionsEfetivadosInBase: ctx.transactions.filter((t) => t.status !== 'previsto').length,
+        transactionsPrevistosInBase: ctx.transactions.filter((t) => t.status === 'previsto').length,
         activeRulesCount: (ctx.store.userRules || []).length
       };
     }

@@ -8,6 +8,34 @@
     return Math.round((Number(val) || 0) * 100) / 100;
   }
 
+  // Contagem sempre com separador de milhar pt-BR (1.712, não 1712).
+  function formatCountBR(val) {
+    return (Number(val) || 0).toLocaleString('pt-BR');
+  }
+
+  // Rótulo único da base de lançamentos: efetivados x total x previstos.
+  // Era a origem do "1.712 vs 1.781" sem explicação entre telas.
+  function buildLancamentosCountLabel(efetivados, total, previstos) {
+    const ef = Number(efetivados) || 0;
+    const tot = Number(total) || 0;
+    const prev = previstos === undefined || previstos === null
+      ? Math.max(0, tot - ef)
+      : (Number(previstos) || 0);
+    if (tot <= 0) return '0 lançamentos';
+    if (prev <= 0) return `${formatCountBR(ef)} lançamentos efetivados`;
+    return `${formatCountBR(ef)} efetivados de ${formatCountBR(tot)} lançamentos (${formatCountBR(prev)} previstos)`;
+  }
+
+  // Percentual de recorte sem arredondar para 100% (nem 0%) incorreto:
+  // 1.775 de 1.781 é 99%, não 100%.
+  function percentOfTotal(part, total) {
+    const p = Number(part) || 0;
+    const t = Number(total) || 0;
+    if (t <= 0 || p <= 0) return 0;
+    if (p >= t) return 100;
+    return Math.min(99, Math.max(1, Math.round((p / t) * 100)));
+  }
+
   function getTodayParts(referenceDate) {
     const ref = referenceDate instanceof Date ? referenceDate : new Date();
     try {
@@ -1080,7 +1108,9 @@
       cartoes: model.contas.filter((c) => c.tipo === 'cartao').length,
       lancamentosEfetivados,
       lancamentosPrevistos,
-      totalLancamentos: model.lancamentos.length
+      totalLancamentos: model.lancamentos.length,
+      lancamentosLabel: buildLancamentosCountLabel(
+        lancamentosEfetivados, model.lancamentos.length, lancamentosPrevistos)
     };
   }
 
@@ -3949,6 +3979,9 @@
     resolveCategorySourceMeta,
     selectCategorySourceStats,
     resolveDataTrustState,
+    formatCountBR,
+    buildLancamentosCountLabel,
+    percentOfTotal,
     selectInstallmentsOverview,
     selectCreditCardsOverview,
     selectSubscriptionsOverview

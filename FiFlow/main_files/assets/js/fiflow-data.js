@@ -150,6 +150,25 @@
     }
   }
 
+  // Contagem com separador de milhar pt-BR (1.712, não 1712) em todas as telas.
+  function formatCount(val) {
+    return (Number(val) || 0).toLocaleString('pt-BR');
+  }
+
+  // Rótulo único efetivados x total x previstos (mesma base em toda tela).
+  function lancamentosCountLabel(counts) {
+    if (global.FiFlowSelectors?.buildLancamentosCountLabel) {
+      return global.FiFlowSelectors.buildLancamentosCountLabel(
+        counts?.lancamentosEfetivados, counts?.totalLancamentos, counts?.lancamentosPrevistos);
+    }
+    const ef = Number(counts?.lancamentosEfetivados) || 0;
+    const tot = Number(counts?.totalLancamentos) || ef;
+    const prev = Math.max(0, tot - ef);
+    return prev > 0
+      ? `${formatCount(ef)} efetivados de ${formatCount(tot)} lançamentos (${formatCount(prev)} previstos)`
+      : `${formatCount(ef)} lançamentos efetivados`;
+  }
+
   function formatPercent(val) {
     const num = Number(val) || 0;
     return `${num.toFixed(1).replace('.', ',')}%`;
@@ -3215,7 +3234,7 @@
     }
     const accBadge = document.getElementById('fiflow-wallet-acc-badge');
     if (accBadge) {
-      accBadge.textContent = `${counts.totalContas} contas • ${counts.lancamentosEfetivados} lançamentos`;
+      accBadge.textContent = `${counts.totalContas} contas • ${lancamentosCountLabel(counts)}`;
     }
 
     const expBtn = document.getElementById('fiflowWalletExpenseBtn');
@@ -3266,7 +3285,7 @@
             ? (acc.dueInfo?.hasDueDate
               ? `Vencimento: ${acc.dueInfo.dueDateFormatted}`
               : 'Vencimento não informado')
-            : `${acc.txCount} ${acc.txCount === 1 ? 'lançamento' : 'lançamentos'}`;
+            : `${formatCount(acc.txCount)} ${acc.txCount === 1 ? 'lançamento' : 'lançamentos'}`;
 
           const isChecking = !acc.isCredit && (acc.tipo === 'conta' || acc.tipo === 'corrente' || !acc.tipo || acc.type === 'checking' || acc.type === 'corrente');
           const hasIdleBalance = isChecking && (Number(acc.displayAmount) > 500);
@@ -3388,7 +3407,7 @@
     }
     if (selMetaEl) {
       selMetaEl.textContent = activeItem
-        ? `${activeItem.bankLabel} • ${activeItem.originLabel} • ${activeItem.txCount} ${activeItem.txCount === 1 ? 'lançamento' : 'lançamentos'}`
+        ? `${activeItem.bankLabel} • ${activeItem.originLabel} • ${formatCount(activeItem.txCount)} ${activeItem.txCount === 1 ? 'lançamento' : 'lançamentos'}`
         : 'Todas as contas e cartões consolidados (clique em uma conta ao lado ou use Filtros para isolar)';
     }
 
@@ -3438,7 +3457,7 @@
       const recentTop = recentSource.slice(0, 8);
       if (recentCountEl) {
         recentCountEl.textContent = recentSource.length > 0
-          ? `Exibindo ${recentTop.length} de ${recentSource.length} lançamentos`
+          ? `Exibindo ${formatCount(recentTop.length)} de ${formatCount(recentSource.length)} lançamentos`
           : 'Nenhum lançamento encontrado';
       }
       if (recentTop.length === 0) {
@@ -5422,15 +5441,25 @@ ${userName}`;
               : 'Todos';
       }
       if (countEl) {
-        countEl.textContent = txCount.toLocaleString('pt-BR');
+        countEl.textContent = formatCount(txCount);
       }
       if (countBadgeEl) {
+        // Percentual é do recorte filtrado sobre o total da base
+        // (efetivados + previstos) — legenda explícita e sem arredondar
+        // para 100% quando ainda falta lançamento fora do recorte.
+        const pct = global.FiFlowSelectors?.percentOfTotal
+          ? global.FiFlowSelectors.percentOfTotal(txCount, totalAll)
+          : (totalAll > 0 && txCount < totalAll
+            ? Math.min(99, Math.max(1, Math.round((txCount / totalAll) * 100)))
+            : (totalAll > 0 ? 100 : 0));
         countBadgeEl.textContent =
           txCount === 0
             ? '0 itens'
             : totalAll > 0
-              ? `${Math.round((txCount / totalAll) * 100)}%`
-              : `${txCount.toLocaleString('pt-BR')} itens`;
+              ? `${pct}% de ${formatCount(totalAll)} no total`
+              : `${formatCount(txCount)} itens`;
+        const previstosAll = (analytics.transactions || []).filter((t) => t.status === 'previsto').length;
+        countBadgeEl.title = `Base: ${formatCount(totalAll - previstosAll)} efetivados + ${formatCount(previstosAll)} previstos = ${formatCount(totalAll)} lançamentos`;
       }
       if (avgEl) {
         avgEl.removeAttribute('data-money-raw');
@@ -9328,7 +9357,7 @@ ${userName}`;
     if (metaEl) {
       const pLabel = getCategoriesPeriodLabel(state.categoriesPeriod);
       const neutralSuffix = catMeta.grupo === 'neutras' ? ' • Neutra (não entra nas despesas)' : '';
-      metaEl.textContent = `${catTxs.length} ${catTxs.length === 1 ? 'lançamento' : 'lançamentos'} • ${pLabel}${neutralSuffix}`;
+      metaEl.textContent = `${formatCount(catTxs.length)} ${catTxs.length === 1 ? 'lançamento' : 'lançamentos'} • ${pLabel}${neutralSuffix}`;
     }
     if (totalEl) {
       totalEl.removeAttribute('data-money-raw');
@@ -9583,7 +9612,7 @@ ${userName}`;
       }
       const autoCombined = (stats.auto || 0) + (stats.bank || 0);
       summaryBar.innerHTML = `
-        <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${stats.total} lançamentos efetivados):</span>
+        <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${formatCount(stats.total)} lançamentos efetivados):</span>
         <div class="flex flex-wrap items-center gap-3 font-medium">
           <span>Manual: <strong class="text-bgray-900 dark:text-white">${stats.manual}</strong></span>
           <span>Regras: <strong class="text-success-300">${stats.rule}</strong></span>
@@ -9800,7 +9829,7 @@ ${userName}`;
                 </div>
                 <div class="mt-4 mb-4">
                   <p data-money="true" class="text-2xl font-bold ${valCls}">${formatBRL(c.absSum)}</p>
-                  <p class="mt-1 text-xs font-medium text-bgray-500 dark:text-bgray-50">${c.txCount} ${c.txCount === 1 ? 'lançamento' : 'lançamentos'} • ${escapeHtml(periodLabel)}${neutralNote}</p>
+                  <p class="mt-1 text-xs font-medium text-bgray-500 dark:text-bgray-50">${formatCount(c.txCount)} ${c.txCount === 1 ? 'lançamento' : 'lançamentos'} • ${escapeHtml(periodLabel)}${neutralNote}</p>
                 </div>
               </div>
               <div class="flex items-center justify-between border-t border-bgray-200 pt-3 dark:border-darkblack-400">
@@ -10930,7 +10959,9 @@ ${userName}`;
       manuais: 0,
       contasConectadas: 0,
       contasManuais: 0,
-      lancamentosEfetivados: (analytics.transactions || []).length
+      lancamentosEfetivados: (analytics.transactions || []).filter((t) => t.status !== 'previsto').length,
+      lancamentosPrevistos: (analytics.transactions || []).filter((t) => t.status === 'previsto').length,
+      totalLancamentos: (analytics.transactions || []).length
     };
     const institutions = selectors ? selectors.selectOpenFinanceInstitutions(selectorModel) : [];
 
@@ -10944,7 +10975,7 @@ ${userName}`;
     }
     const accBadge = document.getElementById('fiflow-acc-count-badge');
     if (accBadge) {
-      accBadge.textContent = `${counts.contasConectadas} contas conectadas • ${counts.contasManuais} manuais • ${counts.lancamentosEfetivados} lançamentos`;
+      accBadge.textContent = `${counts.contasConectadas} contas conectadas • ${counts.contasManuais} manuais • ${lancamentosCountLabel(counts)}`;
     }
     const statusText = document.getElementById('fiflow-of-status-text');
     if (statusText) {
@@ -11531,7 +11562,7 @@ ${userName}`;
     const xlsBtnText = document.getElementById('fiflowXlsExportBtnText');
     if (xlsBtn) {
       if (xlsBtnText) {
-        xlsBtnText.textContent = `Exportar Dados Consolidados (${counts.lancamentosEfetivados} transações)`;
+        xlsBtnText.textContent = `Exportar Dados Consolidados (${lancamentosCountLabel(counts)})`;
       }
       xlsBtn.onclick = () => exportTransactionsCSV(analytics);
     }
