@@ -2625,7 +2625,30 @@
     let feesAndInterestTotal = 0;
     let expenses90Total = 0;
     const feesItems = [];
-    const subsMap = new Map();
+    // Fonte única das assinaturas: a mesma lista exibida na aba
+    // "Assinaturas e recorrências" (selectSubscriptionsOverview), com os
+    // critérios estritos do PR #3 — só despesa recorrente real (valor
+    // estável, periodicidade mensal/anual), fora salário/pró-labore/
+    // reembolso/estorno/rendimento, pedágio/transporte variável, mercado,
+    // restaurante e demais gastos variáveis. Antes o Raio-X usava o
+    // detectFinancialLeak frouxo (qualquer comerciante em 2+ meses virava
+    // "assinatura" anualizada x12), gerando dezenas de assinaturas falsas
+    // e economia potencial de ~90% do gasto.
+    const subsOverview = selectSubscriptionsOverview(m, referenceDate);
+    const activeSubscriptions = (subsOverview.items || []).map((it) => ({
+      cleanName: it.nome,
+      rawName: it.nome,
+      amount: it.custoMensal,
+      annualImpact: it.custoAnual,
+      latestDate: it.ultimaCobrancaISO,
+      bank: it.bancoNome || it.contaNome || 'Cartão/Conta',
+      category: it.categoria || 'Assinatura',
+      periodicidade: it.periodicidade,
+      ocorrencias: it.ocorrencias
+    })).filter((sub) => !/\b(?:salario|pro labore|reembolso|estorno|rendimento|pedagio|sem parar|veloe|conectcar)\b/.test(
+      foldSearchText(`${sub.cleanName} ${sub.category}`)
+    )).sort((a, b) => b.annualImpact - a.annualImpact);
+    const subMerchantKeys = new Set(activeSubscriptions.map((sub) => String(sub.cleanName || '').toLowerCase()));
     let microExpensesTotal = 0;
     let microExpensesCount = 0;
     const microCategoryMap = new Map();
@@ -2647,28 +2670,22 @@
             type: leak.type,
             bank: t.bankLabel || t.bank || 'Banco'
           });
-        } else if (leak.type === 'subscription') {
-          const cleanKey = leak.cleanName || t.descricao || 'Assinatura';
-          const existing = subsMap.get(cleanKey);
-          const txDate = String(t.data || t.dateStr || '');
-          // Valor da cobrança mais recente (não o maior do período, que infla o anual)
-          if (!existing || txDate >= String(existing.latestDate || '')) {
-            subsMap.set(cleanKey, {
-              cleanName: cleanKey,
-              rawName: leak.rawName,
-              amount: amt,
-              annualImpact: round2(amt * 12),
-              latestDate: txDate,
-              bank: t.bankLabel || t.bank || 'Cartão/Conta',
-              category: t.cat || 'Assinatura'
-            });
-          }
         }
+        // Assinaturas não vêm mais daqui: ver subsOverview acima.
       }
 
-      // Microtransações (< R$ 40) sem duplicar tarifas ou assinaturas
+      // Microtransações (<= R$ 40) sem duplicar tarifas/assinaturas da lista
+      // oficial e sem pedágio/transporte variável nem pagamento de fatura.
       if (t.flowType === 'expense' && amt > 0 && amt <= 40) {
-        if (!leak || (leak.type !== 'bank_fee' && leak.type !== 'interest_tax' && leak.type !== 'subscription')) {
+        const microDesc = String(t.descricao || t.description || '');
+        const microCat = String(t.cat || t.categoriaId || '');
+        const isVariableTransport = /\b(?:pedagio|ped[aá]gio|sem\s*parar|veloe|conectcar|estacionamento|uber|99\s*app|99app|taxi|t[aá]xi|combustivel|combust[ií]vel)\b/i.test(microDesc)
+          || /\b(?:pedagio|ped[aá]gio|estacionamento|uber|taxi|t[aá]xi|combustivel|combust[ií]vel)\b/i.test(microCat);
+        const isSubCharge = subMerchantKeys.has(cleanBankDescription(microDesc).cleanName.toLowerCase())
+          || microCat.toLowerCase().includes('assinaturas digitais');
+        if ((!leak || (leak.type !== 'bank_fee' && leak.type !== 'interest_tax'))
+          && !isSubCharge && !isVariableTransport
+          && !isCardBillPaymentText(microDesc, microCat)) {
           microExpensesTotal += amt;
           microExpensesCount += 1;
           const cName = t.cat || 'Outros';
@@ -2677,9 +2694,8 @@
       }
     }
 
-    const activeSubscriptions = Array.from(subsMap.values()).sort((a, b) => b.annualImpact - a.annualImpact);
-    const subscriptionsAnnualizedTotal = round2(activeSubscriptions.reduce((acc, s) => acc + s.annualImpact, 0));
-    const subscriptionsMonthlyTotal = round2(activeSubscriptions.reduce((acc, s) => acc + s.amount, 0));
+    const subscriptionsAnnualizedTotal = round2(activeSubscriptions.reduce((acc, sub) => acc + sub.annualImpact, 0));
+    const subscriptionsMonthlyTotal = round2(activeSubscriptions.reduce((acc, sub) => acc + sub.amount, 0));
 
     feesAndInterestTotal = round2(feesAndInterestTotal);
     microExpensesTotal = round2(microExpensesTotal);
@@ -2701,6 +2717,7 @@
       prioritizedActions.push({
         id: 'action_subscriptions',
         pillar: 'subscriptions',
+        savingsValue: subscriptionsAnnualizedTotal,
         title: `Revisar ou cancelar ${activeSubscriptions.length} assinaturas ativas`,
         badge: `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(subscriptionsAnnualizedTotal)}/ano`,
         description: `Detectamos serviços como ${topSubsNames} que somam ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(subscriptionsMonthlyTotal)}/mês.`,
@@ -2715,6 +2732,7 @@
       prioritizedActions.push({
         id: 'action_fees',
         pillar: 'fees',
+        savingsValue: feesAnnualized,
         title: 'Pedir estorno de tarifas e migrar para Serviços Essenciais Bacen',
         badge: `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(feesAnnualized)}/ano`,
         description: `Você pagou ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(feesAndInterestTotal)} em tarifas/juros nos últimos 90 dias (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(feesAnnualized)} ao ano).`,
@@ -2729,6 +2747,7 @@
       prioritizedActions.push({
         id: 'action_micro',
         pillar: 'micro',
+        savingsValue: microPotentialSavingsAnnual,
         title: 'Plano de contenção para gastos formiga (< R$ 40)',
         badge: `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(microPotentialSavingsAnnual)}/ano`,
         description: `${microExpensesCount} microcompras somaram ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microExpensesTotal)} no trimestre (~${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microMonthlyAvg)}/mês). Cortar 40% poupa ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microPotentialSavingsAnnual)}/ano.`,
@@ -2738,6 +2757,30 @@
         topCategories: Array.from(microCategoryMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => ({ category: c, total: v }))
       });
     }
+
+    // Contrato com o modal (fiflow-data.js): ele lê act.priority ('P1'|'P2'|
+    // 'P3') e act.savingsValue. Antes as ações só traziam badge/pillar, por
+    // isso o selo saía "—" e a economia "R$ 0,00". Ordena pela economia
+    // real de cada pilar, aplica o teto de sanidade proporcionalmente
+    // (soma das ações == totalAnnualSavings, nunca acima dele) e só mantém
+    // ação com economia > 0.
+    prioritizedActions.sort((a, b) => b.savingsValue - a.savingsValue);
+    const rawActionsTotal = round2(prioritizedActions.reduce((acc, act) => acc + act.savingsValue, 0));
+    if (rawActionsTotal > 0 && totalAnnualSavings < rawActionsTotal) {
+      const factor = totalAnnualSavings / rawActionsTotal;
+      for (const act of prioritizedActions) act.savingsValue = round2(act.savingsValue * factor);
+      const scaledTotal = round2(prioritizedActions.reduce((acc, act) => acc + act.savingsValue, 0));
+      if (prioritizedActions.length > 0 && scaledTotal !== totalAnnualSavings) {
+        prioritizedActions[0].savingsValue = round2(prioritizedActions[0].savingsValue + (totalAnnualSavings - scaledTotal));
+      }
+    }
+    const rankedActions = prioritizedActions.filter((act) => act.savingsValue > 0).slice(0, 3);
+    const priorityLabels = ['Alta', 'Média', 'Baixa'];
+    rankedActions.forEach((act, idx) => {
+      act.priority = `P${idx + 1}`;
+      act.priorityLabel = `P${idx + 1} • ${priorityLabels[idx] || 'Baixa'}`;
+      act.badge = `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(act.savingsValue)}/ano`;
+    });
 
     return {
       referenceDate: todayIso,
@@ -2760,8 +2803,8 @@
       microMonthlyAvg,
       microPotentialSavingsAnnual,
       totalAnnualSavings,
-      prioritizedActions: prioritizedActions.slice(0, 3),
-      actions: prioritizedActions.slice(0, 3)
+      prioritizedActions: rankedActions,
+      actions: rankedActions
     };
   }
 
