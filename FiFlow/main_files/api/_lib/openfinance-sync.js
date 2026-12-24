@@ -15,6 +15,8 @@ import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } 
 import {
   assertNoCrossUserOpenFinanceConflict,
   assertNoSameUserManualAccountConflict,
+  buildPluggyItemOwnershipProfile,
+  findSameUserOpenFinanceAccountMatch,
   AccountOwnershipConflictError,
   ManualOpenFinanceConflictError
 } from './account-ownership-guard.js';
@@ -419,12 +421,46 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
           getAccounts(itemId),
           isAlreadyConnectedItem ? Promise.resolve(null) : getItemIdentity(itemId)
         ]);
+        const fallbackBrand = (targetItemIds.length === 1 && preferredBank)
+          ? preferredBank
+          : (existingBrandByItem.get(itemId) || null);
+        const brand = inferInstitutionBrand(item, pluggyAccounts, fallbackBrand);
+        // Perfil só para resolver a identidade na reconexão (novo item/pluggyAccountId
+        // para a mesma conta física): sem isso a janela incremental ignorava o histórico
+        // da conta existente e a Fase C criava uma conta duplicada. Nenhum dado é gravado
+        // aqui; as travas manual/cross-user da Fase C continuam valendo antes de persistir.
+        const fetchProfile = buildPluggyItemOwnershipProfile({
+          item,
+          pluggyAccounts,
+          brand,
+          identityDoc: identity?.document || identity?.taxNumber || null,
+          extraDocs: Array.isArray(holderDocs) ? holderDocs : []
+        });
+        const claimedFetchAccountIds = new Set();
         const accountPayloads = await Promise.all(
           (pluggyAccounts || []).map(async (pa) => {
             const isCard = pa.type === 'CREDIT';
-            const prevAcc = currentStore.accounts.find(
+            const isSavings = pa.type === 'BANK' && pa.subtype === 'SAVINGS_ACCOUNT';
+            const fetchAccountType = isCard ? 'credit' : isSavings ? 'savings' : 'checking';
+            let prevAcc = currentStore.accounts.find(
               a => a.id === `acc-of-${pa.id.slice(0, 8)}` || a.pluggyAccountId === pa.id
             );
+            if (!prevAcc) {
+              const reconnectMatch = findSameUserOpenFinanceAccountMatch(currentStore.accounts, {
+                pluggyAccount: pa,
+                accountType: fetchAccountType,
+                incomingFingerprints: fetchProfile.fingerprintsByAccountId.get(pa.id) || [],
+                excludeAccountIds: claimedFetchAccountIds
+              });
+              if (reconnectMatch && !reconnectMatch.ambiguous) {
+                prevAcc = reconnectMatch.account;
+              } else if (reconnectMatch?.ambiguous) {
+                console.warn(
+                  `[OpenFinance Sync] Reconexão ambígua sem fusão (item ${itemId}): candidatas ${reconnectMatch.candidateIds.join(', ')} via ${reconnectMatch.matchedBy.join('/')}.`
+                );
+              }
+            }
+            if (prevAcc?.id) claimedFetchAccountIds.add(prevAcc.id);
             const accKey = prevAcc?.id || `acc-of-${pa.id.slice(0, 8)}`;
             const stopBeforeDate = computeStopBeforeDate(accKey);
             const [rawBills, rawTxs] = await Promise.all([
@@ -434,9 +470,9 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
             return { pa, rawBills, rawTxs };
           })
         );
-        return { itemId, item, pluggyAccounts, identity, accountPayloads, error: null };
+        return { itemId, item, pluggyAccounts, identity, accountPayloads, brand, error: null };
       } catch (err) {
-        return { itemId, item: null, pluggyAccounts: [], identity: null, accountPayloads: [], error: err };
+        return { itemId, item: null, pluggyAccounts: [], identity: null, accountPayloads: [], brand: null, error: err };
       }
     })
   );
@@ -449,15 +485,12 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
   const ownershipConflicts = [];
 
   for (const bundle of fetchedBundles) {
-    const { itemId, item, pluggyAccounts, identity, accountPayloads, error: fetchError } = bundle;
+    const { itemId, item, pluggyAccounts, identity, accountPayloads, brand: fetchedBrand, error: fetchError } = bundle;
     let loadedItem = item;
     try {
       if (fetchError) throw fetchError;
 
-      const fallbackBrand = (targetItemIds.length === 1 && preferredBank)
-        ? preferredBank
-        : (existingBrandByItem.get(itemId) || null);
-      const brand = inferInstitutionBrand(item, pluggyAccounts, fallbackBrand);
+      const brand = fetchedBrand || inferInstitutionBrand(item, pluggyAccounts, null);
 
       // Trava anti-duplicidade: impede conectar via Open Finance instituição que já possua conta manual do mesmo usuário
       const isAlreadyConnectedItem =
@@ -560,6 +593,7 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
       }
 
       // 2. Processar cada conta bancária / cartão de crédito já buscada em paralelo
+      const claimedAccountIds = new Set();
       for (const { pa, rawBills, rawTxs } of accountPayloads) {
         totalAccountsSynced++;
         const isCard = pa.type === 'CREDIT';
@@ -569,10 +603,39 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
         const liveBalance = round2(Number(pa.balance) || 0);
         const creditLimit = round2(Number(pa.creditData?.creditLimit) || 0);
 
-        const prevAccIdx = currentStore.accounts.findIndex(
+        let prevAccIdx = currentStore.accounts.findIndex(
           a => a.id === accId || a.pluggyAccountId === pa.id
         );
+        if (prevAccIdx === -1) {
+          // Reconexão com novo pluggyAccountId: casa pela conta física (instituição +
+          // agência/número ou titular/produto + final do cartão) e reutiliza a conta
+          // existente do próprio usuário, em vez de criar uma duplicada. Match ambíguo
+          // (fraco, várias candidatas) não funde: registra e segue o caminho atual.
+          const reconnectMatch = findSameUserOpenFinanceAccountMatch(currentStore.accounts, {
+            pluggyAccount: pa,
+            accountType,
+            incomingFingerprints: ownershipProfile.fingerprintsByAccountId.get(pa.id) || [],
+            excludeAccountIds: claimedAccountIds
+          });
+          if (reconnectMatch?.ambiguous) {
+            console.warn(
+              `[OpenFinance Sync] Reconexão ambígua sem fusão (item ${itemId}): candidatas ${reconnectMatch.candidateIds.join(', ')} via ${reconnectMatch.matchedBy.join('/')}.`
+            );
+          } else if (reconnectMatch?.account) {
+            prevAccIdx = reconnectMatch.index;
+            if (reconnectMatch.candidateIds.length > 1) {
+              console.warn(
+                `[OpenFinance Sync] Duplicatas legadas da mesma conta física (item ${itemId}): reutilizando ${reconnectMatch.account.id}; demais candidatas não migradas/apagadas: ${reconnectMatch.candidateIds.join(', ')}.`
+              );
+            } else {
+              console.info(
+                `[OpenFinance Sync] Reconexão casada por fingerprint (${reconnectMatch.matchedBy.join('/')}): reutilizando conta ${reconnectMatch.account.id} e atualizando pluggyAccountId/itemId.`
+              );
+            }
+          }
+        }
         const prevAcc = prevAccIdx > -1 ? currentStore.accounts[prevAccIdx] : null;
+        if (prevAcc?.id) claimedAccountIds.add(prevAcc.id);
 
         const rawAvailableCredit = pa.creditData?.availableCreditLimit;
         const availableCreditLimit = isCard && rawAvailableCredit !== undefined && rawAvailableCredit !== null && !Number.isNaN(Number(rawAvailableCredit))
@@ -609,9 +672,15 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
           lastDigits: isCard && pa.number ? String(pa.number).replace(/\D/g, '').slice(-4) : (prevAcc?.lastDigits || ''),
           itemId: itemId,
           pluggyAccountId: pa.id,
-          accountNumber: pa.number || '',
-          agency: pa.branchNumber || pa.bankData?.transferNumber || '',
-          accountFingerprints: ownershipProfile.fingerprintsByAccountId.get(pa.id) || [],
+          accountNumber: pa.number || prevAcc?.accountNumber || '',
+          agency: pa.branchNumber || pa.bankData?.transferNumber || prevAcc?.agency || '',
+          // União com os fingerprints já persistidos: preserva a identidade física
+          // (incl. pluggyAccountId anterior) para futuras reconexões e para a
+          // persistência relacional atualizar a mesma linha em vez de duplicá-la.
+          accountFingerprints: [...new Set([
+            ...(Array.isArray(prevAcc?.accountFingerprints) ? prevAcc.accountFingerprints : []),
+            ...(ownershipProfile.fingerprintsByAccountId.get(pa.id) || [])
+          ])],
           openFinance: true,
           isDemo: false
         };
