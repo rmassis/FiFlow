@@ -909,7 +909,9 @@
             }
           );
         }
-        throw new Error(data.error || 'Falha ao consultar Copiloto IA');
+        // Sem data.error a resposta não veio do handler (ex.: erro da plataforma
+        // em HTML); incluir o status HTTP para o diagnóstico não ficar genérico.
+        throw new Error(data.error || `Falha ao consultar Copiloto IA (HTTP ${resp.status})`);
       }
 
       if (data.contextStats) {

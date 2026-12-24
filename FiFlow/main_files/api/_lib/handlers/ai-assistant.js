@@ -35,6 +35,31 @@ const DEFAULT_MODELS = {
   anthropic: 'claude-3-5-sonnet-latest'
 };
 
+// Orçamento total (todas as rodadas de tool calling) para o provedor externo.
+// Sem limite, um provedor travado/inacessível segura a função até a plataforma
+// derrubá-la com resposta não-JSON, e o fallback para o motor analítico nativo
+// (runBuiltInFinancialAgent) nunca chega a rodar.
+const LLM_TOTAL_BUDGET_MS = 25000;
+
+async function fetchLlmWithDeadline(url, options, deadlineMs) {
+  const remainingMs = deadlineMs - Date.now();
+  if (remainingMs <= 0) {
+    throw new Error('Tempo limite do provedor de IA excedido');
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), remainingMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err && err.name === 'AbortError') {
+      throw new Error('Tempo limite do provedor de IA excedido');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function buildTracePayload({ engineLabel, latencyMs, toolsUsed = [], queryPreview = '' }) {
   const uniqueTools = Array.from(new Set(toolsUsed.filter(Boolean)));
   const cleanQuery = queryPreview || (
@@ -1197,6 +1222,7 @@ function ctxMessageFallbackHint(activeFilters) {
 // ============================================================================
 async function runExternalLlmAgent(user, message, history, activeFilters, cfg, reqJwt, mode = 'analytical') {
   const startedAt = Date.now();
+  const llmDeadlineMs = startedAt + LLM_TOTAL_BUDGET_MS;
   const { provider, apiKey, model } = cfg;
   const systemPrompt = buildSystemPrompt(user, activeFilters);
   const actionsExecuted = [];
@@ -1258,7 +1284,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     }];
 
     for (let round = 0; round < 4; round++) {
-      const resp = await fetch(url, {
+      const resp = await fetchLlmWithDeadline(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1266,7 +1292,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
           contents,
           tools
         })
-      });
+      }, llmDeadlineMs);
       if (!resp.ok) return null;
       const data = await resp.json();
       const parts = data.candidates?.[0]?.content?.parts || [];
@@ -1306,7 +1332,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     }));
 
     for (let round = 0; round < 4; round++) {
-      const resp = await fetch(PROVIDER_ENDPOINTS.anthropic, {
+      const resp = await fetchLlmWithDeadline(PROVIDER_ENDPOINTS.anthropic, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1320,7 +1346,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
           messages,
           tools
         })
-      });
+      }, llmDeadlineMs);
       if (!resp.ok) return null;
       const data = await resp.json();
       const blocks = Array.isArray(data.content) ? data.content : [];
@@ -1369,7 +1395,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   for (let round = 0; round < 4; round++) {
     const reqHeaders = { 'Content-Type': 'application/json' };
     if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
-    const resp = await fetch(endpoint, {
+    const resp = await fetchLlmWithDeadline(endpoint, {
       method: 'POST',
       headers: reqHeaders,
       body: JSON.stringify({
@@ -1379,7 +1405,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
         tool_choice: 'auto',
         temperature: 0.3
       })
-    });
+    }, llmDeadlineMs);
     if (!resp.ok) return null;
     const data = await resp.json();
     const msg = data.choices?.[0]?.message;
