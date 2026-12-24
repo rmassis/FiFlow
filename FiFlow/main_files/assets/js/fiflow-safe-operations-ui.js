@@ -62,14 +62,22 @@
       busy('Recontando no servidor…');
       try {
         const { preview } = await api({ action: 'preview-recategorization', includeItems: true });
+        const itemLine = (i) =>
+          `<li>${esc(i.date || '')} · ${esc(i.description)} — ${esc(i.from)} → <strong>${esc(i.to)}</strong> ` +
+          `(${pct(i.confidence)}, ${esc(i.source || '')}, ${brl(i.amount)}) — ${esc(i.justification || '')}</li>`;
         const rows = (list) => list.map((r) =>
           `<tr><td class="py-1 pr-3">${esc(r.from)} → <strong>${esc(r.to)}</strong></td>` +
           `<td class="py-1 pr-3 text-right">${num(r.count)}</td>` +
           `<td class="py-1 pr-3 text-right">${brl(r.absoluteTotal)}</td>` +
-          `<td class="py-1 text-right">${pct(r.minConfidence)}–${pct(r.maxConfidence)}</td></tr>`).join('');
+          `<td class="py-1 text-right">${pct(r.minConfidence)}–${pct(r.maxConfidence)}</td></tr>` +
+          ((r.items || []).length
+            ? `<tr><td colspan="4" class="pb-2"><details><summary class="cursor-pointer">Ver ${num(r.items.length)} item(ns) deste grupo</summary>` +
+              `<ul class="list-disc pl-5">${r.items.map(itemLine).join('')}</ul></details></td></tr>`
+            : '')).join('');
         const sugg = preview.suggestions.items || [];
         out.innerHTML = `
           <h3 class="font-bold">Prévia de recategorização — nada foi alterado</h3>
+          ${preview.scope ? `<p class="mt-1">${esc(preview.scope.label)}</p>` : ''}
           <ul class="mt-2 list-disc pl-5">
             <li>Total analisado: <strong>${num(preview.totalAnalyzed)}</strong></li>
             <li>Categoria manual preservada (nunca recategoriza): <strong>${num(preview.preservedManualCategory.count)}</strong> (${brl(preview.preservedManualCategory.absoluteTotal)})</li>
@@ -124,6 +132,7 @@
           <h3 class="font-bold">Prévia de limpeza por origem — nada foi apagado</h3>
           <p class="mt-1">Total analisado: <strong>${num(preview.totalAnalyzed)}</strong> ·
              já apagados (soft-delete): <strong>${num(preview.alreadySoftDeleted)}</strong>.
+             ${preview.scope ? esc(preview.scope.label) : ''}
              Categoria manual não é origem manual: lançamento Pluggy com categoria manual
              está no balde protegido.</p>
           <div class="mt-3 space-y-3">${order.map((key) => {

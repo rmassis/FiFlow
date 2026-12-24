@@ -141,6 +141,33 @@
     };
   }
 
+  // Escopo explícito e idêntico nas duas prévias: o total analisado inclui
+  // pendentes/futuros (parcelas) e exclui soft-deletados e demonstração.
+  // Sem isso, o total não bate com "efetivados" das outras telas.
+  function previewScope(store, txs, now) {
+    const all = Array.isArray(store?.transactions) ? store.transactions : [];
+    const today = String(now || new Date().toISOString()).slice(0, 10);
+    const byStatus = {};
+    let futureDated = 0;
+    for (const tx of txs) {
+      const status = String(tx?.status || '(sem status)');
+      byStatus[status] = (byStatus[status] || 0) + 1;
+      if (txDate(tx) > today) futureDated += 1;
+    }
+    return {
+      totalInStore: all.length,
+      analyzed: txs.length,
+      softDeletedExcluded: all.filter(isSoftDeleted).length,
+      demoExcluded: all.filter((t) => t && t.isDemo && !isSoftDeleted(t)).length,
+      byStatus,
+      futureDated,
+      includesPendingAndFuture: true,
+      label: `Escopo: ${txs.length} lançamento(s) analisado(s) de ${all.length} na base, ` +
+        'incluindo pendentes e parcelas futuras; excluídos apenas soft-deletados e demonstração. ' +
+        'O mesmo escopo vale para recategorização e limpeza.'
+    };
+  }
+
   // ---------- Prévia de recategorização (pura, recontada) ----------
   function buildRecategorizationPreview(store, options = {}) {
     if (!engine) throw new Error('Motor de categorização indisponível.');
@@ -192,7 +219,7 @@
         const key = `${item.from} → ${item.to}`;
         const agg = map.get(key) || {
           from: item.from, to: item.to, count: 0, signedTotal: 0, absoluteTotal: 0,
-          minConfidence: 1, maxConfidence: 0, sources: {}
+          minConfidence: 1, maxConfidence: 0, sources: {}, items: []
         };
         agg.count += 1;
         agg.signedTotal = round2(agg.signedTotal + item.amount);
@@ -200,6 +227,14 @@
         agg.minConfidence = Math.min(agg.minConfidence, item.confidence);
         agg.maxConfidence = Math.max(agg.maxConfidence, item.confidence);
         agg.sources[item.source] = (agg.sources[item.source] || 0) + 1;
+        // Auditável: cada grupo carrega os itens individuais que o compõem,
+        // com o destino exato que será gravado (item.to).
+        agg.items.push({
+          id: item.id, description: item.description, date: item.date,
+          amount: item.amount, from: item.from, to: item.to,
+          confidence: item.confidence, source: item.source,
+          justification: item.justification
+        });
         map.set(key, agg);
       }
       return [...map.values()].sort((a, b) => b.count - a.count || b.absoluteTotal - a.absoluteTotal);
@@ -217,6 +252,7 @@
       requiresConfirmation: true,
       generatedAt: options.now || new Date().toISOString(),
       thresholds: { apply: APPLY_THRESHOLD, suggest: SUGGEST_THRESHOLD },
+      scope: previewScope(store, txs, options.now),
       totalAnalyzed: txs.length,
       softDeletedExcluded: (Array.isArray(store?.transactions) ? store.transactions : [])
         .filter(isSoftDeleted).length,
@@ -258,6 +294,7 @@
       executed: false,
       requiresConfirmation: true,
       generatedAt: options.now || new Date().toISOString(),
+      scope: previewScope(store, txs, options.now),
       totalAnalyzed: txs.length,
       alreadySoftDeleted: (Array.isArray(store?.transactions) ? store.transactions : [])
         .filter(isSoftDeleted).length,
@@ -501,7 +538,7 @@
     BUCKETS, DELETABLE_BUCKETS, BUCKET_LABELS, GENERIC_CATEGORIES,
     APPLY_THRESHOLD, SUGGEST_THRESHOLD,
     isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
-    classifyOriginBucket, isSpecificCategory,
+    classifyOriginBucket, isSpecificCategory, previewScope,
     buildRecategorizationPreview, buildDeletionPreview,
     applyRecategorization, softDeleteByBuckets, restoreBatch, listBatches
   };
