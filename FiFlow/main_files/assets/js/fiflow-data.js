@@ -3998,10 +3998,15 @@
           const totalCompraTxt = (it.valorTotal === null || it.valorTotal === undefined)
             ? 'Total da compra: não informado (só parcelas futuras)'
             : `Total da compra: ${formatBRL(it.valorTotal)}`;
+          // Linhas parecidas (ex.: vários contratos MOVIDA no mesmo
+          // cartão) precisam se distinguir: origem, cartão, próxima
+          // parcela e parcela atual/total vêm do selector.
+          const detalheTxt = it.detalheDistincao || '';
           return `
             <tr class="border-b border-bgray-100 dark:border-darkblack-400">
               <td class="py-3 pr-3">
                 <p class="text-sm font-bold text-bgray-900 dark:text-white">${escapeHtml(it.estabelecimento)}</p>
+                ${detalheTxt ? `<p class="text-[11px] font-medium text-bgray-600 dark:text-bgray-50">${escapeHtml(detalheTxt)}</p>` : ''}
                 <p class="text-[11px] text-bgray-500 dark:text-bgray-50">${totalCompraTxt}</p>
               </td>
               <td class="px-3 py-3 text-xs font-medium text-bgray-700 dark:text-bgray-50">${escapeHtml(it.cartaoNome)}</td>
