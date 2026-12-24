@@ -41,7 +41,12 @@ const DEFAULT_MODELS = {
 // (runBuiltInFinancialAgent) nunca chega a rodar.
 const LLM_TOTAL_BUDGET_MS = 25000;
 
-async function fetchLlmWithDeadline(url, options, deadlineMs) {
+// Busca + leitura do corpo dentro do mesmo deadline. Antes o timer era
+// limpo assim que os headers chegavam, e um provedor que travava no corpo
+// da resposta segurava a função até a plataforma derrubá-la (erro não-JSON
+// ao usuário) sem nunca cair para o motor nativo.
+// Retorna o JSON parseado, ou null quando o provedor responde !ok.
+async function fetchLlmJsonWithDeadline(url, options, deadlineMs) {
   const remainingMs = deadlineMs - Date.now();
   if (remainingMs <= 0) {
     throw new Error('Tempo limite do provedor de IA excedido');
@@ -49,7 +54,9 @@ async function fetchLlmWithDeadline(url, options, deadlineMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), remainingMs);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    const resp = await fetch(url, { ...options, signal: controller.signal });
+    if (!resp.ok) return null;
+    return await resp.json();
   } catch (err) {
     if (err && err.name === 'AbortError') {
       throw new Error('Tempo limite do provedor de IA excedido');
@@ -58,6 +65,22 @@ async function fetchLlmWithDeadline(url, options, deadlineMs) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Intenção do botão "Recorrências" (e equivalentes digitados). Essa consulta
+// é determinística e o motor nativo já monta a resposta estruturada
+// (assinaturas, parcelamentos, próximas cobranças), então ela não passa
+// pelo provedor externo: era esse caminho (loop de tool calling recarregando
+// o store a cada rodada, sujeito a timeout/erro do provedor) que falhava
+// com HTTP 500 mesmo após o timeout do PR #8.
+const RECURRING_INTENT_RE = /\b(assinatur\w*|recorren\w*|parcel\w*|mensalidad\w*|fixas?)\b/;
+function isRecurringIntent(message) {
+  return RECURRING_INTENT_RE.test(normalizeText(message));
+}
+
+function formatDateBR(isoDate) {
+  const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
 function buildTracePayload({ engineLabel, latencyMs, toolsUsed = [], queryPreview = '' }) {
@@ -935,20 +958,23 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
   }
 
   // 10. ANÁLISE: Assinaturas, recorrências e parcelamentos
-  if (/\b(assinatur\w*|recorren\w*|parcel\w*|mensalidad\w*|fixas?)\b/.test(normMsg)) {
+  if (RECURRING_INTENT_RE.test(normMsg)) {
     const rec = await execTool('detect_recurring_and_subscriptions');
+    const nextChargeText = (item) => (item.nextChargeDate
+      ? `, próxima cobrança estimada em **${formatDateBR(item.nextChargeDate)}**`
+      : (item.latestDate ? `, última cobrança em ${formatDateBR(item.latestDate)}` : ''));
     const topRec = rec.recurring.slice(0, 5)
-      .map((r) => `- **${r.sampleDescription}** (${r.category}): média **${formatBRL(r.avgMonthlyAmount)}**/mês (${r.monthsCount} meses)`).join('\n');
+      .map((r) => `- **${r.sampleDescription}** (${r.category}): média **${formatBRL(r.avgMonthlyAmount)}**/mês (${r.monthsCount} meses${nextChargeText(r)})`).join('\n');
     const topInst = rec.installments.slice(0, 4)
-      .map((p) => `- **${p.sampleDescription}**: **${formatBRL(p.amount)}**/mês (parcela ${p.currentInstallment}/${p.totalInstallments})`).join('\n');
+      .map((p) => `- **${p.sampleDescription}**: **${formatBRL(p.amount)}**/mês (parcela ${p.currentInstallment}/${p.totalInstallments}${nextChargeText(p)})`).join('\n');
 
     const tableRows = [
       ...rec.recurring.slice(0, 6).map((r) => ({
-        cells: [r.sampleDescription, r.category, `${formatBRL(r.avgMonthlyAmount)}/mês`, `${r.monthsCount} meses`],
+        cells: [r.sampleDescription, r.category, `${formatBRL(r.avgMonthlyAmount)}/mês`, r.nextChargeDate ? `Próx. ${formatDateBR(r.nextChargeDate)}` : `${r.monthsCount} meses`],
         tone: r.isFixedValue ? 'info' : 'neutral'
       })),
       ...rec.installments.slice(0, 4).map((p) => ({
-        cells: [p.sampleDescription, p.category, `${formatBRL(p.amount)}/mês`, `Parc. ${p.currentInstallment}/${p.totalInstallments}`],
+        cells: [p.sampleDescription, p.category, `${formatBRL(p.amount)}/mês`, p.nextChargeDate ? `Parc. ${p.currentInstallment}/${p.totalInstallments} • ${formatDateBR(p.nextChargeDate)}` : `Parc. ${p.currentInstallment}/${p.totalInstallments}`],
         tone: 'warning'
       }))
     ];
@@ -956,7 +982,9 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
     return finish({
       reply: [
         `Identifiquei **${rec.recurringCount} despesas recorrentes** e **${rec.installmentsCount} parcelamentos ativos**:`,
-        `- Compromisso mensal recorrente fixo estimado: **${formatBRL(rec.estimatedMonthlyFixedRecurring)}** (**${formatBRL(rec.estimatedAnnualFixedRecurring)}/ano**).`,
+        (rec.recurringCount === 0 && rec.installmentsCount === 0)
+          ? 'Não encontrei assinaturas, contas fixas nem parcelamentos nos lançamentos dos últimos 6 meses. Se você tem alguma assinatura, confira se ela aparece nos lançamentos (descrição e categoria) e tente de novo após sincronizar.'
+          : `- Compromisso mensal recorrente fixo estimado: **${formatBRL(rec.estimatedMonthlyFixedRecurring)}** (**${formatBRL(rec.estimatedAnnualFixedRecurring)}/ano**).`,
         rec.recurringCount > 0 ? `\n**Principais recorrências:**\n${topRec}` : '',
         rec.installmentsCount > 0 ? `\n**Parcelamentos identificados (${formatBRL(rec.estimatedMonthlyInstallments)}/mês):**\n${topInst}` : ''
       ].filter(Boolean).join('\n'),
@@ -1284,7 +1312,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     }];
 
     for (let round = 0; round < 4; round++) {
-      const resp = await fetchLlmWithDeadline(url, {
+      const data = await fetchLlmJsonWithDeadline(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1293,8 +1321,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
           tools
         })
       }, llmDeadlineMs);
-      if (!resp.ok) return null;
-      const data = await resp.json();
+      if (!data) return null;
       const parts = data.candidates?.[0]?.content?.parts || [];
       const fnCalls = parts.filter((p) => p.functionCall);
       if (fnCalls.length === 0) {
@@ -1332,7 +1359,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     }));
 
     for (let round = 0; round < 4; round++) {
-      const resp = await fetchLlmWithDeadline(PROVIDER_ENDPOINTS.anthropic, {
+      const data = await fetchLlmJsonWithDeadline(PROVIDER_ENDPOINTS.anthropic, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -1347,8 +1374,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
           tools
         })
       }, llmDeadlineMs);
-      if (!resp.ok) return null;
-      const data = await resp.json();
+      if (!data) return null;
       const blocks = Array.isArray(data.content) ? data.content : [];
       const toolUses = blocks.filter((b) => b.type === 'tool_use');
       if (toolUses.length === 0) {
@@ -1395,7 +1421,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   for (let round = 0; round < 4; round++) {
     const reqHeaders = { 'Content-Type': 'application/json' };
     if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
-    const resp = await fetchLlmWithDeadline(endpoint, {
+    const data = await fetchLlmJsonWithDeadline(endpoint, {
       method: 'POST',
       headers: reqHeaders,
       body: JSON.stringify({
@@ -1406,8 +1432,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
         temperature: 0.3
       })
     }, llmDeadlineMs);
-    if (!resp.ok) return null;
-    const data = await resp.json();
+    if (!data) return null;
     const msg = data.choices?.[0]?.message;
     if (!msg) return null;
 
@@ -1464,19 +1489,23 @@ export default async function handler(req, res) {
     const byokActive = hasActiveByok(store, effectiveSub.effectivePlan);
     const byokCfg = byokActive ? store.byokConfig : null;
 
+    // Sem config salva/BYOK, infere o provedor pela chave presente no
+    // ambiente. Antes o padrão era sempre 'openai' e a primeira chave
+    // encontrada (ex.: GEMINI_API_KEY) era enviada ao endpoint da OpenAI,
+    // que respondia 401 — o provedor configurado nunca era usado.
+    const envProviderKey = {
+      openai: process.env.OPENAI_API_KEY,
+      gemini: process.env.GEMINI_API_KEY,
+      anthropic: process.env.ANTHROPIC_API_KEY
+    };
+    const inferredProvider = envProviderKey.openai ? 'openai'
+      : (envProviderKey.gemini ? 'gemini' : (envProviderKey.anthropic ? 'anthropic' : 'openai'));
     const provider = byokCfg
       ? String(byokCfg.provider || 'openai').toLowerCase()
-      : String(aiCfg?.provider || process.env.AI_PROVIDER || 'openai').toLowerCase();
+      : String(aiCfg?.provider || process.env.AI_PROVIDER || inferredProvider).toLowerCase();
     const apiKey = byokCfg
       ? String(byokCfg.apiKey || '').trim()
-      : String(
-          aiCfg?.apiKey ||
-          process.env.OPENAI_API_KEY ||
-          process.env.GEMINI_API_KEY ||
-          process.env.ANTHROPIC_API_KEY ||
-          process.env.AI_API_KEY ||
-          ''
-        ).trim();
+      : String(aiCfg?.apiKey || envProviderKey[provider] || process.env.AI_API_KEY || '').trim();
     const cloudModel = byokCfg
       ? String(byokCfg.model || DEFAULT_MODELS[provider] || (provider === 'ollama' ? 'llama3.1' : DEFAULT_MODELS.openai)).trim()
       : String(aiCfg?.model || process.env.AI_MODEL || DEFAULT_MODELS[provider] || DEFAULT_MODELS.openai).trim();
@@ -1484,7 +1513,7 @@ export default async function handler(req, res) {
 
     if (req.method === 'GET') {
       const rawId = String(user.id);
-      const contextStats = await getUserAiContextStats(user, reqJwt);
+      const contextStats = await getUserAiContextStats(user, reqJwt).catch(() => null);
       const aiAllowance = checkAiRequestAllowance(store, user.id);
       const availableModels = [
         { id: 'fiflow-analytical', label: 'FiFlow Analítico', provider: 'managed', badge: 'Banco de Dados' }
@@ -1538,7 +1567,10 @@ export default async function handler(req, res) {
     }
 
     // 1. LLM em nuvem ou BYOK (OpenAI, Anthropic, Gemini, Ollama) com Tool Calling
-    const allowCloud = requestedModel !== 'fiflow-analytical' && hasProviderReady;
+    // Recorrências/assinaturas é consulta determinística: vai direto ao motor
+    // nativo (passo 2), sem depender do provedor externo estar configurado,
+    // responder a tempo ou acertar o loop de ferramentas.
+    const allowCloud = requestedModel !== 'fiflow-analytical' && hasProviderReady && !isRecurringIntent(message);
     if (allowCloud && (requestedModel.startsWith('cloud:') || !requestedModel || byokActive)) {
       try {
         const llmRes = await runExternalLlmAgent(
@@ -1551,9 +1583,9 @@ export default async function handler(req, res) {
           requestedMode
         );
         if (llmRes && llmRes.reply) {
-          recordUsageIncrement(store, byokActive ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1);
+          try { recordUsageIncrement(store, byokActive ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1); } catch { }
           if (rawStore) await saveUserStore(user.id, store).catch(() => {});
-          const contextStats = await getUserAiContextStats(user, reqJwt);
+          const contextStats = await getUserAiContextStats(user, reqJwt).catch(() => null);
           return res.status(200).json({
             reply: llmRes.reply,
             engineMode: byokActive ? 'byok-agent' : 'llm-agent',
@@ -1577,13 +1609,35 @@ export default async function handler(req, res) {
     }
 
     // 2. Motor Analítico/Agêntico conectado diretamente ao banco de dados do usuário
-    const nativeRes = await runBuiltInFinancialAgent(user, message, activeFilters, reqJwt, {
-      mode: requestedMode,
-      engineLabel: 'FiFlow Analítico'
-    });
-    recordUsageIncrement(store, byokActive ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1);
+    let nativeRes;
+    try {
+      nativeRes = await runBuiltInFinancialAgent(user, message, activeFilters, reqJwt, {
+        mode: requestedMode,
+        engineLabel: 'FiFlow Analítico'
+      });
+    } catch (nativeErr) {
+      // Degrada com mensagem útil em vez de HTTP 500 genérico: o usuário
+      // entende o que aconteceu e o que tentar, e o erro real fica no log.
+      console.error('[FiFlow Copiloto IA] Motor nativo falhou:', nativeErr);
+      return res.status(200).json({
+        reply: isRecurringIntent(message)
+          ? 'Não consegui consultar suas assinaturas e parcelamentos agora porque não foi possível carregar seus lançamentos. Tente novamente em instantes; se persistir, sincronize suas contas e tente de novo.'
+          : 'Não consegui concluir essa consulta agora porque não foi possível carregar seus dados. Tente novamente em instantes.',
+        engineMode: 'native-agent',
+        activeModel: 'fiflow-analytical',
+        mode: requestedMode,
+        rlsEnforced: true,
+        degraded: true,
+        uiBlocks: [],
+        actionsExecuted: [],
+        suggestions: ['Recorrências', 'Receita vs. Despesas (6M)', 'Gastos por Categoria']
+      });
+    }
+    try { recordUsageIncrement(store, byokActive ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1); } catch { }
     if (rawStore) await saveUserStore(user.id, store).catch(() => {});
-    const contextStats = await getUserAiContextStats(user, reqJwt);
+    // Estatísticas de contexto são acessórias: se a recarga falhar, a resposta
+    // já pronta não pode virar erro 500 (era um dos caminhos do resíduo).
+    const contextStats = await getUserAiContextStats(user, reqJwt).catch(() => null);
     return res.status(200).json({
       reply: nativeRes.reply,
       engineMode: 'native-agent',
@@ -1601,6 +1655,18 @@ export default async function handler(req, res) {
     });
   } catch (err) {
     console.error('[FiFlow Copiloto IA Error]:', err);
-    return res.status(500).json({ error: err.message || 'Erro interno no Copiloto IA' });
+    if (req.method === 'POST') {
+      return res.status(200).json({
+        reply: 'Não consegui consultar o Copiloto agora. Tente novamente em instantes; se persistir, selecione o modelo FiFlow Analítico e tente de novo.',
+        engineMode: 'native-agent',
+        activeModel: 'fiflow-analytical',
+        rlsEnforced: true,
+        degraded: true,
+        uiBlocks: [],
+        actionsExecuted: [],
+        suggestions: ['Recorrências', 'Receita vs. Despesas (6M)', 'Gastos por Categoria']
+      });
+    }
+    return res.status(500).json({ error: 'Não foi possível carregar o Copiloto IA agora. Tente novamente em instantes.' });
   }
 }

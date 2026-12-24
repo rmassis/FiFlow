@@ -224,6 +224,7 @@ export async function supabaseUserRequest(path, jwt, options = {}) {
   const url = `${SUPABASE_URL}/rest/v1${path.startsWith('/') ? path : '/' + path}`;
   return fetch(url, {
     ...options,
+    signal: options.signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined),
     headers: {
       apikey: ANON_KEY,
       Authorization: `Bearer ${jwt}`,
@@ -671,6 +672,35 @@ export const AI_TOOL_DEFINITIONS = [
   }
 ];
 
+/**
+ * Próxima cobrança mensal estimada a partir da última cobrança conhecida.
+ * Retorna a primeira data mensal (mesmo dia, com clamp de fim de mês)
+ * estritamente futura. Se a última cobrança é antiga demais (> 62 dias),
+ * retorna null em vez de inventar uma data futura para algo que pode ter
+ * sido cancelado — quem chama exibe a última cobrança nesse caso.
+ */
+export function computeNextChargeDate(latestDate, todayISO = new Date().toISOString().slice(0, 10)) {
+  const m = String(latestDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const t = String(todayISO || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m || !t) return null;
+  const latest = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const today = Date.UTC(Number(t[1]), Number(t[2]) - 1, Number(t[3]));
+  if (Number.isNaN(latest) || Number.isNaN(today)) return null;
+  if (latest > today) return new Date(latest).toISOString().slice(0, 10);
+  if (today - latest > 62 * 24 * 60 * 60 * 1000) return null;
+  const day = Number(m[3]);
+  let year = Number(m[1]);
+  let month = Number(m[2]) - 1;
+  for (let i = 0; i < 4; i++) {
+    month += 1;
+    if (month > 11) { month = 0; year += 1; }
+    const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const candidate = Date.UTC(year, month, Math.min(day, lastDay));
+    if (candidate > today) return new Date(candidate).toISOString().slice(0, 10);
+  }
+  return null;
+}
+
 function buildMerchantRoot(desc = '') {
   const cleaned = normalizeText(desc)
     .replace(/\s*\(parcela\s*\d+\s*de\s*\d+\)/gi, '')
@@ -1047,13 +1077,17 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
             monthsCount: g.months.size,
             avgMonthlyAmount: avg,
             isFixedValue,
-            latestDate: g.latestDate
+            latestDate: g.latestDate,
+            nextChargeDate: computeNextChargeDate(g.latestDate)
           };
         })
         .sort((a, b) => (b.isFixedValue - a.isFixedValue) || (b.monthsCount - a.monthsCount) || (b.avgMonthlyAmount - a.avgMonthlyAmount))
         .slice(0, 10);
 
       const installmentList = Array.from(installments.values())
+        // Parcela final já lançada (restante 0) não é parcelamento ativo.
+        .filter((i) => i.remainingInstallments > 0)
+        .map((i) => ({ ...i, nextChargeDate: computeNextChargeDate(i.latestDate) }))
         .sort((a, b) => b.amount - a.amount)
         .slice(0, 8);
 
