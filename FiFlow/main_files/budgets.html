@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <title>FiFlow - Orçamentos</title>
+  <link rel="stylesheet" href="./assets/css/slick.css" />
+  <link rel="stylesheet" href="./assets/css/aos.css" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.27" />
+  <script src="./assets/js/fiflow-theme-privacy.js?v=2.40"></script>
+</head>
+
+<body>
+  <!-- layout start -->
+  <div class="layout-wrapper active w-full">
+    <div class="relative flex w-full">
+      <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE=" active" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
+      <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
+
+        <!-- @include partials/header.html PAGE_TITLE="Orçamentos" PAGE_SUBTITLE="Controle limites por categoria e metas de economia" HAS_HEADER_FILTERS="true" -->
+        <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
+          <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <!-- Barra de ações: Nova meta e Novo orçamento -->
+          <div class="mb-[24px] flex flex-wrap items-center justify-end gap-3">
+            <button type="button" id="fiflowNewGoalBtn"
+              class="flex h-[48px] items-center justify-center rounded-lg border border-bgray-300 bg-white px-5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
+              + Nova meta
+            </button>
+            <button type="button" id="fiflowNewBudgetBtn"
+              class="flex h-[48px] items-center justify-center rounded-lg bg-success-300 px-6 text-sm font-bold text-white transition hover:bg-success-400">
+              + Novo orçamento
+            </button>
+          </div>
+
+          <!-- Linha de 3 cards KPI no padrão do Painel -->
+          <div id="fiflow-budgets-kpi-row" class="mb-[24px] grid grid-cols-1 gap-[24px] lg:grid-cols-3">
+            <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+              <div class="mb-5 flex items-center justify-between">
+                <div class="flex items-center space-x-[7px]">
+                  <div class="icon">
+                    <span>
+                      <img src="./assets/images/icons/total-savings.svg" alt="Valor orçado" />
+                    </span>
+                  </div>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Orçado</span>
+                </div>
+                <div>
+                  <span id="fiflow-budgets-kpi-limit-badge"
+                    class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">0
+                    categorias</span>
+                </div>
+              </div>
+              <div class="flex items-end justify-between">
+                <div class="flex-1">
+                  <p id="fiflow-budgets-kpi-limit"
+                    class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                  <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                    Limite total definido para o mês
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+              <div class="mb-5 flex items-center justify-between">
+                <div class="flex items-center space-x-[7px]">
+                  <div class="icon">
+                    <span>
+                      <img src="./assets/images/icons/total-spending.svg" alt="Valor gasto" />
+                    </span>
+                  </div>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Gasto</span>
+                </div>
+                <div>
+                  <span id="fiflow-budgets-kpi-spent-badge"
+                    class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">0%</span>
+                </div>
+              </div>
+              <div class="flex items-end justify-between">
+                <div class="flex-1">
+                  <p id="fiflow-budgets-kpi-spent"
+                    class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                  <p id="fiflow-budgets-kpi-planned-note" class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                    Despesas efetivadas nas categorias orçadas
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+              <div class="mb-5 flex items-center justify-between">
+                <div class="flex items-center space-x-[7px]">
+                  <div class="icon">
+                    <span>
+                      <img src="./assets/images/icons/total-earn.svg" alt="Saldo disponível do orçamento" />
+                    </span>
+                  </div>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Disponível</span>
+                </div>
+                <div>
+                  <span id="fiflow-budgets-kpi-avail-badge"
+                    class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Dentro</span>
+                </div>
+              </div>
+              <div class="flex items-end justify-between">
+                <div class="flex-1">
+                  <p id="fiflow-budgets-kpi-avail"
+                    class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                  <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                    Saldo restante dos limites do mês
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Banner Proativo: Orçamentos Inteligentes -->
+          <div id="fiflow-smart-budget-banner-container" class="mb-[24px] w-full"></div>
+
+          <!-- Card de tabela: Orçamento por categoria -->
+          <div id="fiflow-budgets-categories-card"
+            class="mb-[24px] w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+              <div>
+                <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Orçamento por categoria</h3>
+                <p class="text-xs text-bgray-500 dark:text-bgray-50">Gasto efetivado no mês (transferências excluídas; previstos exibidos em separado)</p>
+              </div>
+              <span id="fiflow-budgets-cat-count"
+                class="rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">0 categorias</span>
+            </div>
+
+            <div class="table-content w-full overflow-x-auto">
+              <table id="fiflow-budgets-cat-table" class="w-full">
+                <thead>
+                  <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                    <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Categoria</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Limite</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Gasto</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">% e Progresso</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Status</th>
+                    <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="fiflow-budgets-cat-tbody">
+                  <tr>
+                    <td colspan="6"
+                      class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
+                      Nenhum orçamento por categoria definido. Clique em "+ Novo orçamento" para começar.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Card de metas de economia -->
+          <div id="fiflow-budgets-goals-card"
+            class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+              <div>
+                <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Metas de economia</h3>
+                <p class="text-xs text-bgray-500 dark:text-bgray-50">Acompanhe reservas financeiras e prazos definidos</p>
+              </div>
+              <span id="fiflow-budgets-goal-count"
+                class="rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">0 metas</span>
+            </div>
+
+            <div class="table-content w-full overflow-x-auto">
+              <table id="fiflow-budgets-goals-table" class="w-full">
+                <thead>
+                  <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                    <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Meta</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Valor atual</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Valor alvo</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Prazo</th>
+                    <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">% concluído</th>
+                    <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
+                  </tr>
+                </thead>
+                <tbody id="fiflow-budgets-goals-tbody">
+                  <tr>
+                    <td colspan="6"
+                      class="px-4 py-10 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
+                      Nenhuma meta de economia cadastrada. Clique em "+ Nova meta" para começar.
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Filtros Suspensos: Popover flutuante (Desktop) / Bottom Sheet (Celular) -->
+          <div id="fiflow-filters-backdrop" class="fiflow-filters-backdrop" hidden></div>
+          <div id="fiflow-filters-popover" data-fiflow-floating-filters="true" class="fiflow-filters-popover"
+            role="dialog" aria-modal="false" aria-labelledby="fiflow-filters-popover-title" hidden>
+            <div class="fiflow-filters-sheet-handle" aria-hidden="true"></div>
+            <div class="fiflow-filters-popover-header">
+              <div class="min-w-0">
+                <h3 id="fiflow-filters-popover-title" class="text-base font-bold text-bgray-900 dark:text-white">
+                  Filtros de orçamentos
+                </h3>
+                <p id="fiflow-filters-popover-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
+                  Nenhum filtro ativo
+                </p>
+              </div>
+              <button type="button" id="fiflow-filters-close-btn" class="fiflow-filters-close-btn"
+                aria-label="Fechar filtros" title="Fechar filtros">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="fiflow-filters-popover-grid">
+              <!-- Período -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Período</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#budgets-month-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="budgets-month-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Mês atual</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="budgets-month-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tipo -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Tipo</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#budgets-type-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="budgets-type-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todos (Categorias e Metas)</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="budgets-type-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-budget-type="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos (Categorias e Metas)
+                      </li>
+                      <li data-budget-type="categoria"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Orçamento por categoria
+                      </li>
+                      <li data-budget-type="meta"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Metas de economia
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Status -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Status</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#budgets-status-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="budgets-status-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todos os status</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="budgets-status-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-budget-status="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos os status
+                      </li>
+                      <li data-budget-status="dentro"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Dentro do limite
+                      </li>
+                      <li data-budget-status="perto_limite"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Perto do limite
+                      </li>
+                      <li data-budget-status="estourado"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Estourado
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fiflow-filters-popover-footer">
+              <button type="button" id="fiflow-filters-clear-btn" class="fiflow-filters-clear-btn" disabled>
+                Limpar filtros
+              </button>
+              <button type="button" id="fiflow-filters-done-btn" class="fiflow-filters-done-btn">
+                Aplicar e fechar
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+  <!-- layout end -->
+
+  <!--scripts -->
+  <script src="./assets/js/jquery-3.6.0.min.js"></script>
+  <script src="./assets/js/aos.js"></script>
+  <script src="./assets/js/slick.min.js"></script>
+  <script>
+    AOS.init();
+  </script>
+  <script src="./assets/js/main.js?v=2.40"></script>
+  <script src="./assets/js/supabase.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+</body>
+
+</html>

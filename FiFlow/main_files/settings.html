@@ -1,0 +1,1484 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <title>Configurações - FiFlow</title>
+  <link rel="stylesheet" href="./assets/css/font-awesome-all.min.css" />
+  <link rel="stylesheet" href="./assets/css/slick.css" />
+  <link rel="stylesheet" href="./assets/css/aos.css" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.27" />
+  <script src="./assets/js/fiflow-theme-privacy.js?v=2.40"></script>
+</head>
+
+<body>
+  <!-- layout start -->
+  <div class="layout-wrapper active w-full">
+    <div class="relative flex w-full">
+      <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE=" active" -->
+      <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
+
+        <!-- @include partials/header.html PAGE_TITLE="Configurações" PAGE_SUBTITLE="Informações Pessoais" -->
+        <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
+          <!-- write your code here-->
+          <div class="grid grid-cols-1 rounded-xl bg-white dark:bg-darkblack-600 xl:grid-cols-12">
+            <!-- Sidebar -->
+            <aside class="col-span-3 border-r border-bgray-200 dark:border-darkblack-400">
+              <!-- Sidebar Tabs -->
+
+              <div class="px-4 py-6">
+                <div role="button" tabindex="0" class="tab active flex gap-x-4 rounded-lg p-4 transition-all" data-tab="tab1">
+                  <div
+                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all dark:bg-darkblack-500">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <ellipse cx="12" cy="17.5" rx="7" ry="3.5" stroke="currentColor" stroke-width="1.5"
+                        stroke-linejoin="round" />
+                      <circle cx="12" cy="7" r="4" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                      Informações Pessoais
+                    </h4>
+                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
+                      Gerencie seus dados básicos e preferências
+                    </p>
+                  </div>
+                </div>
+                <div role="button" tabindex="0" class="tab flex gap-x-4 rounded-lg p-4 transition-all" data-tab="tab2">
+                  <div
+                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M11.0717 4.06949C8.26334 4.49348 6.01734 6.81294 5.67964 9.79403L5.33476 12.8385C5.24906 13.595 4.94246 14.3069 4.45549 14.88C3.42209 16.0964 4.26081 18 5.83014 18H18.1699C19.7392 18 20.5779 16.0964 19.5445 14.88C19.0575 14.3069 18.7509 13.595 18.6652 12.8385L18.4373 10.8267M15 20C14.5633 21.1652 13.385 22 12 22C10.615 22 9.43668 21.1652 9 20M20 5C20 6.65685 18.6569 8 17 8C15.3431 8 14 6.65685 14 5C14 3.34315 15.3431 2 17 2C18.6569 2 20 3.34315 20 5Z"
+                        stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                      Configurações de Notificação
+                    </h4>
+                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
+                      Escolha como deseja ser avisado
+                    </p>
+                  </div>
+                </div>
+                <div role="button" tabindex="0" data-tab="tab3" class="tab group flex gap-x-4 rounded-lg p-4 transition-all">
+                  <div
+                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M2 6H6M2 12H6M2 18H6M18 6L10 6M14 10L10 10M8 22H18C20.2091 22 22 20.2091 22 18V6C22 3.79086 20.2091 2 18 2H8C5.79086 2 4 3.79086 4 6V18C4 20.2091 5.79086 22 8 22Z"
+                        stroke-width="1.5" stroke-linecap="round" stroke="currentColor" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                      Documentos
+                    </h4>
+                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
+                      Comprovantes, extratos e relatórios do IRPF
+                    </p>
+                  </div>
+                </div>
+                <div role="button" tabindex="0" data-tab="tab5" class="tab flex gap-x-4 rounded-lg p-4 transition-all">
+                  <div
+                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path fill="currentColor"
+                        d="M13.6831 10.0808L14.3138 10.4866L13.6831 10.0808ZM9.25 9C9.25 9.41421 9.58579 9.75 10 9.75C10.4142 9.75 10.75 9.41421 10.75 9H9.25ZM11.25 13.5C11.25 13.9142 11.5858 14.25 12 14.25C12.4142 14.25 12.75 13.9142 12.75 13.5H11.25ZM12.75 16C12.75 15.5858 12.4142 15.25 12 15.25C11.5858 15.25 11.25 15.5858 11.25 16H12.75ZM11.25 17C11.25 17.4142 11.5858 17.75 12 17.75C12.4142 17.75 12.75 17.4142 12.75 17H11.25ZM21.25 12C21.25 17.1086 17.1086 21.25 12 21.25V22.75C17.9371 22.75 22.75 17.9371 22.75 12H21.25ZM12 21.25C6.89137 21.25 2.75 17.1086 2.75 12H1.25C1.25 17.9371 6.06294 22.75 12 22.75V21.25ZM2.75 12C2.75 6.89137 6.89137 2.75 12 2.75V1.25C6.06294 1.25 1.25 6.06294 1.25 12H2.75ZM12 2.75C17.1086 2.75 21.25 6.89137 21.25 12H22.75C22.75 6.06294 17.9371 1.25 12 1.25V2.75ZM13.25 9C13.25 9.24996 13.1774 9.48068 13.0524 9.67495L14.3138 10.4866C14.5899 10.0576 14.75 9.54634 14.75 9H13.25ZM10.75 9C10.75 8.30964 11.3096 7.75 12 7.75V6.25C10.4812 6.25 9.25 7.48122 9.25 9H10.75ZM12 7.75C12.6904 7.75 13.25 8.30964 13.25 9H14.75C14.75 7.48122 13.5188 6.25 12 6.25V7.75ZM11.25 13V13.5H12.75V13H11.25ZM13.0524 9.67495C12.9265 9.87065 12.7688 10.0731 12.5836 10.3033C12.4063 10.5237 12.1979 10.7764 12.011 11.0333C11.6424 11.5398 11.25 12.2007 11.25 13H12.75C12.75 12.6947 12.9003 12.3605 13.2239 11.9158C13.383 11.697 13.558 11.4851 13.7523 11.2436C13.9387 11.0119 14.1409 10.7554 14.3138 10.4866L13.0524 9.67495ZM11.25 16V17H12.75V16H11.25Z" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                      Perguntas Frequentes
+                    </h4>
+                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
+                      Tire suas dúvidas rapidamente
+                    </p>
+                  </div>
+                </div>
+                <div role="button" tabindex="0" data-tab="tab6" class="tab group flex gap-x-4 rounded-lg p-4 transition-all">
+                  <div
+                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full transition-all">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M16 8H8M16 8C18.2091 8 20 9.79086 20 12V18C20 20.2091 18.2091 22 16 22H8C5.79086 22 4 20.2091 4 18V12C4 9.79086 5.79086 8 8 8M16 8V6C16 3.79086 14.2091 2 12 2C9.79086 2 8 3.79086 8 6V8M14 15C14 16.1046 13.1046 17 12 17C10.8954 17 10 16.1046 10 15C10 13.8954 10.8954 13 12 13C13.1046 13 14 13.8954 14 15Z"
+                        stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </div>
+                  <div>
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                      Segurança
+                    </h4>
+                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
+                      Gerencie a segurança, autenticação e alertas da sua conta
+                    </p>
+                  </div>
+                </div>
+                <div role="button" tabindex="0" data-tab="tab7" class="tab flex gap-x-4 rounded-lg p-4 transition-all">
+                  <div
+                    class="tab-icon inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-bgray-100 transition-all">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <path
+                        d="M9 14L10.7528 15.4023C11.1707 15.7366 11.7777 15.6826 12.1301 15.2799L15 12M16 4H17C19.2091 4 21 5.79086 21 8V18C21 20.2091 19.2091 22 17 22H7C4.79086 22 3 20.2091 3 18V8C3 5.79086 4.79086 4 7 4H8M16 4C16 5.10457 15.1046 6 14 6H10C8.89543 6 8 5.10457 8 4M16 4C16 2.89543 15.1046 2 14 2H10C8.89543 2 8 2.89543 8 4"
+                        stroke-width="1.5" stroke="currentColor" stroke-linecap="round" />
+                    </svg>
+                  </div>
+
+                  <div>
+                    <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                      Termos e Condições
+                    </h4>
+                    <p class="mt-0.5 text-sm font-medium text-bgray-700 dark:text-darkblack-300">
+                      Regras de uso da plataforma
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <!-- @include partials/complete-profile-card.html -->
+            </aside>
+            <!--Tab Content -->
+            <div class="tab-content col-span-9 px-10 py-8">
+              <!-- Personal Information -->
+              <div id="tab1" class="tab-pane active">
+                <div class="flex grid-cols-12 flex-col-reverse gap-12 xl:grid 2xl:flex-row">
+                  <div class="xl:col-span-7 2xl:col-span-8">
+                    <h3
+                      class="border-b border-bgray-200 pb-5 text-2xl font-bold text-bgray-900 dark:border-darkblack-400 dark:text-white">
+                      Informações Pessoais
+                    </h3>
+                    <div class="mt-8">
+                      <form id="fiflowProfileForm" action="">
+                        <div class="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-fname" class="text-base font-medium text-bgray-600 dark:text-bgray-50">Primeiro
+                              Nome</label>
+                            <input type="text" id="profile-fname"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="fname" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-lname"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Sobrenome</label>
+                            <input type="text" id="profile-lname"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="lname" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-email"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">E-mail</label>
+                            <input type="email" id="profile-email"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="email" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-phone" class="text-base font-medium text-bgray-600 dark:text-bgray-50">Telefone
+                              (Opcional)</label>
+                            <input type="text" id="profile-phone" placeholder="(00) 00000-0000"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="phone" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-cpf"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">CPF</label>
+                            <input type="text" id="profile-cpf" maxlength="14" placeholder="000.000.000-00"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="cpf" />
+                            <span id="fiflowCpfError" class="hidden text-xs font-semibold text-error-300">CPF inválido. Verifique os dígitos informados.</span>
+                          </div>
+                        </div>
+                        <h4 class="pb-6 pt-8 text-xl font-bold text-bgray-900 dark:text-white">
+                          Endereço Pessoal
+                        </h4>
+                        <div class="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-country" class="text-base font-medium text-bgray-600 dark:text-bgray-50">País ou
+                              Região</label>
+                            <input type="text" id="profile-country"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="country" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-city"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Cidade</label>
+                            <input type="text" id="profile-city" placeholder="Informe sua cidade"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="city" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-address"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Endereço</label>
+                            <input type="text" id="profile-address"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="address" />
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-postcode" class="text-base font-medium text-bgray-600 dark:text-bgray-50">Código
+                              Postal (CEP)</label>
+                            <input type="text" id="profile-postcode" placeholder="00000-000"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white"
+                              name="postcode" />
+                          </div>
+                        </div>
+                        <h4 class="pb-6 pt-8 text-xl font-bold text-bgray-900 dark:text-white">
+                          Preferências financeiras
+                        </h4>
+                        <div class="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-currency"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Moeda</label>
+                            <select id="profile-currency" name="currency" style="padding-right: 28px;"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+                              <option value="BRL">Real Brasileiro (R$)</option>
+                              <option value="USD">Dólar Americano ($)</option>
+                              <option value="EUR">Euro (€)</option>
+                            </select>
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-timezone"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Fuso horário</label>
+                            <select id="profile-timezone" name="timezone" style="padding-right: 28px;"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+                              <option value="America/Sao_Paulo">Brasília (America/Sao_Paulo)</option>
+                              <option value="America/Manaus">Amazonas (America/Manaus)</option>
+                              <option value="America/Fortaleza">Nordeste (America/Fortaleza)</option>
+                              <option value="America/Rio_Branco">Acre (America/Rio_Branco)</option>
+                              <option value="UTC">UTC</option>
+                            </select>
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-language"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Idioma</label>
+                            <select id="profile-language" name="language" style="padding-right: 28px;"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+                              <option value="pt-BR">Português (Brasil)</option>
+                              <option value="en-US">English (US)</option>
+                            </select>
+                          </div>
+                          <div class="flex flex-col gap-2">
+                            <label for="profile-month-start-day"
+                              class="text-base font-medium text-bgray-600 dark:text-bgray-50">Dia de início do mês financeiro</label>
+                            <select id="profile-month-start-day" name="financialMonthStartDay" style="padding-right: 28px;"
+                              class="h-14 rounded-lg border-0 bg-bgray-50 p-4 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+                              <option value="1">Dia 1</option>
+                              <option value="2">Dia 2</option>
+                              <option value="3">Dia 3</option>
+                              <option value="4">Dia 4</option>
+                              <option value="5">Dia 5</option>
+                              <option value="6">Dia 6</option>
+                              <option value="7">Dia 7</option>
+                              <option value="8">Dia 8</option>
+                              <option value="9">Dia 9</option>
+                              <option value="10">Dia 10</option>
+                              <option value="11">Dia 11</option>
+                              <option value="12">Dia 12</option>
+                              <option value="13">Dia 13</option>
+                              <option value="14">Dia 14</option>
+                              <option value="15">Dia 15</option>
+                              <option value="16">Dia 16</option>
+                              <option value="17">Dia 17</option>
+                              <option value="18">Dia 18</option>
+                              <option value="19">Dia 19</option>
+                              <option value="20">Dia 20</option>
+                              <option value="21">Dia 21</option>
+                              <option value="22">Dia 22</option>
+                              <option value="23">Dia 23</option>
+                              <option value="24">Dia 24</option>
+                              <option value="25">Dia 25</option>
+                              <option value="26">Dia 26</option>
+                              <option value="27">Dia 27</option>
+                              <option value="28">Dia 28</option>
+                            </select>
+                          </div>
+                        </div>
+                        <div class="mt-10 flex items-center justify-end gap-4">
+                          <span id="fiflowProfileSaveStatus" class="hidden text-xs font-semibold text-success-300">Alterações salvas!</span>
+                          <button type="submit" id="fiflowSaveProfileBtn"
+                            class="rounded-lg bg-success-300 px-4 py-3.5 font-semibold text-white transition hover:bg-success-400">
+                            Salvar alterações
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                  <div class="xl:col-span-5 2xl:col-span-4 2xl:mt-24">
+                    <header class="mb-8">
+                      <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                        Atualizar Foto
+                      </h4>
+                      <p class="mb-4 text-bgray-500 dark:text-darkblack-300">
+                        Recomendado
+                        <span class="text-bgray-900 dark:text-white">300x300 pixels.</span>
+                        PNG, JPG ou WebP.
+                      </p>
+                      <div class="relative m-auto h-40 w-40 text-center">
+                        <img id="fiflowProfileAvatarImg" src="" alt="Foto do perfil"
+                          class="hidden h-40 w-40 rounded-full object-cover" />
+                        <div id="fiflowProfileAvatarInitials"
+                          class="flex h-40 w-40 items-center justify-center rounded-full bg-success-50 text-4xl font-bold text-success-300 dark:bg-darkblack-500 dark:text-white">--</div>
+                        <button type="button" id="fiflowProfileAvatarEditBtn" title="Enviar foto" aria-label="Enviar foto de perfil"
+                          class="absolute bottom-1 right-4">
+                          <svg width="29" height="29" viewBox="0 0 29 29" fill="none"
+                            xmlns="http://www.w3.org/2000/svg">
+                            <circle cx="14.2414" cy="14.2414" r="14.2414" fill="#22C55E" />
+                            <path
+                              d="M14.6994 10.2363C15.7798 11.3167 16.8434 12.3803 17.9171 13.454C17.7837 13.584 17.6403 13.7174 17.5036 13.8574C15.5497 15.8114 13.5924 17.7653 11.6385 19.7192C11.5118 19.8459 11.3884 19.9726 11.2617 20.0927C11.2317 20.1193 11.185 20.1427 11.145 20.1427C10.1281 20.146 9.11108 20.1427 8.0941 20.146C8.02408 20.146 8.01074 20.1193 8.01074 20.0593C8.01074 19.049 8.01074 18.0354 8.01408 17.0251C8.01408 16.9784 8.03742 16.9217 8.06743 16.8917C9.26779 15.688 10.4682 14.4876 11.6685 13.2873C12.6655 12.2903 13.6591 11.2967 14.6561 10.2997C14.6761 10.2797 14.6861 10.253 14.6994 10.2363Z"
+                              fill="white" />
+                            <path
+                              d="M18.6467 12.7197C17.573 11.646 16.506 10.579 15.4424 9.51537C15.6324 9.31864 15.8292 9.11858 16.0259 8.91852C16.256 8.68845 16.4894 8.45838 16.7228 8.22831C17.0162 7.93822 17.4197 7.93822 17.7097 8.22831C18.4466 8.9552 19.1802 9.68542 19.9171 10.4123C20.2038 10.6957 20.2138 11.0992 19.9371 11.3859C19.5136 11.8261 19.0868 12.2629 18.6634 12.703C18.66 12.7097 18.65 12.7163 18.6467 12.7197Z"
+                              fill="white" />
+                          </svg>
+                        </button>
+                        <input type="file" id="fiflowProfileAvatarInput" aria-label="Selecionar imagem de foto de perfil" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" />
+                      </div>
+                      <div class="mt-3 text-center">
+                        <button type="button" id="fiflowProfileAvatarRemoveBtn"
+                          class="hidden text-xs font-semibold text-error-300 underline">
+                          Remover foto
+                        </button>
+                      </div>
+                    </header>
+                  </div>
+                </div>
+              </div>
+              <!-- Notification -->
+              <div id="tab2" class="tab-pane">
+                <h3 class="mb-5 text-2xl font-bold text-bgray-900 dark:text-white">
+                  Notificações
+                </h3>
+                <div class="space-y-5">
+                  <div
+                    class="flex flex-col items-end justify-between border-b border-bgray-300 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center">
+                    <div class="flex gap-x-4">
+                      <span><svg width="60" height="60" viewBox="0 0 60 60" fill="none"
+                          xmlns="http://www.w3.org/2000/svg">
+                          <circle cx="30" cy="30" r="30" fill="#22C55E" />
+                          <path
+                            d="M29.9703 43.7392C27.4494 43.7392 24.9286 43.7512 22.4077 43.7352C20.2721 43.7232 19.0338 42.51 19.0197 40.3809C18.9955 37.0226 18.9915 33.6643 19.0197 30.306C19.0378 28.2088 20.3265 26.9736 22.4481 26.9696C27.4212 26.9597 32.3964 26.9617 37.3695 26.9696C39.604 26.9736 40.8564 28.2208 40.8644 30.4457C40.8745 33.7381 40.8786 37.0306 40.8644 40.323C40.8544 42.506 39.6242 43.7252 37.43 43.7372C34.9434 43.7492 32.4569 43.7392 29.9703 43.7392ZM27.5321 33.7242C27.6108 33.9217 27.6592 34.5403 27.9919 34.7977C28.8954 35.4981 28.7542 36.404 28.7563 37.3159C28.7563 37.7469 28.6272 38.2538 28.8107 38.589C29.0467 39.018 29.5367 39.5827 29.9219 39.5867C30.3131 39.5907 30.8496 39.0499 31.0613 38.6229C31.261 38.2179 31.1319 37.6492 31.1319 37.1543C31.1319 36.3022 31.0936 35.522 31.868 34.8216C32.6041 34.1552 32.4871 32.8881 31.8841 32.062C31.2811 31.2359 30.2002 30.8807 29.2019 31.18C28.2521 31.4653 27.5483 32.4152 27.5321 33.7242Z"
+                            fill="white" />
+                          <path
+                            d="M37.5315 26.0269C36.3356 26.0269 35.2466 26.0269 34.0345 26.0269C34.0345 25.1629 34.0446 24.3447 34.0325 23.5246C33.9982 21.0822 32.2397 19.2345 29.9467 19.2225C27.6497 19.2105 25.8851 21.0423 25.8448 23.4967C25.8306 24.3188 25.8427 25.1429 25.8427 26.0249C24.6448 26.0249 23.5558 26.0249 22.4729 26.0249C21.7126 21.0942 23.5054 17.4326 27.7546 16.1136C32.5603 14.621 37.3984 18.127 37.5274 23.1096C37.5516 24.0634 37.5315 25.0192 37.5315 26.0269Z"
+                            fill="white" />
+                        </svg>
+                      </span>
+                      <div class="flex-1">
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white" id="noti-label-all">
+                          Todas as notificações
+                        </h4>
+                        <p class="text-base text-bgray-500 dark:text-darkblack-300" id="noti-desc-all">
+                          Ative ou desative todos os alertas do sistema de uma vez.
+                        </p>
+                      </div>
+                    </div>
+                    <!-- Enabled: "bg-success-300", Not Enabled: "bg-[#9AA2B1]" -->
+                    <button type="button" data-noti-toggle="all"
+                      class="switch-btn relative inline-flex h-5 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent text-center transition-colors duration-200 ease-in-out focus:outline-none"
+                      role="switch" aria-checked="false" aria-labelledby="noti-label-all"
+                      aria-describedby="noti-desc-all">
+                      <!-- Enabled: "translate-x-5", Not Enabled: "translate-x-0" -->
+
+                    </button>
+                  </div>
+                  <div
+                    class="flex flex-col items-end justify-between border-b border-bgray-300 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center">
+                    <div class="flex gap-x-4">
+                      <div class="w-[60px]">
+                        <svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <circle cx="30" cy="30" r="30" fill="#FFC837" />
+                          <path
+                            d="M29.9407 27.7853C29.3978 27.6062 28.8874 27.5042 28.4342 27.2802C24.4201 25.2948 20.4135 23.2895 16.4044 21.2942C16.1106 21.1474 15.884 20.9583 15.879 20.6075C15.874 20.2418 16.1006 20.0378 16.4094 19.8835C20.3911 17.9006 24.3728 15.9127 28.352 13.9248C29.4974 13.3526 30.6255 13.4173 31.756 13.987C34.3133 15.2733 36.8806 16.5471 39.443 17.826C40.7503 18.4778 42.0551 19.1321 43.3599 19.7865C43.4346 19.8238 43.5093 19.8586 43.5865 19.896C43.8853 20.0353 44.092 20.2517 44.092 20.5976C44.092 20.9484 43.8704 21.1449 43.5766 21.2892C41.7214 22.2123 39.8688 23.1403 38.0136 24.0633C35.8721 25.1306 33.7406 26.2129 31.5866 27.2529C31.0737 27.5017 30.4935 27.6111 29.9407 27.7853Z"
+                            fill="white" />
+                          <path
+                            d="M28.9083 38.2601C28.9083 40.4844 28.9108 42.7086 28.9058 44.9329C28.9033 45.724 28.4576 46.0027 27.728 45.6668C24.0775 43.9874 20.4245 42.313 16.7814 40.6212C15.6086 40.0763 15.0109 39.1235 15.006 37.8347C14.996 33.5952 15.001 29.3557 15.0035 25.1162C15.0035 24.2976 15.4641 23.9941 16.1962 24.3325C19.9713 26.0716 23.7438 27.8206 27.5213 29.5522C28.48 29.9926 28.9232 30.7091 28.9158 31.7566C28.9008 33.9261 28.9108 36.0931 28.9108 38.2626C28.9108 38.2601 28.9108 38.2601 28.9083 38.2601Z"
+                            fill="white" />
+                          <path
+                            d="M31.0591 38.198C31.0591 36.016 31.0641 33.8341 31.0567 31.6521C31.0542 30.6669 31.5049 29.9877 32.3889 29.5797C36.1888 27.8281 39.9912 26.0816 43.7911 24.3325C44.4834 24.0141 44.959 24.3002 44.959 25.054C44.964 29.3358 44.9714 33.6151 44.954 37.8969C44.949 39.2081 44.2767 40.1237 43.0939 40.671C40.1406 42.0344 37.1848 43.3954 34.2316 44.7563C33.5991 45.0474 32.9691 45.3385 32.3391 45.6295C31.4825 46.0226 31.0567 45.7564 31.0567 44.8259C31.0567 42.6166 31.0567 40.4048 31.0567 38.1955C31.0591 38.198 31.0591 38.198 31.0591 38.198Z"
+                            fill="white" />
+                        </svg>
+                      </div>
+
+                      <div class="flex-1">
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white" id="noti-label-lancamento">
+                          Novos Lançamentos
+                        </h4>
+                        <p class="text-base text-bgray-500 dark:text-darkblack-300" id="noti-desc-lancamento">
+                          Receba uma notificação sempre que uma nova transação for importada ou detectada.
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-3">
+                          <label for="noti-channel-lancamento" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Canal</span>
+                            <select id="noti-channel-lancamento" data-noti-channel="lancamento_novo"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="app">No app</option>
+                              <option value="email">E-mail</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" data-noti-toggle="lancamento_novo"
+                      class="switch-btn relative inline-flex h-5 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent text-center transition-colors duration-200 ease-in-out focus:outline-none"
+                      role="switch" aria-checked="false" aria-labelledby="noti-label-lancamento"
+                      aria-describedby="noti-desc-lancamento">
+
+                    </button>
+                  </div>
+                  <div
+                    class="flex flex-col items-end justify-between border-b border-bgray-300 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center">
+                    <div class="flex gap-x-4">
+                      <div class="w-[60px]">
+                        <svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <circle cx="30" cy="30" r="30" fill="#2DD4BF" />
+                          <path
+                            d="M41.8283 27.5958C41.4072 29.0508 41.0641 30.4376 40.5806 31.7718C40.4617 32.101 39.8846 32.4672 39.5142 32.4711C35.1806 32.5217 30.8469 32.5042 26.5133 32.5061C25.8719 32.5061 25.4625 32.1906 25.3163 31.577C24.6301 28.7099 23.9381 25.8428 23.283 22.9698C23.0842 22.1011 23.4799 21.5654 24.3182 21.5596C27.8506 21.5362 31.383 21.5499 35.0032 21.5499C34.9603 23.4236 35.4711 25.0617 36.8922 26.3102C38.2822 27.5393 39.9256 27.9055 41.8283 27.5958Z"
+                            fill="white" />
+                          <path
+                            d="M24.4176 33.5096C27.334 33.5096 30.1997 33.5096 33.0654 33.5096C34.9408 33.5096 36.8162 33.5057 38.6915 33.5116C39.5649 33.5135 40.0601 33.905 40.0835 34.5809C40.1069 35.2918 39.5961 35.7242 38.6877 35.7242C33.7224 35.7281 28.759 35.7281 23.7938 35.7242C22.7878 35.7242 22.5091 35.4788 22.2888 34.464C21.3452 30.1049 20.3939 25.7477 19.4679 21.3847C19.3587 20.8724 19.1579 20.5841 18.6296 20.4225C17.419 20.0524 16.2318 19.6044 15.0368 19.1837C14.0328 18.8292 13.6605 18.2877 13.9334 17.5924C14.2024 16.9048 14.7853 16.7295 15.7386 17.0606C17.2221 17.5748 18.692 18.128 20.1912 18.5955C20.9476 18.8311 21.3082 19.2577 21.4681 20.0212C22.3824 24.3589 23.3317 28.6889 24.2733 33.0207C24.3006 33.1493 24.3474 33.2778 24.4176 33.5096Z"
+                            fill="white" />
+                          <path
+                            d="M35.6934 22.2151C35.6798 19.5116 37.8729 17.3145 40.5788 17.3243C43.23 17.332 45.4134 19.533 45.4095 22.1957C45.4056 24.8505 43.2144 27.0456 40.5573 27.0515C37.9022 27.0573 35.7071 24.8758 35.6934 22.2151ZM42.6257 20.057C41.7465 20.9978 40.8848 21.921 39.8614 23.0176C39.3721 22.3534 38.9763 21.8197 38.524 21.2081C38.0698 21.6834 37.7696 21.997 37.5747 22.2034C38.4051 23.0605 39.1986 23.8766 39.9316 24.6343C41.1207 23.4422 42.345 22.2171 43.6726 20.8867C43.4562 20.7153 43.1969 20.5089 42.9357 20.3024C42.8538 20.2342 42.77 20.1719 42.6257 20.057Z"
+                            fill="white" />
+                          <path
+                            d="M37.4854 36.6242C39.2068 36.6086 40.6104 37.9603 40.6436 39.6666C40.6767 41.4021 39.2653 42.8259 37.5147 42.8259C35.805 42.8259 34.4072 41.4371 34.3994 39.7367C34.3936 38.0285 35.7699 36.6417 37.4854 36.6242ZM38.8929 39.7153C38.891 38.9615 38.2984 38.3499 37.5537 38.3343C36.7817 38.3168 36.1384 38.9537 36.1423 39.7309C36.1462 40.4769 36.7485 41.0963 37.4854 41.1157C38.2574 41.1352 38.8968 40.5002 38.8929 39.7153Z"
+                            fill="white" />
+                          <path
+                            d="M24.8751 42.825C23.1556 42.8113 21.7754 41.4304 21.7793 39.7261C21.7852 37.9672 23.179 36.6018 24.9491 36.6213C26.6569 36.6408 28.0273 38.0471 28.0078 39.7592C27.9864 41.4713 26.5906 42.8367 24.8751 42.825ZM26.2709 39.728C26.2728 38.945 25.6334 38.3159 24.8556 38.3353C24.1226 38.3548 23.4968 38.9879 23.4968 39.7163C23.4948 40.4467 24.1148 41.0876 24.8439 41.1129C25.6178 41.1401 26.2689 40.5071 26.2709 39.728Z"
+                            fill="white" />
+                        </svg>
+                      </div>
+
+                      <div class="flex-1">
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white" id="noti-label-meta">
+                          Metas de Gastos
+                        </h4>
+                        <p class="text-base text-bgray-500 dark:text-darkblack-300" id="noti-desc-meta">
+                          Receba avisos quando seus gastos atingirem o limite definido em seus orçamentos.
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-3">
+                          <label for="noti-channel-meta" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Canal</span>
+                            <select id="noti-channel-meta" data-noti-channel="meta_gasto"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="app">No app</option>
+                              <option value="email">E-mail</option>
+                            </select>
+                          </label>
+                          <label for="noti-threshold-meta" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Limite (%)</span>
+                            <select id="noti-threshold-meta" data-noti-threshold="meta_gasto"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="70">70%</option>
+                              <option value="80">80%</option>
+                              <option value="90">90%</option>
+                              <option value="100">100%</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" data-noti-toggle="meta_gasto"
+                      class="switch-btn relative inline-flex h-5 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent text-center transition-colors duration-200 ease-in-out focus:outline-none"
+                      role="switch" aria-checked="false" aria-labelledby="noti-label-meta"
+                      aria-describedby="noti-desc-meta">
+
+                    </button>
+                  </div>
+                  <div
+                    class="flex flex-col items-end justify-between border-b border-bgray-300 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center">
+                    <div class="flex gap-x-4">
+                      <div class="w-[60px]">
+                        <img src="assets/images/icons/follower.svg" alt="" aria-hidden="true" />
+                      </div>
+                      <div class="flex-1">
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white" id="noti-label-conta">
+                          Contas a Vencer
+                        </h4>
+                        <p class="text-base text-bgray-500 dark:text-darkblack-300" id="noti-desc-conta">
+                          Lembretes sobre faturas e contas fixas com vencimento próximo.
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-3">
+                          <label for="noti-channel-conta" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Canal</span>
+                            <select id="noti-channel-conta" data-noti-channel="conta_vencer"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="app">No app</option>
+                              <option value="email">E-mail</option>
+                            </select>
+                          </label>
+                          <label for="noti-lead-conta" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Antecedência (contas/faturas)</span>
+                            <select id="noti-lead-conta" data-noti-lead="conta_vencer"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="1">1 dia</option>
+                              <option value="3">3 dias</option>
+                              <option value="5">5 dias</option>
+                              <option value="7">7 dias</option>
+                              <option value="15">15 dias</option>
+                            </select>
+                          </label>
+                          <label for="noti-consent-lead-conta" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Antecedência (consentimento)</span>
+                            <select id="noti-consent-lead-conta" data-noti-consent-lead="conta_vencer"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="3">3 dias</option>
+                              <option value="7">7 dias</option>
+                              <option value="15">15 dias</option>
+                              <option value="30">30 dias</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" data-noti-toggle="conta_vencer"
+                      class="switch-btn relative inline-flex h-5 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent text-center transition-colors duration-200 ease-in-out focus:outline-none"
+                      role="switch" aria-checked="false" aria-labelledby="noti-label-conta"
+                      aria-describedby="noti-desc-conta">
+
+                    </button>
+                  </div>
+                  <div
+                    class="flex flex-col items-end justify-between border-b border-bgray-300 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center">
+                    <div class="flex gap-x-4">
+                      <div class="w-[60px]">
+                        <svg width="60" height="60" viewBox="0 0 60 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <circle cx="30" cy="30" r="30" fill="#936DFF" />
+                          <path
+                            d="M37.9128 13.2706C38.2013 13.4189 38.2864 13.6656 38.2814 13.9739C38.2714 14.5905 38.2781 15.2088 38.2781 15.8655C38.4182 15.8655 38.5299 15.8655 38.6417 15.8655C40.1145 15.8671 41.5857 15.8671 43.0586 15.8688C43.9126 15.8705 44.2879 16.2605 44.2696 17.1121C44.2229 19.197 44.0077 21.2602 43.4005 23.2651C42.9368 24.8 42.283 26.2332 41.0787 27.3482C40.3331 28.0381 39.4523 28.4581 38.4415 28.5831C38.2514 28.6064 38.1863 28.6747 38.1463 28.8631C37.4691 32.0529 35.5742 34.1344 32.4467 35.0877C32.3116 35.1294 32.2032 35.161 32.2032 35.3494C32.2099 37.3242 32.2099 39.2991 32.2115 41.274C32.2115 41.304 32.2249 41.334 32.2399 41.394C32.345 41.399 32.4567 41.409 32.5685 41.409C33.2307 41.4107 33.8929 41.414 34.5551 41.4073C34.842 41.404 35.0538 41.5057 35.2206 41.7473C35.8878 42.7156 36.565 43.6789 37.2389 44.6422C37.3773 44.8405 37.5125 45.0721 37.3306 45.2721C37.2005 45.4138 36.9637 45.5304 36.7735 45.5321C32.4 45.5471 28.0248 45.5421 23.6513 45.5454C23.4178 45.5454 23.2109 45.5054 23.0858 45.2821C22.9524 45.0421 23.0491 44.8422 23.1892 44.6422C23.8581 43.6872 24.5287 42.7339 25.1875 41.7723C25.3677 41.5107 25.5945 41.404 25.9031 41.4073C26.6587 41.4157 27.4143 41.409 28.2033 41.409C28.21 41.274 28.22 41.1624 28.22 41.0507C28.2216 39.1908 28.2166 37.3326 28.225 35.4727C28.2266 35.2377 28.1633 35.1394 27.9214 35.0644C24.8823 34.1178 22.9974 32.0945 22.3119 28.9831C22.2502 28.7031 22.1551 28.6081 21.8598 28.5614C20.407 28.3364 19.3128 27.5315 18.4738 26.3532C17.5047 24.9916 16.9993 23.44 16.659 21.8285C16.3287 20.2636 16.1769 18.6753 16.1536 17.0754C16.1419 16.2388 16.5255 15.8655 17.3679 15.8638C18.8291 15.8621 20.2919 15.8605 21.7531 15.8605C21.8682 15.8605 21.9833 15.8605 22.1484 15.8605C22.1484 15.5655 22.1484 15.2872 22.1484 15.0089C22.1484 14.6622 22.1567 14.3156 22.1467 13.9689C22.1367 13.6606 22.2268 13.4123 22.5154 13.2656C27.6478 13.2706 32.7803 13.2706 37.9128 13.2706ZM30.2132 18.5787C29.8947 19.222 29.561 19.7753 29.3425 20.3719C29.109 21.0102 28.7154 21.2668 28.0482 21.2935C27.4177 21.3202 26.7922 21.4652 26.1116 21.5652C26.2217 21.6818 26.2901 21.7568 26.3635 21.8285C26.8972 22.3501 27.4393 22.8634 27.9581 23.3984C28.0548 23.4984 28.1165 23.69 28.1015 23.8284C28.0565 24.245 27.9631 24.655 27.8914 25.0683C27.8196 25.4933 27.7513 25.9199 27.6729 26.3999C28.4652 25.9832 29.2041 25.6083 29.9297 25.2083C30.1415 25.0916 30.3 25.1033 30.5051 25.2149C31.2307 25.6116 31.968 25.9882 32.7236 26.3832C32.7236 26.2899 32.7319 26.2282 32.7219 26.1716C32.5902 25.4066 32.4667 24.64 32.3183 23.8784C32.2749 23.6534 32.3233 23.5084 32.4884 23.355C32.9338 22.9401 33.3624 22.5051 33.8011 22.0818C33.9629 21.9251 34.1331 21.7768 34.3649 21.5668C33.4609 21.4368 32.6652 21.3135 31.8662 21.2102C31.6077 21.1768 31.4409 21.0968 31.3225 20.8335C30.9872 20.0969 30.6086 19.3736 30.2132 18.5787ZM42.2813 17.892C40.9219 17.892 39.6075 17.892 38.3014 17.892C38.3014 20.8019 38.3014 23.6834 38.3014 26.6449C38.6517 26.4965 38.9753 26.3999 39.2555 26.2315C40.1512 25.6932 40.6617 24.84 41.057 23.91C41.5991 22.6368 41.8943 21.2968 42.0745 19.9319C42.1612 19.2569 42.2112 18.5803 42.2813 17.892ZM22.1301 26.5865C22.1301 23.6717 22.1301 20.7819 22.1301 17.8854C20.8023 17.8854 19.4963 17.8854 18.1819 17.8854C18.1785 17.947 18.1719 17.987 18.1735 18.027C18.2753 19.6969 18.4988 21.3468 19.0142 22.9434C19.3278 23.9133 19.7198 24.855 20.4287 25.6199C20.8874 26.1166 21.4262 26.4749 22.1301 26.5865Z"
+                            fill="white" />
+                        </svg>
+                      </div>
+
+                      <div class="flex-1">
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white" id="noti-label-relatorio">
+                          Relatórios Semanais
+                        </h4>
+                        <p class="text-base text-bgray-500 dark:text-darkblack-300" id="noti-desc-relatorio">
+                          Receba um resumo detalhado do seu desempenho financeiro a cada semana.
+                        </p>
+                        <div class="mt-2.5 flex flex-wrap items-center gap-3">
+                          <label for="noti-channel-relatorio" class="flex items-center gap-2 text-xs font-semibold text-bgray-600 dark:text-bgray-50">
+                            <span>Canal</span>
+                            <select id="noti-channel-relatorio" data-noti-channel="relatorio_semanal"
+                              class="h-9 rounded-lg border border-bgray-300 bg-white px-2.5 text-xs font-semibold text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" style="padding-right: 28px;">
+                              <option value="app">No app</option>
+                              <option value="email">E-mail</option>
+                            </select>
+                          </label>
+                        </div>
+                      </div>
+                    </div>
+
+                    <button type="button" data-noti-toggle="relatorio_semanal"
+                      class="switch-btn toggle-switch relative inline-flex h-5 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent bg-gray-300 text-center transition-colors duration-200 ease-in-out focus:outline-none"
+                      role="switch" aria-checked="false" aria-labelledby="noti-label-relatorio"
+                      aria-describedby="noti-desc-relatorio">
+                      <span aria-hidden="true"
+                        class="pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out"></span>
+                    </button>
+                  </div>
+                </div>
+                <div class="mt-6 flex items-center justify-end gap-3">
+                  <span id="fiflowNotiPrefsStatus" class="hidden text-xs font-semibold text-success-300">Preferências salvas!</span>
+                  <button type="button" id="fiflowSaveNotiPrefsBtn"
+                    class="rounded-lg bg-success-300 px-6 py-3 text-sm font-bold text-white transition hover:bg-success-400">
+                    Salvar preferências
+                  </button>
+                </div>
+              </div>
+              <!-- Documentos (antigo Programa e Recursos) -->
+              <div id="tab3" class="tab-pane">
+                <div class="mb-6 flex flex-col gap-4 border-b border-bgray-200 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 class="text-2xl font-bold text-bgray-900 dark:text-white">
+                      Documentos
+                    </h3>
+                    <p class="mt-1 text-sm text-bgray-500 dark:text-darkblack-300">
+                      Anexos ligados a lançamentos, extratos importados e relatórios para o IRPF
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2.5">
+                    <button type="button" id="fiflowDocsAccountantPkgBtn"
+                      class="rounded-lg border border-success-300 bg-success-50/60 px-4 py-2.5 text-sm font-bold text-success-300 transition hover:bg-success-100 dark:border-success-500/30 dark:bg-success-900/20 dark:hover:bg-success-900/40"
+                      title="Download do pacote fiscal estruturado para envio ao contador">
+                      📦 Pacote do Contador (Excel / CSV)
+                    </button>
+                    <button type="button" id="fiflowDocsAccountantPrintBtn"
+                      class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500"
+                      title="Visualizar relatório fiscal consolidado formatado para impressão ou PDF">
+                      🖨️ Relatório IRPF / Fiscal (Impressão / PDF)
+                    </button>
+                    <button type="button" id="fiflowDocsConsolidatedReportBtn"
+                      class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500"
+                      title="Visualizar e imprimir Demonstrativo Contábil-Financeiro Consolidado (Entradas, Saídas e Saldo) em PDF">
+                      📄 Relatório Consolidado (PDF)
+                    </button>
+                    <button type="button" id="fiflowDocsExportExcelBtn"
+                      class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                      Exportar Extrato (CSV)
+                    </button>
+                    <button type="button" id="fiflowDocsExportIrpfBtn"
+                      class="rounded-lg border border-success-300 px-4 py-2.5 text-sm font-semibold text-success-300 transition hover:bg-success-50 dark:hover:bg-darkblack-500">
+                      Resumo IRPF
+                    </button>
+                    <button type="button" id="fiflowUploadDocBtn"
+                      class="rounded-lg bg-success-300 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-success-400">
+                      + Enviar documento
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Calculadora de Pró-Labore Seguro (PF vs. PJ) -->
+                <div class="mb-8 rounded-2xl border border-bgray-200 bg-white p-6 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
+                  <div class="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-b border-bgray-200 pb-4 dark:border-darkblack-400">
+                    <div>
+                      <div class="flex items-center gap-2">
+                        <span class="inline-flex h-7 w-7 items-center justify-center rounded-lg bg-success-50 text-success-300 dark:bg-success-300/10">
+                          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"/></svg>
+                        </span>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Calculadora de Pró-Labore Seguro (PF vs. PJ)</h4>
+                      </div>
+                      <p class="mt-1 text-xs text-bgray-500 dark:text-bgray-50">
+                        Para profissionais autônomos e PJ que recebem entradas misturadas na conta pessoal: <span class="font-semibold text-bgray-700 dark:text-bgray-100">Receitas PJ - Despesas Operacionais - Reserva de Impostos = Retirada Líquida Segura</span>
+                      </p>
+                    </div>
+
+                    <!-- Controles de Período e Alíquota -->
+                    <div class="flex flex-wrap items-center gap-2.5">
+                      <div class="flex items-center gap-1.5">
+                        <label for="fiflowProLaborePeriod" class="text-xs font-semibold text-bgray-600 dark:text-bgray-50">Período:</label>
+                        <select id="fiflowProLaborePeriod" style="padding-right: 28px;"
+                          class="rounded-lg border border-bgray-300 bg-bgray-50 px-2.5 py-1.5 text-xs font-bold text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">
+                          <option value="month">Mês Vigente</option>
+                          <option value="3m">Últimos 3 Meses</option>
+                          <option value="year">Ano Vigente</option>
+                        </select>
+                      </div>
+
+                      <div class="flex items-center gap-1.5">
+                        <label for="fiflowProLaboreTaxRate" class="text-xs font-semibold text-bgray-600 dark:text-bgray-50">Reserva de Impostos:</label>
+                        <select id="fiflowProLaboreTaxRate" style="padding-right: 28px;"
+                          class="rounded-lg border border-bgray-300 bg-bgray-50 px-2.5 py-1.5 text-xs font-bold text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">
+                          <option value="6">6% (Simples / MEI / Anexo III)</option>
+                          <option value="10">10% (Alíquota Média)</option>
+                          <option value="15">15% (Lucro Presumido / Anexo V)</option>
+                          <option value="0">0% (Isento / Rendimento Líquido)</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- 4 Cards de KPI Pró-Labore -->
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <div class="rounded-xl bg-bgray-100/70 p-4 dark:bg-darkblack-500/80 border border-bgray-200/60 dark:border-darkblack-400">
+                      <span class="text-xs font-medium text-bgray-500 dark:text-bgray-50">Receitas Profissionais (PJ)</span>
+                      <p class="mt-1.5 text-xl font-bold text-bgray-900 dark:text-white tabular-nums" id="fiflowProLaboreIncome">R$ 0,00</p>
+                      <span class="mt-1 inline-block text-[11px] text-bgray-500 dark:text-bgray-50" id="fiflowProLaboreIncomeMeta">Entradas identificadas</span>
+                    </div>
+
+                    <div class="rounded-xl bg-bgray-100/70 p-4 dark:bg-darkblack-500/80 border border-bgray-200/60 dark:border-darkblack-400">
+                      <span class="text-xs font-medium text-bgray-500 dark:text-bgray-50">Despesas Operacionais (PJ)</span>
+                      <p class="mt-1.5 text-xl font-bold text-rose-500 dark:text-rose-400 tabular-nums" id="fiflowProLaboreExpenses">R$ 0,00</p>
+                      <span class="mt-1 inline-block text-[11px] text-bgray-500 dark:text-bgray-50">Custos da atividade</span>
+                    </div>
+
+                    <div class="rounded-xl bg-bgray-100/70 p-4 dark:bg-darkblack-500/80 border border-bgray-200/60 dark:border-darkblack-400">
+                      <span class="text-xs font-medium text-bgray-500 dark:text-bgray-50">Provisão de Impostos (<span id="fiflowProLaboreRateBadge">6%</span>)</span>
+                      <p class="mt-1.5 text-xl font-bold text-amber-600 dark:text-amber-400 tabular-nums" id="fiflowProLaboreTaxReserve">R$ 0,00</p>
+                      <span class="mt-1 inline-block text-[11px] text-bgray-500 dark:text-bgray-50">Separar para DARF/DAS</span>
+                    </div>
+
+                    <div class="rounded-xl bg-success-50/70 p-4 dark:bg-success-950/20 border border-success-200 dark:border-success-800/40">
+                      <span class="text-xs font-bold text-success-400">Retirada Líquida Segura</span>
+                      <p class="mt-1.5 text-xl font-extrabold text-success-300 dark:text-success-400 tabular-nums" id="fiflowProLaboreSafeWithdrawal">R$ 0,00</p>
+                      <span class="mt-1 inline-block text-[11px] font-semibold text-success-300">Pró-labore recomendado</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Barra de busca e filtros padrão -->
+                <div class="mb-6 grid grid-cols-1 gap-4 lg:grid-cols-3">
+                  <div class="w-full">
+                    <label for="fiflowDocsSearch" class="mb-2 block text-sm font-bold text-bgray-900 dark:text-white">Buscar</label>
+                    <div class="flex h-[56px] w-full items-center space-x-3 rounded-lg border border-transparent bg-bgray-100 px-4 focus-within:border-success-300 dark:bg-darkblack-500">
+                      <svg class="shrink-0 stroke-bgray-900 dark:stroke-white" width="20" height="20" viewBox="0 0 21 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="9.80204" cy="10.6761" r="8.98856" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M16.0537 17.3945L19.5777 20.9094" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                      <input type="text" id="fiflowDocsSearch" placeholder="Buscar por nome ou lançamento vinculado..."
+                        class="w-full border-none bg-transparent px-0 text-sm text-bgray-900 placeholder:text-bgray-500 focus:outline-none focus:ring-0 dark:text-white" />
+                    </div>
+                  </div>
+                  <div class="w-full">
+                    <label for="fiflowDocsTypeFilter" class="mb-2 block text-sm font-bold text-bgray-900 dark:text-white">Tipo</label>
+                    <select id="fiflowDocsTypeFilter" style="padding-right: 28px;"
+                      class="h-[56px] w-full rounded-lg border-0 bg-bgray-100 px-4 text-sm font-semibold text-bgray-900 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+                      <option value="all">Todos os tipos</option>
+                      <option value="comprovante">Comprovante</option>
+                      <option value="nota_fiscal">Nota fiscal</option>
+                      <option value="extrato">Extrato importado</option>
+                      <option value="irpf">Relatório IRPF</option>
+                      <option value="relatorio_consolidado">Relatório Consolidado</option>
+                    </select>
+                  </div>
+                  <div class="w-full">
+                    <label for="fiflowDocsPeriodFilter" class="mb-2 block text-sm font-bold text-bgray-900 dark:text-white">Período</label>
+                    <select id="fiflowDocsPeriodFilter" style="padding-right: 28px;"
+                      class="h-[56px] w-full rounded-lg border-0 bg-bgray-100 px-4 text-sm font-semibold text-bgray-900 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+                      <option value="all">Todos os períodos</option>
+                      <option value="month">Mês atual</option>
+                      <option value="30d">Últimos 30 dias</option>
+                      <option value="year">Este ano</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Tabela padrão de Documentos -->
+                <div class="table-content w-full overflow-x-auto">
+                  <table id="fiflow-documents-table" class="w-full">
+                    <thead>
+                      <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                        <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Documento</th>
+                        <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Tipo</th>
+                        <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Data</th>
+                        <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Tamanho</th>
+                        <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
+                      </tr>
+                    </thead>
+                    <tbody id="fiflow-documents-tbody">
+                      <tr>
+                        <td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">
+                          Nenhum documento cadastrado ainda. Envie comprovantes ou gere seu relatório do IRPF.
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+              <!-- Faq -->
+              <div id="tab5" class="tab-pane">
+                <div>
+                  <div class="mb-6 flex flex-col gap-4 border-b border-bgray-200 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 class="text-2xl font-bold text-bgray-900 dark:text-white">
+                        Perguntas Frequentes
+                      </h3>
+                      <p class="mt-1 text-sm text-bgray-500 dark:text-darkblack-300">
+                        Respostas objetivas sobre conexões, saldos, parcelamentos e privacidade no FiFlow
+                      </p>
+                    </div>
+                  </div>
+
+                  <!-- Campo de busca no padrão existente -->
+                  <div class="mb-6 flex h-[56px] w-full items-center space-x-[15px] rounded-lg border border-transparent bg-bgray-100 px-[18px] focus-within:border-success-300 dark:bg-darkblack-500">
+                    <span>
+                      <svg class="stroke-bgray-900 dark:stroke-white" width="21" height="22" viewBox="0 0 21 22"
+                        fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="9.80204" cy="10.6761" r="8.98856" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                        <path d="M16.0537 17.3945L19.5777 20.9094" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <label for="fiflowFaqSearchInput" class="w-full">
+                      <input type="text" id="fiflowFaqSearchInput"
+                        placeholder="Buscar pergunta ou assunto (ex.: parcelas, Open Finance, IRPF)..."
+                        class="w-full border-none bg-transparent px-0 text-sm tracking-wide text-bgray-900 placeholder:text-sm placeholder:font-medium placeholder:text-bgray-500 focus:outline-none focus:ring-0 dark:text-white" />
+                    </label>
+                  </div>
+
+                  <p id="fiflowFaqEmpty" class="hidden py-8 text-center text-sm text-bgray-500 dark:text-darkblack-300">
+                    Nenhuma pergunta encontrada para a sua busca.
+                  </p>
+
+                  <div id="fiflowFaqAccordionList">
+                    <!-- Faq 1 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-minus text-xl text-success-300"></i>
+                        <h2 class="title text-sm font-bold text-bgray-900 transition-all dark:text-white md:text-lg">
+                          1. Como funciona a conexão bancária no FiFlow?
+                        </h2>
+                      </div>
+                      <div style="max-height: 220px"
+                        class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              A conexão é feita em modo somente leitura pelo Open Finance Brasil com a Pluggy como operadora técnica. O FiFlow nunca recebe sua senha bancária, não realiza movimentações financeiras e só acessa os dados enquanto seu consentimento estiver ativo. Você pode revogar o acesso a qualquer momento em Open Finance ou em Configurações &gt; Segurança.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 2 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          2. Por que meu saldo no FiFlow pode diferir do aplicativo do banco?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              O saldo disponível mostra apenas lançamentos efetivados até hoje, mantendo parcelas futuras e contas previstas separadas. Além disso, o banco pode levar algumas horas para liberar a próxima atualização automática; você pode clicar em Sincronizar na tela Open Finance ou ajustar o saldo inicial em contas manuais na Minha Carteira.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 3 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          3. Como funcionam compras parceladas e o cálculo das faturas?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Cada parcela aparece na competência do seu vencimento como prevista (quando futura) e só entra no realizado após a data efetiva, evitando distorções no saldo atual. Na Minha Carteira, você pode clicar no cartão para abrir o detalhe da fatura por mês com fechamento, vencimento e lista de compras.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 4 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          4. O que é uma transferência entre contas próprias e como ela impacta o painel?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Movimentações entre suas próprias contas (como enviar PIX para sua poupança ou pagar a fatura do cartão pela sua conta corrente) são marcadas como transferência para ajustar o saldo de cada conta sem inflar receitas ou despesas nos gráficos e orçamentos.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 5 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          5. Como criar e aplicar regras automáticas de categorização?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Acesse Categorias e regras no menu lateral e abra a aba Regras automáticas. Você define palavras-chave da descrição, conta ou faixa de valor, além da prioridade de execução. Ao aplicar aos lançamentos existentes, o sistema preserva sempre as categorias que você editou manualmente.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 6 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          6. Como funcionam os orçamentos por categoria e metas de economia?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Na tela Orçamentos, você define limites mensais por categoria considerando apenas despesas efetivadas no mês (excluindo transferências e previstos) e recebe alertas automáticos ao atingir 80% e 100% do limite. Na mesma tela, acompanhe metas de economia com valor alvo e prazo.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 7 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          7. O que o Copiloto financeiro vê ao responder minhas perguntas?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              O Copiloto lê apenas os dados da sua própria conta (saldos, lançamentos, categorias, faturas, orçamentos e regras) para responder às suas perguntas e sugerir classificações. Ele nunca acessa contas de outros usuários nem executa alterações sem confirmação.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 8 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          8. Como exportar meus dados e gerar relatórios para o IRPF?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Em Configurações &gt; Documentos, você pode baixar a planilha consolidada em Excel (CSV), gerar o resumo anual consolidado para apoiar sua declaração do IRPF e armazenar comprovantes ou notas fiscais vinculados aos seus lançamentos.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 9 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          9. Como excluir minha conta ou baixar todos os meus dados?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Em Configurações &gt; Segurança, na seção final da página, você pode exportar um arquivo JSON completo com todos os seus dados ou solicitar a exclusão definitiva da conta após confirmação digitada e revogação automática das conexões bancárias.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <!-- Faq 10 -->
+                    <div class="fiflow-faq-item transition">
+                      <div role="button" tabindex="0"
+                        class="accordion-header flex h-16 cursor-pointer items-center space-x-5 border-b border-bgray-300 transition dark:border-darkblack-400">
+                        <i class="fas fa-plus text-xl text-success-300"></i>
+                        <h2 class="title text-sm text-bgray-900 transition-all dark:text-white md:text-lg">
+                          10. Como falar com o suporte do FiFlow?
+                        </h2>
+                      </div>
+                      <div class="accordion-content max-h-0 space-y-4 overflow-hidden pl-4 pt-0 lg:pl-8">
+                        <div class="flex flex-row py-6">
+                          <div class="flex w-1 rounded-lg bg-success-300"></div>
+                          <div class="flex-1">
+                            <p class="pl-4 text-xs text-[#9AA2B1] lg:text-base lg:leading-7">
+                              Sempre que precisar de ajuda com conexões Open Finance, divergências de saldo ou dúvidas sobre a plataforma, envie um e-mail para <a href="mailto:suporte@fiflow.com.br" class="font-semibold text-success-300 underline">suporte@fiflow.com.br</a> informando o e-mail da sua conta.
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Contato de suporte ao final -->
+                  <div class="mt-8 flex flex-col gap-3 rounded-lg bg-bgray-50 p-6 dark:bg-darkblack-500 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h4 class="text-base font-bold text-bgray-900 dark:text-white">Precisa de ajuda adicional?</h4>
+                      <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
+                        Nossa equipe responde pelo canal oficial de atendimento.
+                      </p>
+                    </div>
+                    <a href="mailto:suporte@fiflow.com.br"
+                      class="inline-flex shrink-0 items-center justify-center rounded-lg bg-success-300 px-5 py-3 text-sm font-semibold text-white transition hover:bg-success-400">
+                      suporte@fiflow.com.br
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <!-- Security -->
+              <div id="tab6" class="tab-pane">
+                <!-- Alteração de Senha -->
+                <div class="flex flex-col gap-10 xl:flex-row xl:items-center">
+                  <div class="max-w-[614px] grow">
+                    <h3 class="mb-3 text-2xl font-bold text-bgray-900 dark:text-white">
+                      Senha
+                    </h3>
+                    <p class="text-sm font-medium text-bgray-500 dark:text-bgray-50">
+                      Atualize sua senha de acesso regularmente para proteger sua conta.
+                    </p>
+                    <form id="fiflowChangePasswordForm" action="" class="mt-6">
+                      <div class="relative mb-6 flex flex-col">
+                        <label for="sec-old-password"
+                          class="mb-3 block text-sm font-medium text-bgray-500 dark:text-darkblack-300">Senha
+                          atual</label>
+                        <input type="password" id="sec-old-password" name="currentPassword"
+                          class="h-14 w-full rounded-lg border-0 bg-bgray-50 px-4 py-5 pr-12 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+                        <button type="button" data-toggle-password="sec-old-password" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar senha atual"
+                          class="absolute right-4 top-12">
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
+                            xmlns="http://www.w3.org/2000/svg">
+                            <path d="M3 3L21 21" stroke="#718096" stroke-width="1.5" stroke-linecap="round"
+                              stroke-linejoin="round" />
+                            <path
+                              d="M10.584 10.5869C10.2087 10.9619 9.99775 11.4707 9.99756 12.0012C9.99737 12.5317 10.2079 13.0406 10.583 13.4159C10.958 13.7912 11.4667 14.0021 11.9973 14.0023C12.5278 14.0025 13.0367 13.7919 13.412 13.4169"
+                              stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path
+                              d="M9.363 5.36506C10.2204 5.11978 11.1082 4.9969 12 5.00006C16 5.00006 19.333 7.33306 22 12.0001C21.222 13.3611 20.388 14.5241 19.497 15.4881M17.357 17.3491C15.726 18.4491 13.942 19.0001 12 19.0001C8 19.0001 4.667 16.6671 2 12.0001C3.369 9.60506 4.913 7.82506 6.632 6.65906"
+                              stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                      </div>
+                      <div class="relative mb-6 flex flex-col">
+                        <label for="sec-new-password"
+                          class="mb-3 block text-sm font-medium text-bgray-500 dark:text-darkblack-300">Nova
+                          senha</label>
+                        <input type="password" id="sec-new-password" name="newPassword"
+                          class="h-14 w-full rounded-lg border-0 bg-bgray-50 px-4 py-5 pr-12 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+                        <button type="button" data-toggle-password="sec-new-password" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar nova senha"
+                          class="absolute right-4 top-12">
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
+                            xmlns="http://www.w3.org/2000/svg">
+                            <path d="M3 3L21 21" stroke="#718096" stroke-width="1.5" stroke-linecap="round"
+                              stroke-linejoin="round" />
+                            <path
+                              d="M10.584 10.5869C10.2087 10.9619 9.99775 11.4707 9.99756 12.0012C9.99737 12.5317 10.2079 13.0406 10.583 13.4159C10.958 13.7912 11.4667 14.0021 11.9973 14.0023C12.5278 14.0025 13.0367 13.7919 13.412 13.4169"
+                              stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path
+                              d="M9.363 5.36506C10.2204 5.11978 11.1082 4.9969 12 5.00006C16 5.00006 19.333 7.33306 22 12.0001C21.222 13.3611 20.388 14.5241 19.497 15.4881M17.357 17.3491C15.726 18.4491 13.942 19.0001 12 19.0001C8 19.0001 4.667 16.6671 2 12.0001C3.369 9.60506 4.913 7.82506 6.632 6.65906"
+                              stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                        <small class="mt-1 block text-xs text-bgray-500 dark:text-darkblack-300">Mínimo de 8
+                          caracteres</small>
+                      </div>
+                      <div class="relative mb-6 flex flex-col">
+                        <label for="sec-confirm-password"
+                          class="mb-3 block text-sm font-medium text-bgray-500 dark:text-darkblack-300">Confirmar nova
+                          senha</label>
+                        <input type="password" id="sec-confirm-password" name="confirmPassword"
+                          class="h-14 w-full rounded-lg border-0 bg-bgray-50 px-4 py-5 pr-12 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+                        <button type="button" data-toggle-password="sec-confirm-password" title="Mostrar/ocultar senha" aria-label="Mostrar ou ocultar confirmação de nova senha"
+                          class="absolute right-4 top-12">
+                          <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
+                            xmlns="http://www.w3.org/2000/svg">
+                            <path d="M3 3L21 21" stroke="#718096" stroke-width="1.5" stroke-linecap="round"
+                              stroke-linejoin="round" />
+                            <path
+                              d="M10.584 10.5869C10.2087 10.9619 9.99775 11.4707 9.99756 12.0012C9.99737 12.5317 10.2079 13.0406 10.583 13.4159C10.958 13.7912 11.4667 14.0021 11.9973 14.0023C12.5278 14.0025 13.0367 13.7919 13.412 13.4169"
+                              stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                            <path
+                              d="M9.363 5.36506C10.2204 5.11978 11.1082 4.9969 12 5.00006C16 5.00006 19.333 7.33306 22 12.0001C21.222 13.3611 20.388 14.5241 19.497 15.4881M17.357 17.3491C15.726 18.4491 13.942 19.0001 12 19.0001C8 19.0001 4.667 16.6671 2 12.0001C3.369 9.60506 4.913 7.82506 6.632 6.65906"
+                              stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                          </svg>
+                        </button>
+                      </div>
+                      <div class="flex justify-end">
+                        <button type="submit" id="fiflowChangePasswordBtn"
+                          class="rounded-lg bg-success-300 px-4 py-3 text-sm font-semibold text-white transition-all hover:bg-success-400">
+                          Salvar Alterações
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                  <div class="mx-auto hidden pt-10 xl:block" style="user-select: none; -webkit-user-select: none;">
+                    <img src="assets/images/illustration/reset-password.svg" alt="" aria-hidden="true" draggable="false"
+                      style="user-select: none; -webkit-user-select: none; pointer-events: none;" />
+                  </div>
+                </div>
+
+                <!-- Módulos adicionais de Segurança em cards e tabelas padrão -->
+                <div class="mt-10 space-y-8 border-t border-bgray-200 pt-8 dark:border-darkblack-400">
+                  <!-- Autenticação em duas etapas (2FA) -->
+                  <div id="fiflowSec2faCard" class="rounded-lg border border-bgray-200 bg-bgray-50 p-6 dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <div class="flex flex-wrap items-center gap-2.5">
+                          <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Autenticação em duas etapas (2FA)</h4>
+                          <span id="fiflowSec2faBadge"
+                            class="inline-block rounded-full bg-bgray-200 px-2.5 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-600 dark:text-bgray-50">
+                            Desativada
+                          </span>
+                        </div>
+                        <p id="fiflowSec2faDesc" class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
+                          Adicione uma camada extra de proteção usando um aplicativo autenticador (TOTP).
+                        </p>
+                      </div>
+                      <div class="flex shrink-0 flex-wrap items-center gap-2">
+                        <button type="button" id="fiflowSetup2faBtn"
+                          class="rounded-lg bg-success-300 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-success-400">
+                          Configurar 2FA
+                        </button>
+                        <button type="button" id="fiflowDisable2faBtn"
+                          class="hidden rounded-lg border border-error-200 px-4 py-2.5 text-sm font-semibold text-error-300 transition hover:bg-error-50">
+                          Desativar 2FA
+                        </button>
+                      </div>
+                    </div>
+
+                    <div id="fiflow2faSetupBox" class="mt-5 hidden border-t border-bgray-200 pt-5 dark:border-darkblack-400">
+                      <p class="mb-3 text-sm font-semibold text-bgray-900 dark:text-white">
+                        1. Cadastre esta chave no seu aplicativo autenticador (Google Authenticator, Authy ou 1Password):
+                      </p>
+                      <div class="mb-4 grid grid-cols-1 gap-3 lg:grid-cols-2">
+                        <div class="rounded-lg bg-white p-3 dark:bg-darkblack-600">
+                          <span class="block text-xs font-medium text-bgray-500 dark:text-darkblack-300">Chave secreta</span>
+                          <code id="fiflow2faSecretDisplay" class="mt-1 block break-all text-sm font-bold text-bgray-900 dark:text-white">---</code>
+                        </div>
+                        <div class="rounded-lg bg-white p-3 dark:bg-darkblack-600">
+                          <label for="fiflow2faUriInput" class="block text-xs font-medium text-bgray-500 dark:text-darkblack-300">Link de configuração (otpauth)</label>
+                          <input type="text" id="fiflow2faUriInput" readonly
+                            class="mt-1 w-full border-0 bg-transparent p-0 text-xs text-bgray-700 focus:ring-0 dark:text-bgray-50" />
+                        </div>
+                      </div>
+                      <p class="mb-2 text-sm font-semibold text-bgray-900 dark:text-white">
+                        2. Digite o código de 6 dígitos exibido no aplicativo para ativar:
+                      </p>
+                      <div class="flex flex-wrap items-center gap-3">
+                        <input type="text" id="fiflow2faCodeInput" maxlength="6" placeholder="000000" aria-label="Código de 6 dígitos do aplicativo autenticador"
+                          class="h-12 w-44 rounded-lg border-0 bg-white px-4 text-center text-base font-bold text-bgray-900 focus:border focus:border-success-300 focus:ring-0 dark:bg-darkblack-600 dark:text-white" />
+                        <button type="button" id="fiflowVerify2faBtn"
+                          class="h-12 rounded-lg bg-success-300 px-5 text-sm font-semibold text-white transition hover:bg-success-400">
+                          Confirmar ativação
+                        </button>
+                      </div>
+                    </div>
+
+                    <div id="fiflow2faRecoveryBox" class="mt-4 hidden rounded-lg bg-white p-4 dark:bg-darkblack-600">
+                      <p class="text-xs font-bold text-success-300">Códigos de recuperação gerados (guarde em local seguro):</p>
+                      <p id="fiflow2faRecoveryCodes" class="mt-1 break-words text-xs font-semibold text-bgray-900 dark:text-white"></p>
+                    </div>
+                  </div>
+
+                  <!-- Sessões e dispositivos ativos -->
+                  <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
+                    <div class="mb-4 flex flex-col gap-3 border-b border-bgray-200 pb-4 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Sessões e dispositivos ativos</h4>
+                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Dispositivos conectados recentemente à sua conta.</p>
+                      </div>
+                      <button type="button" id="fiflowRevokeOtherSessionsBtn"
+                        class="rounded-lg border border-bgray-300 px-4 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                        Encerrar outras sessões
+                      </button>
+                    </div>
+                    <div class="table-content w-full overflow-x-auto">
+                      <table id="fiflowSecSessionsTable" class="w-full">
+                        <thead>
+                          <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                            <th class="py-3 pr-4 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Dispositivo</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Última atividade</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Status</th>
+                            <th class="py-3 pl-4 text-right text-sm font-medium text-bgray-600 dark:text-bgray-50">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody id="fiflowSecSessionsTbody">
+                          <tr>
+                            <td colspan="4" class="py-6 text-center text-sm text-bgray-500 dark:text-bgray-50">Carregando sessões...</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <!-- Histórico de acessos -->
+                  <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
+                    <div class="mb-4 border-b border-bgray-200 pb-4 dark:border-darkblack-400">
+                      <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Histórico de acessos e alterações</h4>
+                      <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Registro das principais ações de segurança realizadas na conta.</p>
+                    </div>
+                    <div class="table-content w-full overflow-x-auto">
+                      <table id="fiflowSecAccessHistoryTable" class="w-full">
+                        <thead>
+                          <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                            <th class="py-3 pr-4 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Evento</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Dispositivo</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Data</th>
+                            <th class="py-3 pl-4 text-right text-sm font-medium text-bgray-600 dark:text-bgray-50">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody id="fiflowSecAccessHistoryTbody">
+                          <tr>
+                            <td colspan="4" class="py-6 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhum evento registrado ainda. Novos acessos e alterações de segurança aparecerão aqui automaticamente.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <!-- Consentimentos do Open Finance -->
+                  <div class="rounded-lg border border-bgray-200 bg-white p-6 dark:border-darkblack-400 dark:bg-darkblack-600">
+                    <div class="mb-4 flex flex-col gap-3 border-b border-bgray-200 pb-4 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Consentimentos do Open Finance</h4>
+                        <p class="mt-0.5 text-sm text-bgray-500 dark:text-darkblack-300">Instituições conectadas em modo somente leitura e validade da autorização.</p>
+                      </div>
+                      <a href="integrations.html"
+                        class="inline-flex shrink-0 items-center justify-center rounded-lg border border-bgray-300 px-4 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                        Gerenciar em Open Finance
+                      </a>
+                    </div>
+                    <div class="table-content w-full overflow-x-auto">
+                      <table id="fiflowSecConsentsTable" class="w-full">
+                        <thead>
+                          <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                            <th class="py-3 pr-4 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Instituição</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Status</th>
+                            <th class="px-4 py-3 text-left text-sm font-medium text-bgray-600 dark:text-bgray-50">Validade</th>
+                            <th class="py-3 pl-4 text-right text-sm font-medium text-bgray-600 dark:text-bgray-50">Ação</th>
+                          </tr>
+                        </thead>
+                        <tbody id="fiflowSecConsentsTbody">
+                          <tr>
+                            <td colspan="4" class="py-6 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhum consentimento Open Finance ativo. Acesse a página Open Finance para conectar um banco.</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+
+                  <!-- Exportar dados e encerrar conta -->
+                  <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-6 dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div>
+                        <h4 class="text-lg font-bold text-bgray-900 dark:text-white">Portabilidade e encerramento da conta</h4>
+                        <p class="mt-1 text-sm text-bgray-600 dark:text-darkblack-300">
+                          Baixe uma cópia completa dos seus dados (LGPD) ou encerre sua conta permanentemente.
+                        </p>
+                      </div>
+                      <div class="flex flex-wrap items-center gap-3">
+                        <button type="button" id="fiflowExportMyDataBtn"
+                          class="rounded-lg border border-bgray-300 bg-white px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
+                          Exportar meus dados
+                        </button>
+                        <button type="button" id="fiflowDeleteAccountBtn"
+                          class="rounded-lg border border-error-200 px-4 py-2.5 text-sm font-semibold text-error-300 transition hover:bg-error-50">
+                          Excluir minha conta
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <!-- Terms & Condition -->
+              <div id="tab7" class="tab-pane">
+                <div>
+                  <div class="mb-6 flex flex-col gap-4 border-b border-bgray-200 pb-5 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <h3 class="mb-1 text-2xl font-bold text-bgray-900 dark:text-white">
+                        Termos e Condições
+                      </h3>
+                      <p class="text-sm font-medium text-bgray-500 dark:text-darkblack-300">
+                        Versão 1.0 • Vigência a partir de 28/11/2026 •
+                        <span id="fiflowTermsAcceptanceStatus" class="font-semibold text-bgray-700 dark:text-white">Aceite pendente</span>
+                      </p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <a href="privacy-policy.html" id="fiflowPrivacyPolicyLink"
+                        class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                        Política de Privacidade
+                      </a>
+                      <button type="button" id="fiflowAcceptTermsBtn"
+                        class="rounded-lg bg-success-300 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-success-400">
+                        Registrar aceite
+                      </button>
+                    </div>
+                  </div>
+
+                  <article class="mb-8">
+                    <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                      1. Serviço
+                    </h4>
+                    <p class="text-base text-[#9AA2B1] dark:text-white">
+                      O FiFlow é uma ferramenta de organização financeira pessoal voltada ao acompanhamento de saldos, faturas, orçamentos, metas de economia, documentos e projeções de caixa. O acesso exige credenciais individuais e é de uso pessoal e intransferível.
+                    </p>
+                  </article>
+
+                  <article class="mb-8">
+                    <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                      2. Dados e LGPD
+                    </h4>
+                    <p class="text-base text-[#9AA2B1] dark:text-white">
+                      O tratamento dos seus dados pessoais e financeiros segue a Lei Geral de Proteção de Dados (Lei nº 13.709/2018) e os detalhes descritos em nossa
+                      <a href="privacy-policy.html" class="font-semibold text-success-300 underline">Política de Privacidade</a>. Você mantém titularidade integral sobre seus registros, podendo exportá-los ou solicitar exclusão a qualquer momento.
+                    </p>
+                  </article>
+
+                  <article class="mb-8">
+                    <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                      3. Open Finance e Pluggy como operador
+                    </h4>
+                    <p class="text-base text-[#9AA2B1] dark:text-white">
+                      Quando você opta por conectar instituições financeiras, os dados de contas, saldos, transações e faturas são consultados em modo somente leitura via Open Finance Brasil por meio da Pluggy, atuando como operadora de conexão. O vínculo permanece válido pelo período consentido e pode ser revogado por você sem aviso prévio.
+                    </p>
+                  </article>
+
+                  <article class="mb-8">
+                    <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                      4. Uso de IA pelo Copiloto
+                    </h4>
+                    <p class="text-base text-[#9AA2B1] dark:text-white">
+                      O Copiloto financeiro utiliza modelos de inteligência artificial exclusivamente sobre o contexto autorizado da sua própria conta para responder dúvidas, resumir gastos e auxiliar na categorização de lançamentos, não realizando movimentações financeiras nem compartilhando informações entre contas distintas.
+                    </p>
+                  </article>
+
+                  <article class="mb-8">
+                    <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                      5. Não substitui consultoria financeira
+                    </h4>
+                    <p class="text-base text-[#9AA2B1] dark:text-white">
+                      Todas as informações, projeções, gráficos e respostas apresentadas pelo FiFlow ou pelo Copiloto têm caráter exclusivamente informativo e de organização pessoal. O FiFlow não presta consultoria financeira, tributária, contábil ou recomendação de investimentos.
+                    </p>
+                  </article>
+
+                  <article>
+                    <h4 class="mb-2 text-lg font-bold text-bgray-800 dark:text-white">
+                      6. Encerramento
+                    </h4>
+                    <p class="text-base text-[#9AA2B1] dark:text-white">
+                      Você pode encerrar sua conta a qualquer momento em Configurações &gt; Segurança, o que revoga os consentimentos vinculados e remove os registros armazenados conforme prazos técnicos e legais aplicáveis. O FiFlow também pode suspender contas em caso de violação de segurança ou uso ilícito da plataforma.
+                    </p>
+                  </article>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- write your code here-->
+        </main>
+      </div>
+    </div>
+  </div>
+  <!-- layout end -->
+  <!-- Modal: Enviar documento -->
+  <div id="fiflowDocUploadModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div
+      class="w-full max-w-lg rounded-2xl border border-bgray-200 bg-white p-6 shadow-2xl dark:border-darkblack-400 dark:bg-darkblack-600">
+      <div class="mb-4 flex items-start justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+        <div>
+          <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Enviar documento</h3>
+          <p class="mt-0.5 text-xs text-bgray-500 dark:text-bgray-50">Comprovantes, notas fiscais, extratos ou relatórios (máx 2,5 MB)</p>
+        </div>
+        <button type="button" id="fiflowDocUploadClose"
+          class="flex h-8 w-8 items-center justify-center rounded-lg bg-bgray-100 text-base font-bold text-bgray-700 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-white"
+          title="Fechar">×</button>
+      </div>
+      <form id="fiflowDocUploadForm" class="space-y-4">
+        <div>
+          <label for="fiflowDocFileInput" class="mb-1.5 block text-sm font-semibold text-bgray-700 dark:text-bgray-50">Arquivo</label>
+          <input type="file" id="fiflowDocFileInput" accept=".pdf,.png,.jpg,.jpeg,.webp,.csv,.ofx,.txt,.xlsx"
+            class="w-full rounded-lg border border-bgray-200 bg-bgray-50 p-2.5 text-sm text-bgray-900 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
+        </div>
+        <div>
+          <label for="fiflowDocNameInput" class="mb-1.5 block text-sm font-semibold text-bgray-700 dark:text-bgray-50">Nome de exibição</label>
+          <input type="text" id="fiflowDocNameInput" placeholder="Ex.: Comprovante Aluguel Nov/2026"
+            class="h-12 w-full rounded-lg border-0 bg-bgray-50 px-4 text-sm text-bgray-900 focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label for="fiflowDocTypeSelect" class="mb-1.5 block text-sm font-semibold text-bgray-700 dark:text-bgray-50">Tipo</label>
+            <select id="fiflowDocTypeSelect" style="padding-right: 28px;"
+              class="h-12 w-full rounded-lg border-0 bg-bgray-50 px-4 text-sm font-semibold text-bgray-900 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+              <option value="comprovante">Comprovante</option>
+              <option value="nota_fiscal">Nota fiscal</option>
+              <option value="extrato">Extrato importado</option>
+              <option value="irpf">Relatório IRPF</option>
+              <option value="relatorio_consolidado">Relatório Consolidado</option>
+            </select>
+          </div>
+          <div>
+            <label for="fiflowDocDateInput" class="mb-1.5 block text-sm font-semibold text-bgray-700 dark:text-bgray-50">Data</label>
+            <input type="date" id="fiflowDocDateInput"
+              class="h-12 w-full rounded-lg border-0 bg-bgray-50 px-4 text-sm text-bgray-900 focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+          </div>
+        </div>
+        <div>
+          <label for="fiflowDocTxSelect" class="mb-1.5 block text-sm font-semibold text-bgray-700 dark:text-bgray-50">Vincular a lançamento (opcional)</label>
+          <select id="fiflowDocTxSelect" style="padding-right: 28px;"
+            class="h-12 w-full rounded-lg border-0 bg-bgray-50 px-4 text-sm text-bgray-900 focus:ring-0 dark:bg-darkblack-500 dark:text-white">
+            <option value="">Sem vínculo específico</option>
+          </select>
+        </div>
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" id="fiflowDocUploadCancel"
+            class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-700 hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+            Cancelar
+          </button>
+          <button type="submit" id="fiflowDocUploadSubmit"
+            class="rounded-lg bg-success-300 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-success-400">
+            Salvar documento
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Excluir conta (confirmação digitada) -->
+  <div id="fiflowDeleteAccountModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div
+      class="w-full max-w-md rounded-2xl border border-bgray-200 bg-white p-6 shadow-2xl dark:border-darkblack-400 dark:bg-darkblack-600">
+      <div class="mb-4 flex items-start justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+        <div>
+          <h3 class="text-lg font-bold text-error-300">Excluir minha conta</h3>
+          <p class="mt-0.5 text-xs text-bgray-500 dark:text-bgray-50">Esta ação é definitiva e revoga todas as conexões.</p>
+        </div>
+        <button type="button" id="fiflowDeleteAccountClose"
+          class="flex h-8 w-8 items-center justify-center rounded-lg bg-bgray-100 text-base font-bold text-bgray-700 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-white"
+          title="Fechar">×</button>
+      </div>
+      <div class="space-y-4">
+        <p class="text-sm text-bgray-700 dark:text-bgray-50">
+          Antes de prosseguir, recomendamos baixar seus dados em <strong>Exportar meus dados</strong>. Para confirmar a exclusão, digite <strong>EXCLUIR</strong> no campo abaixo:
+        </p>
+        <input type="text" id="fiflowDeleteConfirmInput" placeholder="Digite EXCLUIR" aria-label="Digite EXCLUIR para confirmar a exclusão"
+          class="h-12 w-full rounded-lg border border-bgray-200 bg-bgray-50 px-4 text-sm font-bold text-bgray-900 focus:border-error-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" id="fiflowDeleteAccountCancel"
+            class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-700 hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+            Cancelar
+          </button>
+          <button type="button" id="fiflowDeleteAccountConfirmBtn" disabled
+            class="rounded-lg bg-error-300 px-5 py-2.5 text-sm font-bold text-white opacity-50 transition">
+            Confirmar exclusão
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!--scripts -->
+  <script src="./assets/js/jquery-3.6.0.min.js"></script>
+  <script src="./assets/js/aos.js"></script>
+  <script src="./assets/js/slick.min.js"></script>
+  <script>
+    AOS.init();
+  </script>
+  <script src="./assets/js/quill.min.js"></script>
+  <script src="./assets/js/chart.js"></script>
+  <script src="./assets/js/main.js?v=2.40"></script>
+  <script src="./assets/js/supabase.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-consolidated-report.js?v=2.61"></script>
+  <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+</body>
+
+</html>

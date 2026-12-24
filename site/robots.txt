@@ -1,0 +1,70 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: Googlebot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: GPTBot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: ChatGPT-User
+Allow: /
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: PerplexityBot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: ClaudeBot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: Claude-Web
+Allow: /
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: Google-Extended
+Allow: /
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: Applebot
+Allow: /
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: Bingbot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+User-agent: Amazonbot
+Allow: /
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+
+# Documentação estruturada para ferramentas de IA: https://www.fiflow.com.br/llms.txt
+Sitemap: https://www.fiflow.com.br/sitemap.xml

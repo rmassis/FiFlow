@@ -1,0 +1,763 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <title>FiFlow - Painel Padrão</title>
+  <link rel="stylesheet" href="./assets/css/slick.css" />
+  <link rel="stylesheet" href="./assets/css/aos.css" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.27" />
+  <script src="./assets/js/fiflow-theme-privacy.js?v=2.40"></script>
+</head>
+
+<body>
+  <!-- layout start -->
+  <div class="layout-wrapper active w-full">
+    <div class="relative flex w-full">
+      <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE=" active" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
+      <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
+
+        <!-- @include partials/header.html PAGE_TITLE="Painel" PAGE_SUBTITLE="Resumo das suas finanças" HAS_HEADER_FILTERS="true" -->
+        <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-12 xl:pb-12">
+          <!-- write your code here-->
+          <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <div class="fiflow-dashboard-grid">
+
+            <!-- Bloco de métricas superiores (Radar + 3 KPIs) -->
+            <div class="fiflow-dash-metrics">
+              <!-- Radar Financeiro FiFlow (Análise Proativa Open Finance) -->
+              <div id="fiflow-proactive-radar" class="w-full" data-fiflow-radar="true"></div>
+
+              <!-- total widget-->
+              <div data-fiflow-kpi-row="true" class="w-full">
+                <div class="grid grid-cols-1 gap-[24px] lg:grid-cols-3">
+                  <div class="flex flex-col justify-between rounded-lg bg-white p-5 dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
+                    <div>
+                      <div class="mb-5 flex items-center justify-between gap-2">
+                        <div class="flex min-w-0 items-center space-x-[7px]">
+                          <div class="icon shrink-0">
+                            <span>
+                              <img src="./assets/images/icons/total-earn.svg" alt="Receitas do mês" />
+                            </span>
+                          </div>
+                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Receita do Mês</span>
+                        </div>
+                        <div class="shrink-0">
+                          <span style="white-space: nowrap;"
+                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Mês Vigente</span>
+                        </div>
+                      </div>
+                      <div class="flex items-end justify-between gap-3">
+                        <div class="flex-1 min-w-0">
+                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> R$ 0,00
+                          </p>
+                          <div class="flex items-center space-x-1">
+                            <span>
+                              <svg width="16" height="14" viewBox="0 0 16 14" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path
+                                  d="M13.4318 0.522827L12.4446 0.522827L8.55575 0.522827L7.56859 0.522827C6.28227 0.522827 5.48082 1.91818 6.12896 3.02928L9.06056 8.05489C9.7037 9.1574 11.2967 9.1574 11.9398 8.05489L14.8714 3.02928C15.5196 1.91818 14.7181 0.522828 13.4318 0.522827Z"
+                                  fill="#22C55E" />
+                                <path opacity="0.4"
+                                  d="M2.16878 13.0485L3.15594 13.0485L7.04483 13.0485L8.03199 13.0485C9.31831 13.0485 10.1198 11.6531 9.47163 10.542L6.54002 5.5164C5.89689 4.41389 4.30389 4.41389 3.66076 5.5164L0.729153 10.542C0.0810147 11.6531 0.882466 13.0485 2.16878 13.0485Z"
+                                  fill="#22C55E" />
+                              </svg>
+                            </span>
+                            <span class="text-sm font-medium text-success-300" style="white-space: nowrap;">
+                              0,0%
+                            </span>
+                            <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50" style="white-space: nowrap;">
+                              vs. mês anterior
+                            </span>
+                          </div>
+                        </div>
+                        <div class="w-[106px] shrink-0">
+                          <canvas id="totalEarn" height="68"></canvas>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="mt-4 flex items-center justify-between gap-2 border-t border-bgray-100 pt-3 text-xs dark:border-darkblack-500">
+                      <span class="font-medium text-bgray-500 dark:text-bgray-50">Entradas efetivadas no período</span>
+                    </div>
+                  </div>
+                  <div class="flex flex-col justify-between rounded-lg bg-white p-5 dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
+                    <div>
+                      <div class="mb-5 flex items-center justify-between gap-2">
+                        <div class="flex min-w-0 items-center space-x-[7px]">
+                          <div class="icon shrink-0">
+                            <span>
+                              <img src="./assets/images/icons/total-spending.svg" alt="Despesas do mês" />
+                            </span>
+                          </div>
+                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Despesa do Mês</span>
+                        </div>
+                        <div class="shrink-0">
+                          <span style="white-space: nowrap;"
+                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Mês Vigente</span>
+                        </div>
+                      </div>
+                      <div class="flex items-end justify-between gap-3">
+                        <div class="flex-1 min-w-0">
+                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> R$ 0,00
+                          </p>
+                          <div class="flex items-center space-x-1">
+                            <span>
+                              <svg width="16" height="14" viewBox="0 0 16 14" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path
+                                  d="M13.4318 0.522827L12.4446 0.522827L8.55575 0.522827L7.56859 0.522827C6.28227 0.522827 5.48082 1.91818 6.12896 3.02928L9.06056 8.05489C9.7037 9.1574 11.2967 9.1574 11.9398 8.05489L14.8714 3.02928C15.5196 1.91818 14.7181 0.522828 13.4318 0.522827Z"
+                                  fill="#22C55E" />
+                                <path opacity="0.4"
+                                  d="M2.16878 13.0485L3.15594 13.0485L7.04483 13.0485L8.03199 13.0485C9.31831 13.0485 10.1198 11.6531 9.47163 10.542L6.54002 5.5164C5.89689 4.41389 4.30389 4.41389 3.66076 5.5164L0.729153 10.542C0.0810147 11.6531 0.882466 13.0485 2.16878 13.0485Z"
+                                  fill="#22C55E" />
+                              </svg>
+                            </span>
+                            <span class="text-sm font-medium text-success-300" style="white-space: nowrap;">
+                              0,0%
+                            </span>
+                            <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50" style="white-space: nowrap;">
+                              vs. mês anterior
+                            </span>
+                          </div>
+                        </div>
+                        <div class="w-[106px] shrink-0">
+                          <canvas id="totalSpending" height="68"></canvas>
+                        </div>
+                      </div>
+                    </div>
+                    <div class="mt-4 flex items-center justify-between gap-2 border-t border-bgray-100 pt-3 text-xs dark:border-darkblack-500">
+                      <span class="font-medium text-bgray-500 dark:text-bgray-50">Saídas efetivadas no período</span>
+                    </div>
+                  </div>
+                  <div class="flex flex-col justify-between rounded-lg bg-white p-5 dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
+                    <div>
+                      <div class="mb-5 flex items-center justify-between gap-2">
+                        <div class="flex min-w-0 items-center space-x-[7px]">
+                          <div class="icon shrink-0">
+                            <span>
+                              <img src="./assets/images/icons/total-savings.svg" alt="Economia do mês" />
+                            </span>
+                          </div>
+                          <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Economia do Mês</span>
+                        </div>
+                        <div class="shrink-0">
+                          <span style="white-space: nowrap;"
+                            class="text-xs font-semibold px-2 py-0.5 rounded bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Mês Vigente</span>
+                        </div>
+                      </div>
+                      <div class="flex items-end justify-between gap-3">
+                        <div class="flex-1 min-w-0">
+                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> R$ 0,00
+                          </p>
+                          <div class="flex items-center space-x-1">
+                            <span>
+                              <svg width="16" height="14" viewBox="0 0 16 14" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path
+                                  d="M13.4318 0.522827L12.4446 0.522827L8.55575 0.522827L7.56859 0.522827C6.28227 0.522827 5.48082 1.91818 6.12896 3.02928L9.06056 8.05489C9.7037 9.1574 11.2967 9.1574 11.9398 8.05489L14.8714 3.02928C15.5196 1.91818 14.7181 0.522828 13.4318 0.522827Z"
+                                  fill="#22C55E" />
+                                <path opacity="0.4"
+                                  d="M2.16878 13.0485L3.15594 13.0485L7.04483 13.0485L8.03199 13.0485C9.31831 13.0485 10.1198 11.6531 9.47163 10.542L6.54002 5.5164C5.89689 4.41389 4.30389 4.41389 3.66076 5.5164L0.729153 10.542C0.0810147 11.6531 0.882466 13.0485 2.16878 13.0485Z"
+                                  fill="#22C55E" />
+                              </svg>
+                            </span>
+                            <span class="text-sm font-medium text-success-300" style="white-space: nowrap;">
+                              0,0%
+                            </span>
+                            <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50" style="white-space: nowrap;">
+                              vs. mês anterior
+                            </span>
+                          </div>
+                        </div>
+                        <div class="w-[106px] shrink-0">
+                          <canvas id="totalGoal" height="68"></canvas>
+                        </div>
+                      </div>
+                    </div>
+                    <div id="fiflow-ai-savings-vault-wrap"
+                      class="mt-4 flex items-center justify-between gap-2 border-t border-bgray-100 pt-3 text-xs dark:border-darkblack-500"
+                      title="Entradas menos saídas do período (não é saldo em conta)">
+                      <span class="text-bgray-500 dark:text-bgray-50 flex items-center gap-1 font-medium">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#22C55E" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                        </svg>
+                        Cofre FiFlow IA:
+                      </span>
+                      <span id="fiflow-ai-savings-vault" data-money="true" class="font-bold tabular-nums text-success-300">R$ 0,00</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- @include partials/wallet-widget.html WALLET_ATTRS='data-fiflow-wallet-align="kpi" ' WALLET_CONTAINER_CLASS="fiflow-dash-wallet fiflow-wallet-box w-full rounded-lg bg-white p-5 dark:border dark:border-darkblack-400 dark:bg-darkblack-600" -->
+
+            <!-- revenue, flow -->
+            <div data-fiflow-charts-row="true" class="fiflow-dash-charts w-full xl:flex xl:space-x-[24px]">
+              <div
+                class="fiflow-chart-card flex w-full flex-col justify-between rounded-lg bg-white dark:border dark:border-darkblack-400 dark:bg-darkblack-600 xl:w-66">
+                <!-- Header nativo do Fluxo de Caixa com Apache ECharts -->
+                <div class="fiflow-chart-card-header">
+                  <div>
+                    <h3 class="fiflow-chart-card-title">
+                      Fluxo de Caixa Mensal
+                    </h3>
+                    <p id="fiflowCashflowSubtitle" class="fiflow-chart-card-subtitle">
+                      Entradas vs. Saídas
+                    </p>
+                  </div>
+                </div>
+
+                <!-- Container do Gráfico Apache ECharts -->
+                <div class="fiflow-cashflow-plot-wrap">
+                  <div id="fiflowCashflowChartContainer" class="fiflow-cashflow-chart-el"></div>
+                </div>
+
+                <!-- Rodapé nativo de resumo do período -->
+                <div id="fiflowCashflowFootnote" class="fiflow-chart-footnote"></div>
+              </div>
+              <div class="hidden min-w-0 flex-1 xl:block">
+                <!-- Container do Novo Card de Eficiência Financeira (Rosca SVG + Consumo + Composição) -->
+                <div id="fiflowEfficiencyContainer"
+                  class="flex h-full w-full min-w-0 flex-col justify-between overflow-hidden rounded-lg bg-white dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
+                  <!-- Hidratado dinamicamente via fiflow-data.js -->
+                </div>
+              </div>
+            </div>
+
+            <!-- Copiloto IA FiFlow (Generative UI conectado ao banco de dados) -->
+            <div class="fiflow-dash-ai">
+              <div id="fiflow-ai-chat-card" data-fiflow-ai-align="charts"
+                class="fiflow-ai-card w-full rounded-lg bg-white dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
+                <div class="fiflow-ai-header">
+                  <div class="fiflow-ai-brand">
+                    <div class="fiflow-ai-avatar" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l1.9 4.7L18.5 9.5l-4.6 1.8L12 16l-1.9-4.7L5.5 9.5l4.6-1.8L12 3z" />
+                        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+                      </svg>
+                    </div>
+                    <div class="fiflow-ai-title-wrap">
+                      <div class="fiflow-ai-title-row">
+                        <h3 class="fiflow-ai-title text-bgray-900 dark:text-white">Copiloto IA</h3>
+                        <span id="fiflow-ai-status-pill" class="fiflow-ai-status-pill" title="Conectado aos seus dados financeiros">
+                          <span class="fiflow-ai-status-dot"></span>
+                          Online
+                        </span>
+                      </div>
+                      <p class="fiflow-ai-subtitle">Análises visuais e tarefas</p>
+                    </div>
+                  </div>
+                  <div class="fiflow-ai-header-actions">
+                    <button type="button" id="fiflow-ai-expand-btn" class="fiflow-ai-clear-btn fiflow-ai-expand-btn" title="Expandir visualização" aria-label="Expandir visualização do Copiloto">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 3 21 3 21 9" />
+                        <polyline points="9 21 3 21 3 15" />
+                        <line x1="21" y1="3" x2="14" y2="10" />
+                        <line x1="3" y1="21" x2="10" y2="14" />
+                      </svg>
+                    </button>
+                    <button type="button" id="fiflow-ai-clear-btn" class="fiflow-ai-clear-btn" title="Iniciar nova conversa">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                        <path d="M3 3v5h5" />
+                      </svg>
+                      <span>Nova</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Barra de Tecnologia: Seletor de Motor & Alternador Analítico / Agente -->
+                <div class="fiflow-ai-toolbar">
+                  <div class="fiflow-ai-model-wrap">
+                    <label for="fiflow-ai-model-select" class="sr-only">Motor de IA</label>
+                    <select id="fiflow-ai-model-select" class="fiflow-ai-model-select" title="Motor de processamento">
+                      <option value="fiflow-analytical">FiFlow Analítico</option>
+                    </select>
+                  </div>
+                  <div class="fiflow-ai-mode-switch" role="group" aria-label="Modo de operação">
+                    <button type="button" id="fiflow-ai-mode-analytical" class="fiflow-ai-mode-btn is-active" data-mode="analytical" title="Respostas visuais interativas (Generative UI)">
+                      Analítico
+                    </button>
+                    <button type="button" id="fiflow-ai-mode-agent" class="fiflow-ai-mode-btn" data-mode="agent" title="Consultas SQL, regras automáticas e ações em lote">
+                      Agente
+                    </button>
+                  </div>
+                </div>
+
+                <div id="fiflow-ai-messages" class="fiflow-ai-messages" role="log" aria-live="polite"></div>
+
+                <div id="fiflow-ai-quick-chips" class="fiflow-ai-quick-chips"></div>
+
+                <div id="fiflow-ai-toast" class="fiflow-ai-toast" role="status" aria-live="polite" hidden></div>
+
+                <form id="fiflow-ai-form" class="fiflow-ai-composer">
+                  <div class="fiflow-ai-input-row">
+                    <textarea id="fiflow-ai-input" class="fiflow-ai-input" rows="1"
+                      aria-label="Pergunte ao Copiloto financeiro"
+                      placeholder="Pergunte aos seus dados ou peça um gráfico/tarefa..."></textarea>
+                    <button type="submit" id="fiflow-ai-send-btn" class="fiflow-ai-send-btn" title="Enviar mensagem" aria-label="Enviar mensagem ao Copiloto">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 2L11 13" />
+                        <path d="M22 2L15 22L11 13L2 9L22 2Z" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="fiflow-ai-context-bar" class="fiflow-ai-context-bar">
+                    <span>Conectado à sua conta</span>
+                    <span>Enter envia</span>
+                  </div>
+                </form>
+              </div>
+            </div>
+          </div>
+          <div id="fiflow-ai-backdrop" class="fiflow-ai-backdrop" hidden></div>
+
+          <!-- Filtros Suspensos: Popover flutuante (Desktop) / Bottom Sheet (Celular) -->
+          <div id="fiflow-filters-backdrop" class="fiflow-filters-backdrop" hidden></div>
+          <div id="fiflow-filters-popover" data-fiflow-floating-filters="true" class="fiflow-filters-popover"
+            role="dialog" aria-modal="false" aria-labelledby="fiflow-filters-popover-title" hidden>
+            <div class="fiflow-filters-sheet-handle" aria-hidden="true"></div>
+            <div class="fiflow-filters-popover-header">
+              <div class="min-w-0">
+                <h3 id="fiflow-filters-popover-title" class="text-base font-bold text-bgray-900 dark:text-white">
+                  Filtros do painel
+                </h3>
+                <p id="fiflow-filters-popover-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
+                  Nenhum filtro ativo
+                </p>
+              </div>
+              <button type="button" id="fiflow-filters-close-btn" class="fiflow-filters-close-btn"
+                aria-label="Fechar filtros" title="Fechar filtros">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="fiflow-filters-popover-grid">
+              <!-- Período -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">
+                  Período
+                </p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#date-filter-table')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="date-filter-label"
+                      class="text-sm text-bgray-700 dark:text-bgray-50 font-medium truncate">Todos os Períodos</span>
+                    <span class="shrink-0 ml-2">
+                      <svg class="stroke-bgray-500 dark:stroke-white" width="20" height="20" viewBox="0 0 25 25"
+                        fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path
+                          d="M18.6758 5.8186H6.67578C5.57121 5.8186 4.67578 6.71403 4.67578 7.8186V19.8186C4.67578 20.9232 5.57121 21.8186 6.67578 21.8186H18.6758C19.7804 21.8186 20.6758 20.9232 20.6758 19.8186V7.8186C20.6758 6.71403 19.7804 5.8186 18.6758 5.8186Z"
+                          stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                        <path d="M16.6758 3.8186V7.8186" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                        <path d="M8.67578 3.8186V7.8186" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                        <path d="M4.67578 11.8186H20.6758" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                        <path d="M11.6758 15.8186H12.6758" stroke-width="2" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                        <path d="M12.6758 15.8186V18.8186" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="date-filter-table"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg bg-white shadow-xl dark:bg-darkblack-500 border border-bgray-200 dark:border-darkblack-400"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-period="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos os Períodos
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Conta / Instituição -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">
+                  Conta / Instituição
+                </p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#account-origin-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="account-origin-label"
+                      class="text-sm text-bgray-700 dark:text-bgray-50 font-medium truncate">Todas as contas</span>
+                    <span class="shrink-0 ml-2">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="account-origin-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg bg-white shadow-xl dark:bg-darkblack-500 border border-bgray-200 dark:border-darkblack-400"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Categoria -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">
+                  Categoria
+                </p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#category-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="cat-filter-label"
+                      class="text-sm text-bgray-700 dark:text-bgray-50 font-medium truncate">Todas as Categorias</span>
+                    <span class="shrink-0 ml-2">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="category-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg bg-white shadow-xl dark:bg-darkblack-500 border border-bgray-200 dark:border-darkblack-400"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-cat="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todas as Categorias
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fiflow-filters-popover-footer">
+              <button type="button" id="fiflow-filters-clear-btn" class="fiflow-filters-clear-btn" disabled>
+                Limpar filtros
+              </button>
+              <button type="button" id="fiflow-filters-done-btn" class="fiflow-filters-done-btn">
+                Aplicar e fechar
+              </button>
+            </div>
+          </div>
+          <!-- write your code here-->
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!-- layout end -->
+  <!--scripts -->
+  <script src="./assets/js/jquery-3.6.0.min.js"></script>
+  <script src="./assets/js/aos.js"></script>
+  <script src="./assets/js/slick.min.js"></script>
+  <script>
+    AOS.init();
+  </script>
+  <script src="./assets/js/quill.min.js"></script>
+  <script src="./assets/js/main.js?v=2.40"></script>
+  <script src="./assets/js/chart.js"></script>
+  <script>
+    function totalEarn() {
+      const ctx_bids = document.getElementById("totalEarn").getContext("2d");
+      const bitsMonth = [
+        "Jan",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+        "Jan",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+      ];
+      const bitsData = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      const totalEarn = new Chart(ctx_bids, {
+        type: "line",
+        data: {
+          labels: bitsMonth,
+          datasets: [
+            {
+              label: "Movimentação",
+              data: bitsData,
+              backgroundColor: () => {
+                const chart = document
+                  .getElementById("totalEarn")
+                  .getContext("2d");
+                const gradient = chart.createLinearGradient(0, 0, 0, 450);
+                gradient.addColorStop(0, "rgba(34, 197, 94,0.41)");
+                gradient.addColorStop(0.2, "rgba(255, 255, 255, 0)");
+
+                return gradient;
+              },
+              borderColor: "#22C55E",
+              pointRadius: 0,
+              pointBackgroundColor: "#fff",
+              pointBorderColor: "#22C55E",
+              borderWidth: 1,
+              fill: true,
+              fillColor: "#fff",
+              tension: 0.4,
+            },
+          ],
+        },
+        options: {
+          layout: {
+            padding: {
+              bottom: -20,
+            },
+          },
+          maintainAspectRatio: false,
+          responsive: true,
+          scales: {
+            x: {
+              grid: {
+                display: false,
+                drawBorder: false,
+              },
+              ticks: {
+                display: false,
+              },
+            },
+            y: {
+              grid: {
+                display: false,
+                drawBorder: false,
+              },
+              ticks: {
+                display: false,
+              },
+            },
+          },
+
+          plugins: {
+            legend: {
+              position: "top",
+              display: false,
+            },
+            title: {
+              display: false,
+              text: "Total: 2k",
+            },
+            tooltip: {
+              enabled: false,
+            },
+          },
+        },
+      });
+    }
+    totalEarn();
+    function totalSpendingChart() {
+      let ctx_bids = document
+        .getElementById("totalSpending")
+        .getContext("2d");
+      let bitsMonth = [
+        "Jan",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+        "Jan",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+      ];
+      let bitsData = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      let totalEarn = new Chart(ctx_bids, {
+        type: "line",
+        data: {
+          labels: bitsMonth,
+          datasets: [
+            {
+              label: "Movimentação",
+              data: bitsData,
+              backgroundColor: () => {
+                const chart = document
+                  .getElementById("totalSpending")
+                  .getContext("2d");
+                const gradient = chart.createLinearGradient(0, 0, 0, 450);
+                gradient.addColorStop(0, "rgba(239, 68, 68, 0.41)");
+                gradient.addColorStop(0.2, "rgba(255, 255, 255, 0)");
+
+                return gradient;
+              },
+              borderColor: "#EF4444",
+              pointRadius: 0,
+              pointBackgroundColor: "#fff",
+              pointBorderColor: "#EF4444",
+              borderWidth: 1,
+              fill: true,
+              fillColor: "#fff",
+              tension: 0.4,
+            },
+          ],
+        },
+        options: {
+          layout: {
+            padding: {
+              bottom: -20,
+            },
+          },
+          maintainAspectRatio: false,
+          responsive: true,
+          scales: {
+            x: {
+              grid: {
+                display: false,
+                drawBorder: false,
+              },
+              ticks: {
+                display: false,
+              },
+            },
+            y: {
+              grid: {
+                display: false,
+                drawBorder: false,
+              },
+              ticks: {
+                display: false,
+              },
+            },
+          },
+
+          plugins: {
+            legend: {
+              position: "top",
+              display: false,
+            },
+            title: {
+              display: false,
+              text: "Total: 2k",
+            },
+            tooltip: {
+              enabled: false,
+            },
+          },
+        },
+      });
+    }
+    totalSpendingChart();
+    function totalGoal() {
+      let ctx_bids = document.getElementById("totalGoal").getContext("2d");
+      let bitsMonth = [
+        "Jan",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+        "Jan",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+        "Fev",
+        "Mar",
+        "Abr",
+        "Mai",
+      ];
+      let bitsData = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      let totalEarn = new Chart(ctx_bids, {
+        type: "line",
+        data: {
+          labels: bitsMonth,
+          datasets: [
+            {
+              label: "Movimentação",
+              data: bitsData,
+              backgroundColor: () => {
+                const chart = document
+                  .getElementById("totalGoal")
+                  .getContext("2d");
+                const gradient = chart.createLinearGradient(0, 0, 0, 450);
+                gradient.addColorStop(0, "rgba(34, 197, 94,0.41)");
+                gradient.addColorStop(0.2, "rgba(255, 255, 255, 0)");
+                return gradient;
+              },
+              borderColor: "#22C55E",
+              pointRadius: 0,
+              pointBackgroundColor: "#fff",
+              pointBorderColor: "#22C55E",
+              borderWidth: 1,
+              fill: true,
+              fillColor: "#fff",
+              tension: 0.4,
+            },
+          ],
+        },
+        options: {
+          layout: {
+            padding: {
+              bottom: -20,
+            },
+          },
+          maintainAspectRatio: false,
+          responsive: true,
+          scales: {
+            x: {
+              grid: {
+                display: false,
+                drawBorder: false,
+              },
+              ticks: {
+                display: false,
+              },
+            },
+            y: {
+              grid: {
+                display: false,
+                drawBorder: false,
+              },
+              ticks: {
+                display: false,
+              },
+            },
+          },
+
+          plugins: {
+            legend: {
+              position: "top",
+              display: false,
+            },
+            title: {
+              display: false,
+              text: "Total: 2k",
+            },
+            tooltip: {
+              enabled: false,
+            },
+          },
+        },
+      });
+    }
+    totalGoal();
+  </script>
+  <script src="./assets/js/supabase.js?v=2.40"></script>
+  <script src="./assets/js/d3.min.js"></script>
+  <script src="./assets/js/echarts.min.js"></script>
+  <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-ai-chat.js?v=2.40"></script>
+</body>
+
+</html>

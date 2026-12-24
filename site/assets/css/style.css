@@ -1,0 +1,4689 @@
+/* @import url("https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Urbanist:wght@300;400;500;600;700&display=swap"); */
+
+html {
+  background: #fafafa;
+}
+body {
+  font-family: "Urbanist", sans-serif;
+}
+.overflow-style-none::-webkit-scrollbar {
+  display: none;
+}
+/* Hide scrollbar for IE, Edge and Firefox */
+.overflow-style-none {
+  -ms-overflow-style: none; /* IE and Edge */
+  scrollbar-width: none; /* Firefox */
+}
+/* width */
+.scroll-style-1::-webkit-scrollbar {
+  width: 2px;
+}
+
+/* Track */
+.scroll-style-1::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+/* Handle */
+.scroll-style-1::-webkit-scrollbar-thumb {
+  background: #8e8e8e;
+}
+
+/* Handle on hover */
+.scroll-style-1::-webkit-scrollbar-thumb:hover {
+  background: #8e8e8e;
+}
+
+.layout-wrapper .sidebar-wrapper {
+  left: -308px;
+  transition: left 0.5s ease-in-out;
+}
+.layout-wrapper.active .sidebar-wrapper {
+  left: 0;
+}
+.layout-wrapper .sidebar-wrapper-collapse {
+  left: 0;
+  transition: left 0.5s ease-in-out;
+}
+.layout-wrapper.active .sidebar-wrapper-collapse {
+  left: -120px;
+}
+.layout-wrapper .body-wrapper {
+  /*margin-left: 96px;*/
+  transition: margin-left 0.5s ease-in-out;
+}
+.layout-wrapper.active .body-wrapper {
+  margin-left: 208px;
+}
+.upgrade-wrapper .upgrade-banner {
+  background-repeat: no-repeat;
+  background-size: cover;
+}
+.layout-wrapper.active .body-wrapper .drawer-btn {
+  opacity: 0;
+  transition: opacity 0.5s ease-in-out;
+}
+.layout-wrapper .body-wrapper .drawer-btn {
+  opacity: 100;
+  transition: opacity 0.5s ease-in-out;
+}
+.layout-wrapper.active .body-wrapper .header-wrapper {
+  width: calc(100% - 308px);
+  transition: width 0.5s ease-in-out;
+}
+.layout-wrapper .body-wrapper .header-wrapper {
+  width: calc(100% - 96px);
+  transition: width 0.5s ease-in-out;
+}
+.progess-bar .bonus-per .bonus-outer {
+  width: 80px;
+  height: 80px;
+  border-radius: 50%;
+  padding: 10px;
+  box-shadow: 100px 100px 100px 100px #e4e4e4 inset;
+}
+.progess-bar .bonus-per .bonus-inner {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: white;
+}
+.progess-bar .bonus-per svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+.progess-bar .bonus-per svg circle {
+  fill: none;
+  stroke: #22c55e;
+  stroke-width: 9px;
+  stroke-dasharray: 215;
+}
+.card-slider .slick-dots {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+.card-slider .slick-dots button {
+  width: 10px;
+  height: 4px;
+  border-radius: 50px;
+  text-indent: 1000px;
+  overflow: hidden;
+  background: #a0aec0;
+  margin-right: 4px;
+  transition: 1s all ease-in-out;
+}
+.card-slider .slick-dots .slick-active button {
+  width: 24px;
+  background: #1a202c;
+}
+.mini-calender-wrapper .flatpickr-calendar {
+  box-shadow: none;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  :is(.flatpickr-time, .flatpickr-months) {
+  display: none;
+}
+.mini-calender-wrapper
+  :is(.flatpickr-calendar, .flatpickr-innerContainer, .flatpickr-rContainer, .flatpickr-days, .dayContainer) {
+  width: 100%;
+  min-width: 100%;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer {
+  padding: 26px;
+  border-radius: 18px;
+  background: #f7fafc;
+}
+.dark .flatpickr-calendar{
+  background: #1D1E24;
+}
+
+.dark .mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer {
+  background: #23262B;
+  border-color: #2A313C;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-weekdays
+  .flatpickr-weekdaycontainer
+  .flatpickr-weekday {
+  color: #b7b7b7;
+  font-weight: 600;
+  font-size: 14px;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-weekdays {
+  margin-bottom: 5px;
+}
+.dark .mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day {
+  color: #ffffff;
+ 
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day {
+  color: #000000;
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day.prevMonthDay {
+  color: #b7b7b7;
+  font-weight: 400;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day.nextMonthDay {
+  color: #b7b7b7;
+  font-weight: 400;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day.today,
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day.today.selected {
+  background: #22c55e;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+}
+.mini-calender-wrapper
+  .flatpickr-calendar
+  .flatpickr-innerContainer
+  .flatpickr-rContainer
+  .flatpickr-days
+  .dayContainer
+  .flatpickr-day.selected {
+  background: none;
+  border: 1px solid #22c55e;
+  border-radius: 8px;
+}
+.dark .fc-daygrid-dot-event .fc-event-title{
+  color: white;
+}
+
+canvas {
+  position: relative;
+  z-index: 1;
+}
+
+/* Modal */
+/* Hide scrollbar */
+body.modal-open {
+  overflow: hidden;
+}
+
+.modal {
+  z-index: 9999;
+}
+
+.modal-overlay {
+  z-index: -1;
+}
+
+/* Settings Tab */
+.tab {
+  cursor: pointer;
+  transition: background-color 0.2s ease-in-out;
+}
+.tab.active {
+  background-color: #f7fafc;
+  color: #1e293b;
+}
+.dark .tab.active {
+  background-color: #23262B;
+}
+
+.dark .tab .tab-icon {
+  background-color: #23262B;
+  color: white;
+}
+.tab.active .tab-icon {
+  background-color: #22c55e;
+  color: white;
+}
+.tab-pane {
+  display: none;
+}
+.tab-pane.active {
+  display: block;
+}
+
+/* Accordion */
+.accordion-content {
+  transition: max-height 0.3s ease-out, padding 0.3s ease;
+}
+
+/* Custom Quill Editor */
+
+.custom-quill .ql-toolbar.ql-snow {
+  background-color: #fafafa;
+  border: 1px solid #e2e8f0;
+  color: white;
+  padding: 16px 24px;
+  border-radius: 8px 8px 0 0;
+}
+.dark .custom-quill .ql-toolbar.ql-snow {
+  background-color: #E2E8F0;
+  border: #2A313C;
+}
+
+.custom-quill .ql-toolbar.ql-snow .ql-formats {
+  color: hsl(0, 0%, 100%);
+}
+.ql-container.ql-snow {
+  border: 1px solid #e2e8f0;
+}
+
+/* Quill Two */
+.custom-quill-2 .ql-container.ql-snow {
+  background-color: #ffffff;
+  border-radius: 8px 8px 0 0;
+  border-bottom: 0;
+}
+.dark .custom-quill .ql-container.ql-snow {
+  background-color: #1D1E24;
+  border-color: #2A313C;
+}
+.dark .custom-quill-2 .ql-container.ql-snow {
+  background-color: #1D1E24;
+  border-color: #2A313C;
+}
+
+.custom-quill-2 .ql-toolbar.ql-snow {
+  padding: 16px 20px;
+  background: #fafafa;
+  border-radius: 0 0 8px 8px;
+  border: 1px solid #e2e8f0;
+}
+.dark .custom-quill-2 .ql-toolbar.ql-snow {
+  background: #1D1E24;
+  border-color: #2A313C;
+}
+.dark .ql-editor{
+  color: white;
+}
+/* for calender */
+
+.fc .fc-daygrid .fc-non-business {
+  background-color: white ;
+}
+.dark .fc .fc-daygrid .fc-non-business {
+  background-color: #23262B ;
+}
+
+.fc .fc-col-header-cell .fc-col-header-cell-cushion {
+  font-weight: 600;
+  font-size: 20px;
+  line-height: 24px;
+  color: #22c55e;
+}
+
+.fc-day-sun a.fc-daygrid-day-number,
+.fc-day-sat a.fc-daygrid-day-number {
+  color: #ff4747 !important;
+}
+
+.fc-daygrid-event .fc-event-main,
+.fc-daygrid-event .fc-event-title,
+.fc-daygrid-dot-event .fc-event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+  max-width: 100%;
+}
+
+.fc-button-group button.fc-dayGridMonth-button.fc-button.fc-button-primary,
+.fc-button-group button.fc-timeGridWeek-button.fc-button.fc-button-primary,
+.fc-button-group button.fc-timeGridDay-button.fc-button.fc-button-primary,
+.fc-button-group button.fc-listMonth-button.fc-button.fc-button-primary {
+  display: none !important;
+}
+
+button.fc-button.fc-button-primary.fc-next-button,
+button.fc-button.fc-button-primary.fc-prev-button {
+  border: 1px solid gray;
+  padding: 10px 5px;
+  border-radius: 5px;
+  margin-right: 2px;
+  outline: none;
+}
+
+.MiddletitleButton {
+  display: flex;
+}
+.fc-toolbar-title {
+  color: #1a202c ;
+  font-size: 18px !important;
+  font-weight: bold !important;
+}
+.dark .fc-toolbar-title {
+  color: white;
+}
+.fc-header-toolbar {
+  margin-bottom: 24px !important;
+}
+.fc td,
+.fc th {
+  border-style: none !important;
+}
+.fc-scrollgrid {
+  padding-top: 20px !important ;
+  border-top: 1px solid #e4f2ff !important ;
+}
+.dark .fc-scrollgrid {
+  border-top: 1px solid #2A313C!important ;
+}
+
+.fc-scrollgrid td:last-of-type {
+  border-right: none !important;
+}
+.fc-day:first-child > div:first-child {
+  position: relative;
+}
+#calendar td {
+  vertical-align: middle !important;
+  border: 1px solid #000;
+}
+
+.fc {
+  text-align: center !important;
+}
+
+.fc td {
+  padding: 0;
+  vertical-align: middle !important;
+}
+
+.fc-day .fc-daygrid-day-frame {
+  position: relative !important;
+}
+.fc-day .fc-daygrid-day-frame .fc-daygrid-day-number {
+  position: absolute !important;
+  top: 50% !important;
+  left: 0px !important;
+  right: 0px !important;
+  text-align: center !important;
+  margin-top: -0.5em !important;
+  line-height: 1em !important;
+  font-weight: 500;
+  font-size: 18px;
+  color: #2f3032;
+}
+.dark .fc-day .fc-daygrid-day-frame .fc-daygrid-day-number {
+  color: white;
+}
+
+.fc .fc-daygrid .fc-day-today .fc-daygrid-day-frame {
+  border: 2px solid #b7ffd1 !important;
+  background: none !important;
+}
+.fc .fc-day-today {
+  background: none !important;
+}
+/* .fc .fc-timegrid .fc-daygrid-day{
+  background: none !important;
+} */
+.fc .fc-timegrid .fc-timegrid-slot.fc-timegrid-slot-lane {
+  border: 1px solid #cbd5e0 !important;
+}
+.fc .fc-non-business {
+  background: none !important;
+}
+.fc .fc-daygrid .fc-timegrid-col {
+  background: none !important;
+  border: none !important;
+}
+.fc .fc-daygrid .fc-day-today .fc-daygrid-day-frame {
+  border-radius: 6px;
+}
+.fc .fc-scrollgrid.fc-scrollgrid-liquid {
+  border: none;
+}
+.fc .fc-view-harness{
+  width: 100% !important;
+  height: 800px !important;
+}
+.fc .fc-scrollgrid-sync-table{
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.fc table.fc-col-header {
+  width: 100% !important;
+}
+.fc .fc-daygrid-body.fc-daygrid-body-unbalanced {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item,
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item
+  .item-ico
+  svg
+  .path-1,
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item
+  .item-ico
+  svg
+  .path-2 {
+  transition: all 0.3s ease-in-out;
+}
+
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item:hover
+  .item-ico
+  svg
+  .path-1,
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item.active
+  .item-ico
+  svg
+  .path-1,
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item:hover,
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item.active {
+  fill: #22c55e;
+  color: #22c55e;
+}
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item:hover
+  .item-ico
+  svg
+  .path-2,
+:is(.sidebar-wrapper, .sidebar-wrapper-collapse)
+  .sidebar-body
+  .item-wrapper
+  ul
+  li.item.active
+  .item-ico
+  svg
+  .path-2 {
+  fill: #b7ffd1;
+}
+.sidebar-wrapper .sidebar-body .nav-wrapper ul li.item .sub-menu {
+  display: none;
+  animation: tabFade 1s;
+}
+
+.sidebar-wrapper .sidebar-body .nav-wrapper ul li.item .sub-menu.active {
+  display: block;
+}
+@keyframes tabFade {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+.sidebar-wrapper-collapse .sidebar-body .nav-wrapper ul li.item {
+  position: relative;
+}
+
+.sidebar-wrapper-collapse .sidebar-body .nav-wrapper ul li.item .sub-menu {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  z-index: 10;
+  display: none;
+}
+.sidebar-wrapper-collapse
+  .sidebar-body
+  .nav-wrapper
+  ul
+  li.item:hover
+  .sub-menu {
+  display: block;
+}
+
+/* TODO: ===============RESPONSIVE */
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item
+.item-ico
+svg
+.path-1,
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item {
+  fill: #FFFFFF;
+  color: #FFFFFF;
+}
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item:hover
+.item-ico
+svg
+.path-1,
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item.active
+.item-ico
+svg
+.path-1,
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item:hover,
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item.active {
+  fill: #27DA68;
+  color: #27DA68;
+}
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item:hover
+.item-ico
+svg
+.path-2,
+:is(.dark .sidebar-wrapper, .dark .sidebar-wrapper-collapse)
+.sidebar-body
+.item-wrapper
+ul
+li.item.active
+.item-ico
+svg
+.path-2 {
+  fill: #16A34A;
+}
+@media (max-width: 1536px) {
+}
+@media (max-width: 1280px) {
+}
+@media (max-width: 1024px) {
+  .fc .fc-view-harness{
+    width: 100% !important;
+    height: 600px !important;
+  }
+  .layout-wrapper.active .sidebar-wrapper-collapse {
+    left: 0;
+  }
+  .layout-wrapper.active .body-wrapper {
+    margin-left: 0;
+  }
+  .layout-wrapper.active .body-wrapper .header-wrapper {
+    width: calc(100% - 96px);
+    transition: all 0.5s ease-in-out;
+  }
+}
+
+@media (max-width: 768px) {
+}
+
+@media (max-width: 640px) {
+  .fc .fc-view-harness{
+    width: 100% !important;
+    height: 400px !important;
+  }
+}
+@media (max-width: 426px) {
+  .layout-wrapper.active .body-wrapper {
+    margin-left: 0;
+  }
+  .layout-wrapper.active .body-wrapper .drawer-btn {
+    opacity: 1;
+  }
+  .layout-wrapper .body-wrapper {
+    margin-left: 0;
+  }
+  .layout-wrapper.active .sidebar-wrapper {
+    left: -308px;
+  }
+  .layout-wrapper .sidebar-wrapper {
+    left: 0;
+  }
+  .layout-wrapper .sidebar-wrapper + .aside-overlay {
+    left: 0;
+  }
+  .layout-wrapper.active .sidebar-wrapper + .aside-overlay {
+    left: -100%;
+  }
+}
+
+/* TODO: ===============RESPONSIVE END */
+
+.dark .jvm-container{
+  background-color: #23262B!important;
+  border-color: #2A313C;
+}
+
+/* Slider  Pagination */
+
+.trust-pagination {
+  top: 150px;
+}
+.trust-pagination.swiper-pagination.swiper-pagination-bullets
+  .swiper-pagination-bullet {
+  background-color: #22c55e;
+  opacity: 0.2;
+  width: 12px;
+  height: 12px;
+  transition: all 0.4s;
+}
+
+.trust-pagination.swiper-pagination.swiper-pagination-bullets
+  .swiper-pagination-bullet-active {
+  background-color: #22c55e;
+  opacity: 1;
+  width: 14px;
+  height: 14px;
+}
+
+/* slide active  */
+.swiper-slide-active > div {
+  border-radius: 12px;
+  border: 1px solid var(--stock-color, #cbcbcb);
+  background: var(--white-v-1, #fff);
+  border-bottom: 7px solid #22c55e;
+}
+
+.swiper-slide-next > div {
+  border-bottom: 7px solid #facc15;
+}
+
+.moving-element > img:nth-child(1) {
+  animation: linear 20s animationFramesOne infinite;
+}
+.moving-element > img:nth-child(2) {
+  animation: linear 20s animationFramesTwo infinite;
+}
+.moving-element > img:nth-child(3) {
+  animation: linear 25s animationFramesThree infinite;
+}
+.moving-element > img:nth-child(4) {
+  animation: linear 25s animationFramesFour infinite;
+}
+.moving-element > img:nth-child(5) {
+  animation: linear 25s animationFramesFive infinite;
+}
+.moving-element > img:nth-child(6) {
+  animation: linear 20s animationFramesTwo infinite;
+}
+.moving-element > img:nth-child(7) {
+  animation: linear 25s animationFramesFour infinite;
+}
+.moving-element > img:nth-child(8) {
+  animation: linear 20s animationFramesOne infinite;
+}
+.moving-element > img:nth-child(9) {
+  animation: linear 25s animationFramesThree infinite;
+}
+.moving-element > img:nth-child(10) {
+  animation: linear 25s animationFramesFive infinite;
+}
+.moving-element > img:nth-child(11) {
+  animation: linear 25s animationFramesTwo infinite;
+}
+.moving-element > img:nth-child(12) {
+  animation: linear 20s animationFramesOne infinite;
+}
+.moving-element > img:nth-child(13) {
+  animation: linear 25s animationFramesFive infinite;
+}
+.moving-element > img:nth-child(14) {
+  animation: linear 25s animationFramesFour infinite;
+}
+.moving-element > img:nth-child(15) {
+  animation: linear 20s animationFramesOne infinite;
+}
+.moving-element > img:nth-child(16) {
+  animation: linear 25s animationFramesFive infinite;
+}
+.moving-element > img:nth-child(17) {
+  animation: linear 25s animationFramesThree infinite;
+}
+.moving-element > img:nth-child(18) {
+  animation: linear 20s animationFramesTwo infinite;
+}
+.moving-element > img:nth-child(19) {
+  animation: linear 25s animationFramesFour infinite;
+}
+.moving-element > img:nth-child(20) {
+  animation: linear 20s animationFramesTwo infinite;
+}
+.moving-element > img:nth-child(21) {
+  animation: linear 20s animationFramesOne infinite;
+}
+
+@keyframes animationFramesOne {
+  0% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  20% {
+    transform: translate(73px, -1px) rotate(36deg);
+  }
+  40% {
+    transform: translate(141px, 72px) rotate(72deg);
+  }
+  60% {
+    transform: translate(83px, 122px) rotate(108deg);
+  }
+  80% {
+    transform: translate(-40px, 72px) rotate(144deg);
+  }
+  100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+}
+
+@keyframes animationFramesTwo {
+  0% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+  }
+  20% {
+    transform: translate(73px, -1px) rotate(36deg) scale(0.9);
+  }
+  40% {
+    transform: translate(141px, 72px) rotate(72deg) scale(1);
+  }
+  60% {
+    transform: translate(83px, 122px) rotate(108deg) scale(1.2);
+  }
+  80% {
+    transform: translate(-40px, 72px) rotate(144deg) scale(1.1);
+  }
+  100% {
+    transform: translate(0px, 0px) rotate(0deg) scale(1);
+  }
+}
+
+@keyframes animationFramesThree {
+  0% {
+    transform: translate(165px, -179px);
+    opacity: 1;
+  }
+  96% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-346px, 617px);
+    opacity: 0;
+  }
+}
+
+@keyframes animationFramesFour {
+  0% {
+    transform: translate(-300px, 151px) rotate(0deg);
+    opacity: 1;
+  }
+
+  96% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate(251px, -200px) rotate(180deg);
+    opacity: 0;
+  }
+}
+
+@keyframes animationFramesFive {
+  0% {
+    transform: translate(61px, -99px) rotate(0deg);
+  }
+  21% {
+    transform: translate(4px, -190px) rotate(38deg);
+  }
+  41% {
+    transform: translate(-139px, -200px) rotate(74deg);
+  }
+  60% {
+    transform: translate(-263px, -164px) rotate(108deg);
+  }
+  80% {
+    transform: translate(-195px, -49px) rotate(144deg);
+  }
+  100% {
+    transform: translate(-1px, 0px) rotate(180deg);
+  }
+}
+
+@media (max-width: 1280px) {
+  .overFlowHidden {
+    overflow: hidden !important;
+  }
+}
+
+/* FiFlow V2 — Dropdown de Filtros com Altura Fixa e Barra de Rolagem Visível */
+.fiflow-filter-dropdown,
+#category-filter,
+#amount-filter,
+#date-filter-table,
+#trans-filter-tb,
+#province-filter {
+  max-height: 280px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+  scrollbar-width: thin !important;
+  scrollbar-color: #CBD5E1 #F1F5F9;
+}
+
+.dark .fiflow-filter-dropdown,
+.dark #category-filter,
+.dark #amount-filter,
+.dark #date-filter-table,
+.dark #trans-filter-tb,
+.dark #province-filter {
+  scrollbar-color: #4A5568 #1A202C;
+}
+
+/* Barra de rolagem visível e estilizada para navegadores WebKit/Blink (Chrome, Safari, Edge) */
+.fiflow-filter-dropdown::-webkit-scrollbar,
+#category-filter::-webkit-scrollbar,
+#amount-filter::-webkit-scrollbar,
+#date-filter-table::-webkit-scrollbar,
+#trans-filter-tb::-webkit-scrollbar,
+#province-filter::-webkit-scrollbar {
+  width: 7px !important;
+  display: block !important;
+}
+
+.fiflow-filter-dropdown::-webkit-scrollbar-track,
+#category-filter::-webkit-scrollbar-track,
+#amount-filter::-webkit-scrollbar-track,
+#date-filter-table::-webkit-scrollbar-track,
+#trans-filter-tb::-webkit-scrollbar-track,
+#province-filter::-webkit-scrollbar-track {
+  background: #F1F5F9 !important;
+  border-radius: 9999px !important;
+  margin: 4px 0 !important;
+}
+
+.dark .fiflow-filter-dropdown::-webkit-scrollbar-track,
+.dark #category-filter::-webkit-scrollbar-track,
+.dark #amount-filter::-webkit-scrollbar-track,
+.dark #date-filter-table::-webkit-scrollbar-track,
+.dark #trans-filter-tb::-webkit-scrollbar-track,
+.dark #province-filter::-webkit-scrollbar-track {
+  background: #1A202C !important;
+}
+
+.fiflow-filter-dropdown::-webkit-scrollbar-thumb,
+#category-filter::-webkit-scrollbar-thumb,
+#amount-filter::-webkit-scrollbar-thumb,
+#date-filter-table::-webkit-scrollbar-thumb,
+#trans-filter-tb::-webkit-scrollbar-thumb,
+#province-filter::-webkit-scrollbar-thumb {
+  background: #CBD5E1 !important;
+  border-radius: 9999px !important;
+  min-height: 36px !important;
+}
+
+.dark .fiflow-filter-dropdown::-webkit-scrollbar-thumb,
+.dark #category-filter::-webkit-scrollbar-thumb,
+.dark #amount-filter::-webkit-scrollbar-thumb,
+.dark #date-filter-table::-webkit-scrollbar-thumb,
+.dark #trans-filter-tb::-webkit-scrollbar-thumb,
+.dark #province-filter::-webkit-scrollbar-thumb {
+  background: #4A5568 !important;
+}
+
+.fiflow-filter-dropdown::-webkit-scrollbar-thumb:hover,
+#category-filter::-webkit-scrollbar-thumb:hover,
+#amount-filter::-webkit-scrollbar-thumb:hover,
+#date-filter-table::-webkit-scrollbar-thumb:hover,
+#trans-filter-tb::-webkit-scrollbar-thumb:hover,
+#province-filter::-webkit-scrollbar-thumb:hover,
+.dark .fiflow-filter-dropdown::-webkit-scrollbar-thumb:hover,
+.dark #category-filter::-webkit-scrollbar-thumb:hover,
+.dark #amount-filter::-webkit-scrollbar-thumb:hover,
+.dark #date-filter-table::-webkit-scrollbar-thumb:hover,
+.dark #trans-filter-tb::-webkit-scrollbar-thumb:hover,
+.dark #province-filter::-webkit-scrollbar-thumb:hover {
+  background: #22C55E !important;
+}
+
+/* FiFlow V2 — Checkbox e visual do Filtro de Múltiplas Categorias */
+.fiflow-filter-dropdown input[type="checkbox"],
+#category-filter input[type="checkbox"],
+#province-filter input[type="checkbox"] {
+  accent-color: #22C55E !important;
+}
+
+.fiflow-cat-row:hover,
+.fiflow-period-row:hover {
+  background-color: rgba(34, 197, 94, 0.08) !important;
+}
+
+.dark .fiflow-cat-row:hover,
+.dark .fiflow-period-row:hover {
+  background-color: rgba(34, 197, 94, 0.15) !important;
+}
+
+/* ==========================================================================
+   FiFlow V2 — Gráfico de Barras Empilhadas de Fluxo de Caixa (Receita vs. Despesa)
+   ========================================================================== */
+@property --fiflow-anim-progress {
+  syntax: '<number>';
+  initial-value: 1;
+  inherits: true;
+}
+
+:root {
+  --fiflow-max-scale: 100000;
+  --fiflow-color-covered: #475569;
+  --fiflow-color-covered-grad: linear-gradient(180deg, #64748B 0%, #475569 100%);
+  --fiflow-color-surplus: #10B981;
+  --fiflow-color-surplus-grad: linear-gradient(180deg, #34D399 0%, #10B981 100%);
+  --fiflow-color-deficit: #EF4444;
+  --fiflow-color-deficit-grad: linear-gradient(180deg, #F87171 0%, #EF4444 100%);
+  --fiflow-color-ceiling: #16A34A;
+  --fiflow-grid-line: rgba(148, 163, 184, 0.35);
+  --fiflow-text-muted: #64748B;
+  --fiflow-text-main: #1E293B;
+  --fiflow-tooltip-bg: #0F172A;
+  --fiflow-tooltip-text: #F8FAFC;
+}
+
+.dark {
+  --fiflow-color-covered: #334155;
+  --fiflow-color-covered-grad: linear-gradient(180deg, #475569 0%, #334155 100%);
+  --fiflow-color-surplus: #22C55E;
+  --fiflow-color-surplus-grad: linear-gradient(180deg, #4ADE80 0%, #22C55E 100%);
+  --fiflow-color-deficit: #EF4444;
+  --fiflow-color-deficit-grad: linear-gradient(180deg, #FB7185 0%, #EF4444 100%);
+  --fiflow-color-ceiling: #4ADE80;
+  --fiflow-grid-line: rgba(148, 163, 184, 0.28);
+  --fiflow-text-muted: #94A3B8;
+  --fiflow-text-main: #FFFFFF;
+  --fiflow-tooltip-bg: #1E293B;
+  --fiflow-tooltip-text: #FFFFFF;
+}
+
+#fiflowCashflowChartContainer {
+  width: 100% !important;
+  height: 400px !important;
+  min-height: 400px !important;
+  display: block !important;
+}
+
+.fiflow-cashflow-card {
+  width: 100%;
+  position: relative;
+}
+
+/* Swatches da Legenda */
+.fiflow-swatch-ceiling {
+  display: inline-block;
+  height: 3px;
+  width: 16px;
+  background: var(--fiflow-color-ceiling);
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.fiflow-swatch-covered {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--fiflow-color-covered);
+  border-radius: 3px;
+}
+
+.fiflow-swatch-surplus {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--fiflow-color-surplus);
+  border-radius: 3px;
+}
+
+.fiflow-swatch-deficit {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  background: var(--fiflow-color-deficit);
+  border-radius: 3px;
+}
+
+.fiflow-plot-area {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3.5rem 1fr;
+  height: 185px;
+  padding-bottom: 1.6rem;
+}
+
+.fiflow-y-axis {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding-right: 0.75rem;
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--fiflow-text-muted);
+  transform: translateY(0.35em);
+  user-select: none;
+}
+
+.fiflow-grid-lines {
+  position: absolute;
+  inset: 0 0 1.6rem 3.5rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fiflow-grid-line {
+  width: 100%;
+  border-bottom: 1px dashed var(--fiflow-grid-line);
+}
+
+.fiflow-grid-line:last-child {
+  border-bottom: 1.5px solid var(--fiflow-grid-line);
+}
+
+.fiflow-bars-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: clamp(0.35rem, 1.2cqi, 0.95rem);
+  padding-inline: 0.5rem;
+  align-items: end;
+  height: 100%;
+  z-index: 2;
+}
+
+.fiflow-month-col {
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  cursor: pointer;
+  transition: opacity 0.25s ease, transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.fiflow-bars-grid:hover .fiflow-month-col:not(:hover) {
+  opacity: 0.38;
+}
+
+.fiflow-month-col.is-selected {
+  opacity: 1 !important;
+}
+
+.fiflow-month-col:hover {
+  transform: translateY(-2px);
+}
+
+.fiflow-segment {
+  width: 100%;
+  max-width: 44px;
+  display: grid;
+  place-items: center;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #FFFFFF;
+  overflow: hidden;
+  transition: filter 0.2s ease, height 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fiflow-month-col:hover .fiflow-segment {
+  filter: brightness(1.1);
+}
+
+.fiflow-seg-covered {
+  background: var(--fiflow-color-covered-grad);
+  border-radius: 0 0 4px 4px;
+}
+
+.fiflow-seg-surplus {
+  background: var(--fiflow-color-surplus-grad);
+  border-radius: 5px 5px 0 0;
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.28);
+}
+
+.fiflow-seg-deficit {
+  background: var(--fiflow-color-deficit-grad);
+  border-radius: 5px 5px 0 0;
+  box-shadow: 0 -3px 12px rgba(239, 68, 68, 0.35);
+}
+
+.fiflow-ceiling-marker {
+  position: absolute;
+  width: calc(100% + 6px);
+  max-width: 52px;
+  height: 3px;
+  background: var(--fiflow-color-ceiling);
+  border-radius: 2px;
+  z-index: 4;
+  pointer-events: none;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+  transition: bottom 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fiflow-month-label {
+  position: absolute;
+  bottom: -1.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--fiflow-text-muted);
+  transition: color 0.2s ease;
+  white-space: nowrap;
+}
+
+.fiflow-month-col:hover .fiflow-month-label,
+.fiflow-month-col.is-selected .fiflow-month-label {
+  color: var(--fiflow-text-main);
+  font-weight: 700;
+}
+
+.fiflow-month-col.is-selected .fiflow-month-label {
+  color: #22C55E;
+}
+
+/* Tooltip customizado FiFlow */
+.fiflow-chart-tooltip {
+  position: absolute;
+  bottom: calc(var(--tooltip-bottom, 50%) + 12px);
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  background: var(--fiflow-tooltip-bg);
+  color: var(--fiflow-tooltip-text);
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.75rem;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 30;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+
+.fiflow-month-col:hover .fiflow-chart-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+.fiflow-chart-tooltip.anchor-left {
+  left: 0 !important;
+  right: auto !important;
+  transform: translateY(4px) !important;
+}
+
+.fiflow-month-col:hover .fiflow-chart-tooltip.anchor-left {
+  transform: translateY(0) !important;
+}
+
+.fiflow-chart-tooltip.anchor-right {
+  right: 0 !important;
+  left: auto !important;
+  transform: translateY(4px) !important;
+}
+
+.fiflow-month-col:hover .fiflow-chart-tooltip.anchor-right {
+  transform: translateY(0) !important;
+}
+
+/* ==========================================================================
+   FiFlow V2 — Card Eficiência Financeira (Rosca SVG + Consumo + Composição)
+   ========================================================================== */
+:root {
+  --fiflow-c1: #3B82F6;
+  --fiflow-c2: #8B5CF6;
+  --fiflow-c3: #F59E0B;
+  --fiflow-c4: #06B6D4;
+  --fiflow-c5: #64748B;
+}
+
+.dark {
+  --fiflow-c1: #60A5FA;
+  --fiflow-c2: #A78BFA;
+  --fiflow-c3: #FBBF24;
+  --fiflow-c4: #38BDF8;
+  --fiflow-c5: #94A3B8;
+}
+
+.deficit-stripes {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(239, 68, 68, 0.92),
+    rgba(239, 68, 68, 0.92) 6px,
+    rgba(220, 38, 38, 0.98) 6px,
+    rgba(220, 38, 38, 0.98) 12px
+  );
+}
+
+/* ==========================================================================
+   FiFlow V2 — Padronização de Cards dos Gráficos & Eficiência Financeira D3
+   ========================================================================== */
+.fiflow-chart-card {
+  padding: 16px 24px;
+}
+
+.fiflow-chart-card-header {
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.dark .fiflow-chart-card-header {
+  border-bottom-color: #2A313C;
+}
+
+.fiflow-chart-card-title {
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  margin: 0;
+  padding: 0;
+  color: #1A202C;
+  letter-spacing: -0.01em;
+}
+.dark .fiflow-chart-card-title {
+  color: #FFFFFF;
+}
+
+.fiflow-chart-card-subtitle {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  margin: 2px 0 0 0;
+  padding: 0;
+  color: #718096;
+}
+.dark .fiflow-chart-card-subtitle {
+  color: #94A3B8;
+}
+
+.fiflow-chart-footnote {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: #718096;
+  padding-top: 8px;
+  margin-top: 6px;
+  border-top: 1px solid #EDF2F7;
+}
+.dark .fiflow-chart-footnote {
+  color: #747681;
+  border-top-color: #2A313C;
+}
+
+.fiflow-cashflow-plot-wrap {
+  position: relative;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 410px;
+  display: flex;
+  flex-direction: column;
+}
+
+.fiflow-cashflow-chart-el {
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: 410px;
+  height: 100%;
+}
+
+/* Card Eficiência Financeira (Estrutura Vertical Centralizada) */
+.fiflow-eff-card {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  padding: 16px 24px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 0.5rem;
+}
+
+.fiflow-eff-body {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  flex: 1;
+  justify-content: flex-start;
+}
+
+.fiflow-donut-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  padding: 0;
+}
+
+.fiflow-donut-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.fiflow-donut-center-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 12px;
+  pointer-events: none;
+}
+
+.fiflow-donut-pct {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.fiflow-donut-pct.is-good {
+  color: #16A34A;
+}
+.dark .fiflow-donut-pct.is-good {
+  color: #4ADE80;
+}
+.fiflow-donut-pct.is-over {
+  color: #DC2626;
+}
+.dark .fiflow-donut-pct.is-over {
+  color: #F87171;
+}
+
+.fiflow-donut-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  margin-top: 4px;
+  color: #718096;
+}
+.dark .fiflow-donut-label {
+  color: #94A3B8;
+}
+
+.fiflow-donut-cat-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  margin-bottom: 4px;
+  max-width: 116px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fiflow-donut-cat-pct {
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  color: #1A202C;
+}
+.dark .fiflow-donut-cat-pct {
+  color: #FFFFFF;
+}
+
+.fiflow-donut-cat-val {
+  font-size: 11px;
+  font-weight: 600;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+  color: #4A5568;
+}
+.dark .fiflow-donut-cat-val {
+  color: #CBD5E1;
+}
+
+/* Entradas e Saídas em Linha (2 Colunas Centralizadas) */
+.fiflow-kpi-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.fiflow-kpi-subcard {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: #F7FAFC;
+  border: 1px solid #E2E8F0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: all 0.2s ease;
+}
+.dark .fiflow-kpi-subcard {
+  background-color: rgba(255, 255, 255, 0.035) !important;
+  border-color: #2A313C !important;
+}
+
+.fiflow-kpi-subcard-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+.fiflow-kpi-subcard-title {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #718096;
+}
+.dark .fiflow-kpi-subcard-title {
+  color: #94A3B8 !important;
+}
+
+.fiflow-kpi-subcard-val {
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin-top: 2px;
+  color: #1A202C;
+}
+.dark .fiflow-kpi-subcard-val {
+  color: #F8FAFC;
+}
+.fiflow-kpi-subcard-val.is-income {
+  color: #16A34A !important;
+}
+.dark .fiflow-kpi-subcard-val.is-income {
+  color: #4ADE80 !important;
+}
+.fiflow-kpi-subcard-val.is-expense {
+  color: #DC2626 !important;
+}
+.dark .fiflow-kpi-subcard-val.is-expense {
+  color: #F87171 !important;
+}
+
+.fiflow-kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.fiflow-kpi-badge.positive {
+  background: rgba(34, 197, 94, 0.12);
+  color: #16A34A;
+}
+.dark .fiflow-kpi-badge.positive {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ADE80;
+}
+.fiflow-kpi-badge.negative {
+  background: rgba(239, 68, 68, 0.12);
+  color: #DC2626;
+}
+.dark .fiflow-kpi-badge.negative {
+  background: rgba(239, 68, 68, 0.2);
+  color: #F87171;
+}
+
+/* Barra de Consumo Horizontal */
+.fiflow-consumption-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+}
+
+.fiflow-consumption-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fiflow-consumption-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #4A5568;
+}
+.dark .fiflow-consumption-label {
+  color: #CBD5E1;
+}
+
+.fiflow-consumption-pct {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.fiflow-consumption-pct.is-good {
+  background: rgba(34, 197, 94, 0.12);
+  color: #16A34A;
+}
+.dark .fiflow-consumption-pct.is-good {
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ADE80;
+}
+.fiflow-consumption-pct.is-over {
+  background: rgba(239, 68, 68, 0.12);
+  color: #DC2626;
+}
+.dark .fiflow-consumption-pct.is-over {
+  background: rgba(239, 68, 68, 0.2);
+  color: #F87171;
+}
+
+.fiflow-threshold-track {
+  position: relative;
+  display: flex;
+  height: 7px;
+  width: 100%;
+  border-radius: 9999px;
+  overflow: hidden;
+  background-color: #E2E8F0;
+}
+.dark .fiflow-threshold-track {
+  background-color: #2A313C !important;
+}
+
+.fiflow-threshold-fill-safe {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #16A34A 0%, #22C55E 100%);
+  box-shadow: 0 0 10px rgba(34, 197, 94, 0.35);
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fiflow-threshold-fill-covered {
+  height: 100%;
+  background: linear-gradient(90deg, #64748B 0%, #475569 100%);
+  transition: width 0.65s ease-out;
+}
+
+.fiflow-threshold-fill-deficit {
+  height: 100%;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    rgba(239, 68, 68, 0.92),
+    rgba(239, 68, 68, 0.92) 6px,
+    rgba(220, 38, 38, 0.98) 6px,
+    rgba(220, 38, 38, 0.98) 12px
+  );
+  box-shadow: 0 0 10px rgba(239, 68, 68, 0.4);
+  transition: width 0.65s ease-out;
+}
+
+.fiflow-consumption-scale {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #718096;
+}
+.dark .fiflow-consumption-scale {
+  color: #94A3B8;
+}
+
+.fiflow-consumption-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #16A34A;
+}
+.dark .fiflow-consumption-limit {
+  color: #4ADE80;
+}
+
+.fiflow-limit-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: #22C55E;
+}
+
+/* Composição das Saídas (100%) */
+.fiflow-comp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.fiflow-comp-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #718096;
+  white-space: nowrap;
+  margin: 0;
+}
+.dark .fiflow-comp-title {
+  color: #94A3B8;
+}
+
+.fiflow-comp-hint {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #94A3B8;
+  white-space: nowrap;
+}
+
+.fiflow-clear-pin-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(59, 130, 246, 0.1);
+  border: 1px solid rgba(59, 130, 246, 0.3);
+  color: #2563EB;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease;
+}
+.dark .fiflow-clear-pin-btn {
+  background: rgba(59, 130, 246, 0.2);
+  border-color: rgba(96, 165, 250, 0.4);
+  color: #60A5FA;
+}
+
+.fiflow-comp-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fiflow-comp-list > li {
+  min-width: 0;
+}
+
+.fiflow-cat-pin-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 1px 5px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* Lista de Composição Interativa */
+.fiflow-cat-row {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  overflow: hidden;
+  transition: all 0.2s ease;
+  background: transparent;
+  cursor: pointer;
+}
+.fiflow-cat-row:hover {
+  background-color: rgba(241, 245, 249, 0.7);
+}
+.dark .fiflow-cat-row:hover {
+  background-color: rgba(255, 255, 255, 0.04);
+}
+.fiflow-cat-row.active {
+  background-color: #FFFFFF;
+  border-color: #CBD5E1;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.dark .fiflow-cat-row.active {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.2) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.fiflow-cat-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: #1E293B;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dark .fiflow-cat-name {
+  color: #E2E8F0 !important;
+}
+.fiflow-cat-row.active .fiflow-cat-name {
+  font-weight: 700;
+  color: #0F172A;
+}
+.dark .fiflow-cat-row.active .fiflow-cat-name {
+  color: #FFFFFF !important;
+}
+.fiflow-cat-amt {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748B;
+}
+.dark .fiflow-cat-amt {
+  color: #94A3B8 !important;
+}
+.fiflow-cat-pct {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0F172A;
+  width: 32px;
+  text-align: right;
+}
+.dark .fiflow-cat-pct {
+  color: #FFFFFF !important;
+}
+
+.fiflow-eff-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.75rem 1.15rem;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.9);
+}
+
+.dark .fiflow-eff-header {
+  border-bottom: 1px solid rgba(45, 50, 57, 0.8);
+}
+
+.fiflow-eff-select {
+  appearance: none;
+  background-color: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #334155;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.28rem 1.65rem 0.28rem 0.65rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+}
+
+.dark .fiflow-eff-select {
+  background-color: #232833;
+  border-color: #323946;
+  color: #E2E8F0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23cbd5e1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+/* (.fiflow-eff-body antigo removido para evitar conflito de cascata) */
+
+.fiflow-eff-top-grid {
+  display: grid;
+  grid-template-columns: 115px 1fr;
+  align-items: center;
+  gap: 0.85rem;
+}
+
+.fiflow-donut-box {
+  position: relative;
+  width: 115px;
+  height: 115px;
+  display: grid;
+  place-items: center;
+}
+
+.fiflow-donut-svg {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.fiflow-donut-segment {
+  fill: none;
+  stroke-width: 11.5;
+  stroke-linecap: butt;
+  transition: stroke-dasharray 0.6s ease, stroke-dashoffset 0.6s ease;
+}
+
+.fiflow-donut-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.fiflow-slice-pct {
+  position: absolute;
+  font-size: 0.58rem;
+  font-weight: 800;
+  color: #0F172A;
+  transform: translate(-50%, -50%);
+  text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
+}
+
+.dark .fiflow-slice-pct {
+  color: #FFFFFF;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+}
+
+.fiflow-donut-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+  transform: translateY(-4px);
+}
+
+.fiflow-donut-center .ratio {
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.fiflow-donut-center .sub {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #64748B;
+  margin-top: 0.05rem;
+}
+
+.dark .fiflow-donut-center .sub {
+  color: #94A3B8;
+}
+
+/* KPIs Laterais */
+.fiflow-kpi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.fiflow-kpi-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.fiflow-kpi-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #64748B;
+  text-transform: uppercase;
+}
+
+.dark .fiflow-kpi-label {
+  color: #94A3B8;
+}
+
+.fiflow-kpi-value {
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.fiflow-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  width: fit-content;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.3rem;
+}
+
+.fiflow-badge.positive {
+  background: rgba(34, 197, 94, 0.12);
+  color: #16A34A;
+}
+
+.dark .fiflow-badge.positive {
+  background: rgba(34, 197, 94, 0.22);
+  color: #4ADE80;
+}
+
+.fiflow-badge.negative {
+  background: rgba(239, 68, 68, 0.12);
+  color: #DC2626;
+}
+
+.dark .fiflow-badge.negative {
+  background: rgba(239, 68, 68, 0.22);
+  color: #F87171;
+}
+
+/* Barra de Consumo */
+.fiflow-consumption-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.fiflow-consumption-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 0.75rem;
+}
+
+.fiflow-consumption-title {
+  color: #475569;
+  font-weight: 600;
+  font-size: 0.75rem;
+}
+
+.dark .fiflow-consumption-title {
+  color: #CBD5E1;
+}
+
+.fiflow-consumption-val {
+  font-weight: 700;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.fiflow-bar-track {
+  position: relative;
+  height: 9px;
+  width: 100%;
+  background: #E2E8F0;
+  border-radius: 5px;
+  display: flex;
+  overflow: visible;
+}
+
+.dark .fiflow-bar-track {
+  background: #252B36;
+}
+
+.fiflow-bar-covered {
+  height: 100%;
+  background: linear-gradient(180deg, #F87171, #EF4444);
+  border-radius: 5px;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .fiflow-bar-covered {
+  background: linear-gradient(180deg, #FB7185, #EF4444);
+}
+
+.fiflow-bar-deficit {
+  height: 100%;
+  background: linear-gradient(180deg, #F87171, #EF4444);
+  border-radius: 0 5px 5px 0;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.35);
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fiflow-bar-surplus {
+  height: 100%;
+  background: linear-gradient(180deg, #34D399, #10B981);
+  border-radius: 0 5px 5px 0;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.35);
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.fiflow-bar-ceiling-line {
+  position: absolute;
+  top: -2.5px;
+  bottom: -2.5px;
+  width: 2.5px;
+  background: #16A34A;
+  border-radius: 2px;
+  z-index: 2;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: left 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .fiflow-bar-ceiling-line {
+  background: #4ADE80;
+}
+
+.fiflow-bar-ceiling-tag {
+  position: relative;
+  transform: translateX(-50%);
+  width: fit-content;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #16A34A;
+  margin-top: 0.15rem;
+  white-space: nowrap;
+  transition: left 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark .fiflow-bar-ceiling-tag {
+  color: #4ADE80;
+}
+
+/* Legenda de Composição Compacta */
+.fiflow-legend-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.fiflow-legend-heading {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #64748B;
+  text-transform: uppercase;
+}
+
+.dark .fiflow-legend-heading {
+  color: #94A3B8;
+}
+
+.fiflow-legend-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.fiflow-legend-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.75rem;
+}
+
+.fiflow-legend-left {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dark .fiflow-legend-left {
+  color: #E2E8F0;
+}
+
+.fiflow-legend-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.fiflow-legend-pct {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1E293B;
+  margin-left: 0.35rem;
+  flex-shrink: 0;
+  font-size: 0.74rem;
+}
+
+.dark .fiflow-legend-pct {
+  color: #FFFFFF;
+}
+
+@media (max-width: 440px) {
+  .fiflow-eff-top-grid {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    text-align: center;
+  }
+}
+
+
+@media (max-width: 640px) {
+  .fiflow-segment span {
+    display: none;
+  }
+}
+
+/* ==========================================================================
+   FiFlow V2 — Marca Oficial na Sidebar e Headers
+   ========================================================================== */
+.fiflow-brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  text-decoration: none;
+  max-width: calc(100% - 26px);
+  min-width: 0;
+}
+
+.fiflow-brand-icon {
+  width: 34px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+  display: block;
+}
+
+.fiflow-brand-text {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.fiflow-brand-name {
+  font-family: "Urbanist", sans-serif;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.dark .fiflow-brand-name {
+  color: #FFFFFF;
+}
+
+.fiflow-brand-tagline {
+  font-family: "Urbanist", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  margin-top: 2px;
+  color: #64748B;
+  white-space: nowrap;
+}
+
+.dark .fiflow-brand-tagline {
+  color: #94A3B8;
+}
+
+.fiflow-brand-lockup.fiflow-brand-compact {
+  gap: 8px;
+}
+
+.fiflow-brand-lockup.fiflow-brand-compact .fiflow-brand-icon {
+  width: 26px;
+  height: 28px;
+}
+
+.fiflow-brand-lockup.fiflow-brand-compact .fiflow-brand-name {
+  font-size: 19px;
+}
+
+.fiflow-brand-lockup.fiflow-brand-compact .fiflow-brand-tagline {
+  font-size: 9.5px;
+  margin-top: 1px;
+}
+
+/* ==========================================================================
+   FiFlow V2 — Botão de Privacidade (#privacy-toggle)
+   ========================================================================== */
+#privacy-toggle {
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#privacy-toggle:hover {
+  background-color: rgba(34, 197, 94, 0.06);
+}
+
+.dark #privacy-toggle:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+#privacy-toggle .fiflow-eye-visible {
+  display: block;
+}
+
+#privacy-toggle .fiflow-eye-hidden {
+  display: none;
+}
+
+html.fiflow-privacy-hidden #privacy-toggle {
+  background-color: rgba(34, 197, 94, 0.08);
+  border-color: #22C55E;
+}
+
+html.fiflow-privacy-hidden.dark #privacy-toggle,
+.dark html.fiflow-privacy-hidden #privacy-toggle {
+  background-color: rgba(34, 197, 94, 0.14);
+  border-color: #22C55E;
+}
+
+html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-visible {
+  display: none;
+}
+
+html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden {
+  display: block;
+}
+
+html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden svg {
+  stroke: #22C55E;
+}
+
+/* ==========================================================================
+   FiFlow V2 — Cartões Bancários Oficiais & Lista Interativa (Minha Carteira)
+   ========================================================================== */
+.my-wallet .card-slider {
+  width: 100% !important;
+  max-width: 100%;
+  margin: 0 auto;
+}
+
+.my-wallet .card-slider .slick-list {
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 14px 28px -12px rgba(15, 23, 42, 0.35);
+}
+
+.my-wallet .card-slider .slick-slide > div {
+  display: block;
+}
+
+.my-wallet .card-slider .slick-dots {
+  position: relative;
+  bottom: auto;
+  margin-top: 10px;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  line-height: 0;
+}
+
+.my-wallet .card-slider .slick-dots li {
+  width: auto;
+  height: auto;
+  margin: 0;
+  line-height: 0;
+}
+
+.my-wallet .card-slider .slick-dots li button {
+  display: block;
+  width: 12px;
+  height: 5px;
+  padding: 0;
+  border-radius: 9999px;
+  background: #CBD5E1;
+  transition: width 0.22s ease, background-color 0.22s ease;
+}
+
+.dark .my-wallet .card-slider .slick-dots li button {
+  background: #3A3F47;
+}
+
+.my-wallet .card-slider .slick-dots li button::before {
+  display: none;
+}
+
+.my-wallet .card-slider .slick-dots li.slick-active button {
+  width: 24px;
+  background: #0F172A;
+}
+
+.dark .my-wallet .card-slider .slick-dots li.slick-active button {
+  background: #22C55E;
+}
+
+/* Base física do cartão ISO */
+.fiflow-bank-card {
+  position: relative;
+  width: 100%;
+  min-height: 182px;
+  border-radius: 18px;
+  padding: 15px 18px;
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  overflow: hidden;
+  box-sizing: border-box;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  user-select: none;
+}
+
+/* Brilho metálico diagonal sutil */
+.fiflow-bank-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.18) 0%,
+    rgba(255, 255, 255, 0.04) 36%,
+    rgba(255, 255, 255, 0) 62%,
+    rgba(255, 255, 255, 0.06) 100%
+  );
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Reflexo circular decorativo discreto */
+.fiflow-bank-card::after {
+  content: "";
+  position: absolute;
+  width: 170px;
+  height: 170px;
+  right: -52px;
+  top: -64px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 72%);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.fiflow-bank-card > * {
+  position: relative;
+  z-index: 2;
+}
+
+/* Temas oficiais dos bancos & cartões brasileiros */
+.fiflow-card--santander-elite {
+  background: linear-gradient(135deg, #E9ECF1 0%, #CFD6E0 48%, #B4BDC9 100%);
+}
+
+.fiflow-bank-card.fiflow-card--light-surface {
+  color: #141920;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.08);
+}
+
+.fiflow-bank-card.fiflow-card--light-surface::before {
+  background: linear-gradient(
+    125deg,
+    rgba(255, 255, 255, 0.52) 0%,
+    rgba(255, 255, 255, 0.16) 38%,
+    rgba(255, 255, 255, 0) 64%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+}
+
+.fiflow-bank-card.fiflow-card--light-surface::after {
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 72%);
+}
+
+.fiflow-card--santander-black {
+  background: linear-gradient(135deg, #1E2024 0%, #0E1013 55%, #07080A 100%);
+}
+
+.fiflow-card--santander-pf {
+  background: linear-gradient(135deg, #EC0000 0%, #D40000 56%, #A30000 100%);
+}
+
+.fiflow-card--picpay-black {
+  background: linear-gradient(135deg, #1E2024 0%, #101215 55%, #08090B 100%);
+}
+
+.fiflow-card--picpay-account {
+  background: linear-gradient(135deg, #21C25E 0%, #11C76F 52%, #0BA357 100%);
+}
+
+.fiflow-card--inter-orange {
+  background: linear-gradient(135deg, #FF7A00 0%, #F46900 56%, #DD5500 100%);
+}
+
+.fiflow-card--inter-black {
+  background: linear-gradient(135deg, #1D1E22 0%, #0B0C0E 58%, #16171B 100%);
+  border-left: 3px solid #FF7A00;
+}
+
+.fiflow-card--nubank {
+  background: linear-gradient(135deg, #8A05BE 0%, #6D0498 56%, #450263 100%);
+}
+
+.fiflow-card--nubank-uv {
+  background: linear-gradient(135deg, #32104F 0%, #1D0733 56%, #110321 100%);
+}
+
+.fiflow-card--itau {
+  background: linear-gradient(135deg, #EC7000 0%, #CE5E00 56%, #9E4300 100%);
+}
+
+.fiflow-card--itau-personnalite {
+  background: linear-gradient(135deg, #12294A 0%, #0B1B33 56%, #061020 100%);
+  border-bottom: 2px solid #D4AF37;
+}
+
+.fiflow-card--bradesco {
+  background: linear-gradient(135deg, #CC092F 0%, #A30725 56%, #740318 100%);
+}
+
+.fiflow-card--bb {
+  background: linear-gradient(135deg, #003DA5 0%, #002C7A 58%, #001B4D 100%);
+  border-bottom: 2px solid #F7D117;
+}
+
+.fiflow-card--btg {
+  background: linear-gradient(135deg, #11233B 0%, #0A1525 58%, #050B14 100%);
+}
+
+.fiflow-card--xp {
+  background: linear-gradient(135deg, #1C1C1F 0%, #0B0B0D 58%, #151518 100%);
+  border-left: 3px solid #EAB308;
+}
+
+.fiflow-card--c6 {
+  background: linear-gradient(135deg, #1F2024 0%, #0E0F12 58%, #16171B 100%);
+}
+
+.fiflow-card--caixa {
+  background: linear-gradient(135deg, #005CA9 0%, #004684 58%, #002E59 100%);
+  border-bottom: 2px solid #F39200;
+}
+
+.fiflow-card--default-credit {
+  background: linear-gradient(135deg, #1E293B 0%, #0F172A 60%, #090D16 100%);
+}
+
+.fiflow-card--default-bank {
+  background: linear-gradient(135deg, #0F766E 0%, #115E59 58%, #0B413E 100%);
+}
+
+.fiflow-card--empty {
+  background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+  border: 1px dashed rgba(34, 197, 94, 0.45);
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+/* Topo do cartão: marca oficial + selo / contactless */
+.fiflow-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fiflow-card-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fiflow-card-brand-wordmark {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+}
+
+.fiflow-card-brand-wordmark svg {
+  display: block;
+  width: auto;
+  max-width: 150px;
+}
+
+.fiflow-card-brand-text {
+  font-family: "Urbanist", sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #FFFFFF;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fiflow-card--light-surface .fiflow-card-brand-text {
+  color: #141920;
+}
+
+.fiflow-card-product-pill {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.94);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fiflow-card--light-surface .fiflow-card-product-pill {
+  background: rgba(20, 25, 32, 0.08);
+  border-color: rgba(20, 25, 32, 0.18);
+  color: #1E293B;
+}
+
+/* Centro do cartão: Chip EMV + Contactless à esquerda e Saldo/Fatura à direita */
+.fiflow-card-mid {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 8px;
+}
+
+.fiflow-card-hardware {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.fiflow-card--light-surface .fiflow-card-hardware {
+  color: #334155;
+}
+
+.fiflow-card-balance-wrap {
+  text-align: right;
+  min-width: 0;
+}
+
+.fiflow-card-balance-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.72);
+  margin: 0 0 2px;
+  line-height: 1.2;
+}
+
+.fiflow-card--light-surface .fiflow-card-balance-label {
+  color: rgba(20, 25, 32, 0.64);
+}
+
+.fiflow-card-balance {
+  font-family: "Urbanist", sans-serif;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: #FFFFFF;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  margin: 0;
+}
+
+.fiflow-card--light-surface .fiflow-card-balance {
+  color: #141920;
+}
+
+/* Rodapé do cartão: Número mascarado / Ag & Cc + Bandeira oficial */
+.fiflow-card-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.fiflow-card--light-surface .fiflow-card-bottom {
+  border-top-color: rgba(20, 25, 32, 0.14);
+}
+
+.fiflow-card-number-block {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.fiflow-card-number {
+  display: block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: rgba(255, 255, 255, 0.92);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fiflow-card--light-surface .fiflow-card-number {
+  color: #1E293B;
+}
+
+.fiflow-card-account-title {
+  display: block;
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fiflow-card--light-surface .fiflow-card-account-title {
+  color: rgba(20, 25, 32, 0.68);
+}
+
+.fiflow-card-network {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.fiflow-card-network-tier {
+  font-size: 8.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: lowercase;
+  color: rgba(255, 255, 255, 0.84);
+  margin-top: 2px;
+}
+
+.fiflow-card--light-surface .fiflow-card-network-tier {
+  color: #334155;
+}
+
+.fiflow-card-bank-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 4px 8px;
+  border-radius: 9999px;
+  color: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.fiflow-card--light-surface .fiflow-card-bank-badge {
+  color: rgba(20, 25, 32, 0.78);
+  border-color: rgba(20, 25, 32, 0.2);
+  background: rgba(20, 25, 32, 0.06);
+}
+
+/* Lista interativa de contas abaixo do carrossel */
+#fiflow-wallet-accounts-summary {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.fiflow-wallet-account-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background-color: #F7FAFC;
+  border: 1px solid transparent;
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  outline: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease, transform 0.15s ease;
+}
+
+.fiflow-wallet-account-item:focus {
+  outline: none;
+}
+
+.fiflow-wallet-account-item:focus-visible {
+  outline: 2px solid #22C55E;
+  outline-offset: 2px;
+}
+
+.fiflow-wallet-account-item:hover {
+  background-color: #EDF2F7;
+}
+
+.dark .fiflow-wallet-account-item {
+  background-color: #23262B;
+}
+
+.dark .fiflow-wallet-account-item:hover {
+  background-color: #2A2E35;
+}
+
+.fiflow-wallet-account-item.is-active {
+  background-color: rgba(34, 197, 94, 0.08);
+  border-color: rgba(34, 197, 94, 0.55);
+}
+
+.dark .fiflow-wallet-account-item.is-active {
+  background-color: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.6);
+}
+
+/* ==========================================================================
+   FiFlow V2 — Tabela de Transações Maximizada
+   ========================================================================== */
+.fiflow-tx-card {
+  padding: 20px;
+  min-width: 0;
+}
+
+.fiflow-tx-page .fiflow-tx-card {
+  padding: 20px;
+  min-width: 0;
+}
+
+@media (min-width: 1280px) {
+  .fiflow-tx-page.fiflow-tx-main {
+    padding-left: 24px;
+    padding-right: 24px;
+  }
+}
+
+.fiflow-tx-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.fiflow-tx-table tr:first-child td {
+  padding-top: 14px;
+  padding-bottom: 14px;
+  vertical-align: middle;
+}
+
+.fiflow-tx-table tr:not(:first-child) td {
+  padding-top: 13px;
+  padding-bottom: 13px;
+  vertical-align: middle;
+}
+
+.fiflow-tx-col-check {
+  width: 34px;
+  padding-left: 0;
+  padding-right: 8px;
+  text-align: left;
+}
+
+.fiflow-tx-col-desc {
+  width: auto;
+  min-width: 260px;
+  padding-left: 4px;
+  padding-right: 16px;
+}
+
+@media (min-width: 1280px) {
+  .fiflow-tx-page .fiflow-tx-col-desc {
+    min-width: 340px;
+  }
+}
+
+.fiflow-tx-desc-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.fiflow-tx-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: #FFFFFF;
+}
+
+.fiflow-tx-desc-body {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+}
+
+.fiflow-tx-desc-title {
+  display: block;
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.fiflow-tx-subtitle {
+  display: block;
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.fiflow-tx-col-cat {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 12px;
+}
+
+.fiflow-tx-col-date {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fiflow-tx-col-val {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.fiflow-tx-col-actions {
+  width: 1%;
+  white-space: nowrap;
+  padding-left: 12px;
+  padding-right: 0;
+  text-align: right;
+}
+
+/* Seção Minha Carteira abaixo da tabela maximizada em transaction.html */
+.fiflow-tx-wallet-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.fiflow-tx-wallet-card-col {
+  width: 100%;
+  min-width: 0;
+  max-width: 340px;
+  margin: 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .fiflow-tx-wallet-grid {
+    grid-template-columns: minmax(290px, 340px) minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .fiflow-tx-wallet-grid #fiflow-wallet-accounts-summary {
+    margin-top: 0;
+  }
+
+  .fiflow-tx-wallet-grid #fiflow-wallet-accounts-group {
+    margin-top: 0;
+    padding-top: 0;
+  }
+}
+
+/* ==========================================================================
+   FiFlow V2 — Skeleton Neutro dos Cartões, Agrupamento Retrátil e Alinhamento
+   ========================================================================== */
+@keyframes fiflowSkeletonPulse {
+  0%, 100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.fiflow-card--skeleton {
+  background: linear-gradient(135deg, #F1F5F9 0%, #E2E8F0 100%);
+  border: 1px solid #E2E8F0;
+  color: #64748B;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+.fiflow-card--skeleton::before,
+.fiflow-card--skeleton::after {
+  display: none;
+}
+
+.dark .fiflow-card--skeleton {
+  background: linear-gradient(135deg, #23262B 0%, #1B1E23 100%);
+  border-color: #2E333B;
+  color: #94A3B8;
+  box-shadow: none;
+}
+
+.fiflow-card-skeleton-bar {
+  display: block;
+  border-radius: 9999px;
+  background: rgba(100, 116, 139, 0.22);
+  animation: fiflowSkeletonPulse 1.5s ease-in-out infinite;
+}
+
+.dark .fiflow-card-skeleton-bar {
+  background: rgba(148, 163, 184, 0.2);
+}
+
+.fiflow-wallet-box[data-fiflow-wallet-align="kpi"] {
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.fiflow-wallet-mini-kpis {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+  width: 100%;
+}
+
+.fiflow-wallet-mini-tile {
+  border-radius: 10px;
+  background: #F7FAFC;
+  border: 1px solid #EDF2F7;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dark .fiflow-wallet-mini-tile {
+  background: #23262B;
+  border-color: #2A313C;
+}
+
+.fiflow-wallet-mini-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: #718096;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark .fiflow-wallet-mini-label {
+  color: #A0AEC0;
+}
+
+.fiflow-wallet-mini-val {
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #1A202C;
+  line-height: 1.3;
+}
+
+.dark .fiflow-wallet-mini-val {
+  color: #FFFFFF;
+}
+
+.fiflow-wallet-box[data-fiflow-wallet-align="kpi"] .my-wallet {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+@media (max-width: 1535px) {
+  .fiflow-wallet-box[data-fiflow-wallet-align="kpi"] .fiflow-wallet-card-holder {
+    max-width: 340px;
+    width: 100%;
+    margin: 0 auto;
+  }
+}
+
+.fiflow-wallet-accounts-group {
+  margin-top: 10px;
+  width: 100%;
+}
+
+.fiflow-wallet-box[data-fiflow-wallet-align="kpi"] .fiflow-wallet-accounts-group.is-collapsed {
+  margin-top: auto;
+  padding-top: 10px;
+}
+
+.fiflow-wallet-accounts-toggle {
+  width: 100%;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #F7FAFC;
+  border: 1px solid #E2E8F0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.fiflow-wallet-accounts-toggle:hover {
+  background: rgba(34, 197, 94, 0.08);
+  border-color: rgba(34, 197, 94, 0.4);
+  color: #0F172A;
+}
+
+.fiflow-wallet-accounts-toggle:focus-visible {
+  outline: 2px solid #22C55E;
+  outline-offset: 2px;
+}
+
+.dark .fiflow-wallet-accounts-toggle {
+  background: #23262B;
+  border-color: #323741;
+  color: #E2E8F0;
+}
+
+.dark .fiflow-wallet-accounts-toggle:hover {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #FFFFFF;
+}
+
+.fiflow-wallet-accounts-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.fiflow-wallet-accounts-dots {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.fiflow-wallet-accounts-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  border: 1.5px solid #FFFFFF;
+}
+
+.dark .fiflow-wallet-accounts-dot {
+  border-color: #23262B;
+}
+
+.fiflow-wallet-accounts-dot + .fiflow-wallet-accounts-dot {
+  margin-left: -3px;
+}
+
+.fiflow-wallet-accounts-toggle-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: #16A34A;
+}
+
+.dark .fiflow-wallet-accounts-toggle-right {
+  color: #22C55E;
+}
+
+.fiflow-wallet-accounts-chevron {
+  transition: transform 0.22s ease;
+}
+
+.fiflow-wallet-accounts-group:not(.is-collapsed) .fiflow-wallet-accounts-chevron {
+  transform: rotate(180deg);
+}
+
+.fiflow-wallet-accounts-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  margin-top: 0;
+  pointer-events: none;
+  transition: grid-template-rows 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, margin-top 0.24s ease;
+}
+
+.fiflow-wallet-accounts-group:not(.is-collapsed) .fiflow-wallet-accounts-collapse {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+
+.fiflow-wallet-accounts-collapse > #fiflow-wallet-accounts-summary {
+  overflow: hidden;
+  min-height: 0;
+  margin-top: 0;
+}
+
+/* ==========================================================================
+   FiFlow V2 — Box Copiloto IA (Canto Direito Inferior)
+   ========================================================================== */
+.fiflow-right-rail {
+  gap: 24px;
+}
+
+@media (min-width: 1024px) and (max-width: 1535px) {
+  .fiflow-right-rail {
+    flex-direction: row !important;
+    align-items: stretch;
+  }
+
+  .fiflow-right-rail .fiflow-wallet-box {
+    width: 360px !important;
+    flex-shrink: 0;
+    margin-bottom: 0 !important;
+  }
+
+  .fiflow-right-rail .fiflow-ai-card {
+    flex: 1 1 0%;
+    min-width: 0;
+    height: 460px;
+  }
+}
+
+.fiflow-ai-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-height: 440px;
+  padding: 0;
+  box-sizing: border-box;
+  transition: box-shadow 0.22s ease;
+}
+
+.fiflow-ai-backdrop[hidden],
+.fiflow-ai-toast[hidden] {
+  display: none !important;
+}
+
+.fiflow-ai-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9990;
+  background: rgba(9, 9, 11, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.fiflow-ai-card--expanded {
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  width: min(940px, 94vw) !important;
+  height: min(86vh, 760px) !important;
+  max-height: 86vh !important;
+  z-index: 9995 !important;
+  border-radius: 16px !important;
+  box-shadow: 0 28px 75px -18px rgba(0, 0, 0, 0.55) !important;
+}
+
+.fiflow-ai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #EDF2F7;
+  flex-shrink: 0;
+}
+
+.dark .fiflow-ai-header {
+  border-bottom-color: #27272A;
+}
+
+.fiflow-ai-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.fiflow-ai-expand-btn {
+  padding: 0 8px !important;
+}
+
+.fiflow-ai-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #EDF2F7;
+  background: #FAFBFD;
+  flex-shrink: 0;
+}
+
+.dark .fiflow-ai-toolbar {
+  background: #141418;
+  border-bottom-color: #27272A;
+}
+
+.fiflow-ai-model-wrap {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.fiflow-ai-model-select {
+  width: 100%;
+  max-width: 196px;
+  height: 28px;
+  padding: 0 24px 0 9px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background-color: #FFFFFF;
+  color: #1E293B;
+  font-size: 11px;
+  font-weight: 600;
+  outline: none;
+  cursor: pointer;
+  text-overflow: ellipsis;
+}
+
+.fiflow-ai-model-select:focus {
+  border-color: #22C55E;
+}
+
+.dark .fiflow-ai-model-select {
+  background-color: #18181C;
+  border-color: #27272A;
+  color: #E4E4E7;
+}
+
+.fiflow-ai-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background: #F1F5F9;
+  flex-shrink: 0;
+}
+
+.dark .fiflow-ai-mode-switch {
+  background: #18181C;
+  border-color: #27272A;
+}
+
+.fiflow-ai-mode-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 9px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #64748B;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.fiflow-ai-mode-btn:hover {
+  color: #0F172A;
+}
+
+.dark .fiflow-ai-mode-btn {
+  color: #A1A1AA;
+}
+
+.dark .fiflow-ai-mode-btn:hover {
+  color: #F4F4F5;
+}
+
+.fiflow-ai-mode-btn.is-active {
+  background: #FFFFFF;
+  color: #16A34A;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.dark .fiflow-ai-mode-btn.is-active {
+  background: #27272A;
+  color: #34D399;
+}
+
+.fiflow-ai-mode-btn[data-mode="agent"].is-active {
+  color: #0284C7;
+}
+
+.dark .fiflow-ai-mode-btn[data-mode="agent"].is-active {
+  color: #38BDF8;
+}
+
+.fiflow-ai-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.fiflow-ai-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #FFFFFF;
+  background: linear-gradient(135deg, #22C55E 0%, #0D9488 100%);
+  box-shadow: 0 6px 14px -6px rgba(34, 197, 94, 0.55);
+}
+
+.fiflow-ai-title-wrap {
+  min-width: 0;
+}
+
+.fiflow-ai-title-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.fiflow-ai-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.fiflow-ai-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #16A34A;
+  background: rgba(34, 197, 94, 0.12);
+}
+
+.dark .fiflow-ai-status-pill {
+  color: #4ADE80;
+  background: rgba(34, 197, 94, 0.16);
+}
+
+.fiflow-ai-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #22C55E;
+}
+
+.fiflow-ai-subtitle {
+  margin: 2px 0 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: #718096;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark .fiflow-ai-subtitle {
+  color: #94A3B8;
+}
+
+.fiflow-ai-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.fiflow-ai-clear-btn:hover {
+  background: #EDF2F7;
+  color: #0F172A;
+}
+
+.dark .fiflow-ai-clear-btn {
+  border-color: #323741;
+  background: #23262B;
+  color: #CBD5E1;
+}
+
+.dark .fiflow-ai-clear-btn:hover {
+  background: #2A2E35;
+  color: #FFFFFF;
+}
+
+.fiflow-ai-messages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.fiflow-ai-messages::-webkit-scrollbar {
+  width: 5px;
+}
+
+.fiflow-ai-messages::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+.fiflow-ai-msg {
+  display: flex;
+  flex-direction: column;
+  max-width: 92%;
+}
+
+.fiflow-ai-msg--user {
+  align-self: flex-end;
+  align-items: flex-end;
+}
+
+.fiflow-ai-msg--assistant {
+  align-self: flex-start;
+  align-items: flex-start;
+  width: 100%;
+  max-width: 100%;
+}
+
+.fiflow-ai-bubble {
+  border-radius: 13px;
+  padding: 10px 13px;
+  font-size: 12.5px;
+  line-height: 1.48;
+  word-break: break-word;
+}
+
+.fiflow-ai-msg--user .fiflow-ai-bubble {
+  background: #0F172A;
+  color: #FFFFFF;
+  border-bottom-right-radius: 4px;
+}
+
+.dark .fiflow-ai-msg--user .fiflow-ai-bubble {
+  background: #22C55E;
+  color: #09140E;
+  font-weight: 600;
+}
+
+.fiflow-ai-msg--assistant .fiflow-ai-bubble {
+  background: #F4F7FA;
+  color: #1E293B;
+  border: 1px solid #E2E8F0;
+  border-bottom-left-radius: 4px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.dark .fiflow-ai-msg--assistant .fiflow-ai-bubble {
+  background: #23262B;
+  color: #E2E8F0;
+  border-color: #2E333B;
+}
+
+.fiflow-ai-p {
+  margin: 0 0 6px;
+}
+
+.fiflow-ai-p:last-child {
+  margin-bottom: 0;
+}
+
+.fiflow-ai-list {
+  margin: 4px 0 6px;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.fiflow-ai-list:last-child {
+  margin-bottom: 0;
+}
+
+.fiflow-ai-inline-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 11px;
+  background: rgba(15, 23, 42, 0.08);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.dark .fiflow-ai-inline-code {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.fiflow-ai-time {
+  margin-top: 3px;
+  font-size: 10px;
+  color: #94A3B8;
+  padding-inline: 2px;
+}
+
+.fiflow-ai-action-card {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  margin-bottom: 6px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  box-sizing: border-box;
+}
+
+.dark .fiflow-ai-action-card {
+  background: rgba(34, 197, 94, 0.14);
+  border-color: rgba(34, 197, 94, 0.45);
+}
+
+.fiflow-ai-action-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #22C55E;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.fiflow-ai-action-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.fiflow-ai-action-title {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #15803D;
+  line-height: 1.3;
+}
+
+.dark .fiflow-ai-action-title {
+  color: #4ADE80;
+}
+
+.fiflow-ai-action-sub {
+  font-size: 11px;
+  color: #475569;
+  margin-top: 1px;
+  line-height: 1.3;
+}
+
+.dark .fiflow-ai-action-sub {
+  color: #CBD5E1;
+}
+
+.fiflow-ai-quick-chips {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  padding: 8px 14px 4px;
+  overflow-x: auto;
+  flex-shrink: 0;
+  border-top: 1px solid #F1F5F9;
+}
+
+.fiflow-ai-quick-chips::-webkit-scrollbar {
+  height: 0;
+}
+
+.dark .fiflow-ai-quick-chips {
+  border-top-color: #262A31;
+}
+
+.fiflow-ai-chip {
+  flex-shrink: 0;
+  padding: 5px 10px;
+  border-radius: 9999px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.fiflow-ai-chip:hover {
+  background: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #16A34A;
+}
+
+.dark .fiflow-ai-chip {
+  border-color: #323741;
+  background: #23262B;
+  color: #CBD5E1;
+}
+
+.dark .fiflow-ai-chip:hover {
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.5);
+  color: #4ADE80;
+}
+
+.fiflow-ai-composer {
+  padding: 8px 14px 12px;
+  flex-shrink: 0;
+}
+
+.fiflow-ai-input-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-radius: 12px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
+}
+
+.fiflow-ai-input-row:focus-within {
+  border-color: #22C55E;
+  background: #FFFFFF;
+}
+
+.dark .fiflow-ai-input-row {
+  border-color: #323741;
+  background: #23262B;
+}
+
+.dark .fiflow-ai-input-row:focus-within {
+  border-color: #22C55E;
+  background: #1D1F24;
+}
+
+.fiflow-ai-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+  resize: none;
+  background: transparent;
+  padding: 4px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #0F172A;
+  max-height: 84px;
+}
+
+.fiflow-ai-input::placeholder {
+  color: #94A3B8;
+}
+
+.dark .fiflow-ai-input {
+  color: #FFFFFF;
+}
+
+.fiflow-ai-send-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  border: none;
+  background: #22C55E;
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.18s ease, opacity 0.18s ease, transform 0.12s ease;
+}
+
+.fiflow-ai-send-btn:hover:not(:disabled) {
+  background: #16A34A;
+}
+
+.fiflow-ai-send-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.fiflow-ai-send-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.fiflow-ai-context-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  font-weight: 500;
+  color: #94A3B8;
+  margin-top: 6px;
+  padding-inline: 2px;
+}
+
+@keyframes fiflowAiDotBounce {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  40% {
+    transform: translateY(-4px);
+    opacity: 1;
+  }
+}
+
+.fiflow-ai-typing {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+  width: auto !important;
+  padding: 11px 14px !important;
+}
+
+.fiflow-ai-typing span {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #22C55E;
+  animation: fiflowAiDotBounce 1.1s infinite ease-in-out;
+}
+
+.fiflow-ai-typing span:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.fiflow-ai-typing span:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+/* Privacidade global (#privacy-toggle) também oculta cifras dentro do chat IA */
+.fiflow-privacy-hidden .fiflow-ai-money {
+  filter: blur(5px);
+  user-select: none;
+}
+
+/* Raciocínio / Consulta SQL colapsável (Generative UI) */
+.fiflow-ai-trace {
+  width: 100%;
+  margin-bottom: 6px;
+  border-radius: 10px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.dark .fiflow-ai-trace {
+  background: #111114;
+  border-color: #27272A;
+}
+
+.fiflow-ai-trace summary {
+  list-style: none;
+  cursor: pointer;
+  padding: 7px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #475569;
+  user-select: none;
+}
+
+.fiflow-ai-trace summary::-webkit-details-marker {
+  display: none;
+}
+
+.dark .fiflow-ai-trace summary {
+  color: #D4D4D8;
+}
+
+.fiflow-ai-trace summary:hover {
+  background: rgba(148, 163, 184, 0.08);
+}
+
+.fiflow-ai-trace-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.fiflow-ai-trace-left span:last-child {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fiflow-ai-trace-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: #10B981;
+  flex-shrink: 0;
+}
+
+.fiflow-ai-trace-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  color: #64748B;
+}
+
+.dark .fiflow-ai-trace-meta {
+  color: #A1A1AA;
+}
+
+.fiflow-ai-trace-pre {
+  margin: 0;
+  padding: 8px 10px;
+  border-top: 1px solid #E2E8F0;
+  background: #0F172A;
+  color: #6EE7B7;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dark .fiflow-ai-trace-pre {
+  border-top-color: #27272A;
+  background: #09090B;
+}
+
+/* Container dos blocos Generative UI */
+.fiflow-gen-blocks {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 7px;
+  box-sizing: border-box;
+}
+
+/* 1. KPI Grid (3 cards compactos) */
+.fiflow-gen-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.fiflow-gen-kpi-card {
+  padding: 9px 10px;
+  border-radius: 11px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.dark .fiflow-gen-kpi-card {
+  background: #111114;
+  border-color: #27272A;
+}
+
+.fiflow-gen-kpi-label {
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark .fiflow-gen-kpi-label {
+  color: #A1A1AA;
+}
+
+.fiflow-gen-kpi-val {
+  margin-top: 3px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #0F172A;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fiflow-ai-card--expanded .fiflow-gen-kpi-val {
+  font-size: 16px;
+}
+
+.dark .fiflow-gen-kpi-val {
+  color: #FAFAFA;
+}
+
+.fiflow-gen-kpi-delta {
+  margin-top: 4px;
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 9999px;
+  font-size: 9.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: #F1F5F9;
+  color: #475569;
+}
+
+.dark .fiflow-gen-kpi-delta {
+  background: #18181C;
+  color: #CBD5E1;
+}
+
+.fiflow-gen-kpi-delta.tone-positive {
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+}
+
+.dark .fiflow-gen-kpi-delta.tone-positive {
+  background: rgba(16, 185, 129, 0.16);
+  color: #34D399;
+}
+
+.fiflow-gen-kpi-delta.tone-warning {
+  background: rgba(245, 158, 11, 0.14);
+  color: #D97706;
+}
+
+.dark .fiflow-gen-kpi-delta.tone-warning {
+  color: #FBBF24;
+}
+
+.fiflow-gen-kpi-delta.tone-negative {
+  background: rgba(239, 68, 68, 0.12);
+  color: #DC2626;
+}
+
+.dark .fiflow-gen-kpi-delta.tone-negative {
+  color: #F87171;
+}
+
+.fiflow-gen-kpi-delta.tone-info {
+  background: rgba(14, 165, 233, 0.12);
+  color: #0284C7;
+}
+
+.dark .fiflow-gen-kpi-delta.tone-info {
+  color: #38BDF8;
+}
+
+/* 2. Gráfico SVG Interativo Mensal (Receita vs. Despesas & Margem) */
+.fiflow-gen-chart-card,
+.fiflow-gen-bars-card,
+.fiflow-gen-gauge-card,
+.fiflow-gen-table-card,
+.fiflow-gen-code-card {
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.dark .fiflow-gen-chart-card,
+.dark .fiflow-gen-bars-card,
+.dark .fiflow-gen-gauge-card,
+.dark .fiflow-gen-table-card,
+.dark .fiflow-gen-code-card {
+  background: #111114;
+  border-color: #27272A;
+}
+
+.fiflow-gen-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.fiflow-gen-card-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0F172A;
+  margin: 0;
+}
+
+.dark .fiflow-gen-card-title {
+  color: #FAFAFA;
+}
+
+.fiflow-gen-card-sub {
+  font-size: 10.5px;
+  color: #64748B;
+  margin: 1px 0 0;
+}
+
+.dark .fiflow-gen-card-sub {
+  color: #A1A1AA;
+}
+
+.fiflow-gen-legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  color: #475569;
+}
+
+.dark .fiflow-gen-legend {
+  color: #CBD5E1;
+}
+
+.fiflow-gen-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.fiflow-gen-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.fiflow-gen-swatch-line {
+  width: 10px;
+  height: 2px;
+  display: inline-block;
+}
+
+.fiflow-gen-tooltip {
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  color: #334155;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10.5px;
+  margin-bottom: 8px;
+}
+
+.dark .fiflow-gen-tooltip {
+  background: #18181C;
+  border-color: #27272A;
+  color: #E4E4E7;
+}
+
+.dark .fiflow-gen-tooltip strong {
+  color: #FFFFFF;
+}
+
+.fiflow-gen-tooltip-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+}
+
+.fiflow-gen-svg-wrap {
+  width: 100%;
+  overflow: hidden;
+}
+
+.fiflow-gen-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+  user-select: none;
+}
+
+.fiflow-gen-bar-group {
+  cursor: pointer;
+  transition: opacity 0.16s ease, filter 0.16s ease;
+}
+
+.fiflow-gen-bar-group:hover {
+  filter: brightness(1.12);
+}
+
+.fiflow-gen-chart-actions {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #EDF2F7;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dark .fiflow-gen-chart-actions {
+  border-top-color: #27272A;
+}
+
+.fiflow-gen-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  border: 1px solid #E2E8F0;
+  background: #F8FAFC;
+  color: #334155;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.fiflow-gen-action-btn:hover {
+  border-color: #22C55E;
+  color: #16A34A;
+}
+
+.dark .fiflow-gen-action-btn {
+  background: #18181C;
+  border-color: #27272A;
+  color: #E4E4E7;
+}
+
+.dark .fiflow-gen-action-btn:hover {
+  border-color: #34D399;
+  color: #34D399;
+}
+
+.fiflow-gen-action-btn--accent {
+  background: rgba(16, 185, 129, 0.1);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #059669;
+}
+
+.dark .fiflow-gen-action-btn--accent {
+  color: #34D399;
+}
+
+/* 3. Barras por Categoria */
+.fiflow-gen-bars-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fiflow-gen-bar-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  margin-bottom: 3px;
+}
+
+.fiflow-gen-bar-name {
+  font-weight: 600;
+  color: #1E293B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark .fiflow-gen-bar-name {
+  color: #F4F4F5;
+}
+
+.fiflow-gen-bar-val {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.fiflow-gen-bar-track {
+  width: 100%;
+  height: 7px;
+  border-radius: 9999px;
+  background: #EDF2F7;
+  overflow: hidden;
+}
+
+.dark .fiflow-gen-bar-track {
+  background: #27272A;
+}
+
+.fiflow-gen-bar-fill {
+  height: 100%;
+  border-radius: 9999px;
+  transition: width 0.35s ease;
+}
+
+/* 4. Termômetro Gauge */
+.fiflow-gen-gauge-layout {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.fiflow-gen-gauge-ring {
+  position: relative;
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fiflow-gen-gauge-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.fiflow-gen-gauge-pct {
+  font-size: 15px;
+  font-weight: 700;
+  color: #0F172A;
+  line-height: 1.1;
+}
+
+.dark .fiflow-gen-gauge-pct {
+  color: #FFFFFF;
+}
+
+.fiflow-gen-gauge-tag {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.fiflow-gen-gauge-rows {
+  flex: 1 1 180px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fiflow-gen-gauge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.fiflow-gen-gauge-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.dark .fiflow-gen-gauge-row {
+  border-bottom-color: #27272A;
+}
+
+.dark .fiflow-gen-gauge-row strong {
+  color: #FAFAFA;
+}
+
+.dark .fiflow-gen-gauge-row span {
+  color: #A1A1AA !important;
+}
+
+/* 5. Tabelas Detalhadas */
+.fiflow-gen-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.fiflow-gen-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+  text-align: left;
+}
+
+.fiflow-gen-table th {
+  padding: 5px 6px;
+  font-weight: 600;
+  color: #64748B;
+  border-bottom: 1px solid #E2E8F0;
+  white-space: nowrap;
+}
+
+.dark .fiflow-gen-table th {
+  color: #A1A1AA;
+  border-bottom-color: #27272A;
+}
+
+.fiflow-gen-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #F1F5F9;
+  color: #1E293B;
+  vertical-align: top;
+}
+
+.dark .fiflow-gen-table td {
+  border-bottom-color: #1E1E24;
+  color: #E4E4E7;
+}
+
+.fiflow-gen-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* 6. Cards de Projeção */
+.fiflow-gen-proj-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.fiflow-gen-proj-card {
+  padding: 8px 9px;
+  border-radius: 10px;
+  background: #FFFFFF;
+  border: 1px solid rgba(14, 165, 233, 0.35);
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.dark .fiflow-gen-proj-card {
+  background: #111114;
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+/* 7. Bloco Código / Consulta */
+.fiflow-gen-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  margin: -11px -12px 0;
+  background: #F8FAFC;
+  border-bottom: 1px solid #E2E8F0;
+  font-size: 10.5px;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.dark .fiflow-gen-code-head {
+  background: #18181C;
+  border-bottom-color: #27272A;
+  color: #CBD5E1;
+}
+
+.fiflow-gen-code-pre {
+  margin: 8px 0 0;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 10.5px;
+  line-height: 1.45;
+  color: #0F766E;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dark .fiflow-gen-code-pre {
+  color: #6EE7B7;
+}
+
+/* Toast Flutuante no Chat */
+.fiflow-ai-toast {
+  position: absolute;
+  bottom: 94px;
+  right: 14px;
+  left: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid rgba(34, 197, 94, 0.5);
+  color: #F8FAFC;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: 0 12px 24px -8px rgba(0, 0, 0, 0.45);
+}
+
+.fiflow-ai-toast-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: #22C55E;
+  flex-shrink: 0;
+}
+
+/* Página Transações — Chat IA Flutuante (acompanha a rolagem da tabela) */
+.fiflow-sticky-body {
+  overflow-x: clip;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.fiflow-tx-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  width: 100%;
+}
+
+.fiflow-tx-main {
+  width: 100%;
+  min-width: 0;
+}
+
+.fiflow-tx-ai-rail {
+  width: 100%;
+}
+
+.fiflow-ai-card--sticky {
+  height: 540px;
+}
+
+@media (min-width: 1536px) {
+  .fiflow-tx-layout {
+    flex-direction: row;
+    align-items: stretch;
+    gap: 36px;
+  }
+
+  .fiflow-tx-main {
+    flex: 1 1 0%;
+    margin-bottom: 0 !important;
+  }
+
+  .fiflow-tx-ai-rail {
+    width: 400px;
+    flex-shrink: 0;
+    align-self: stretch;
+  }
+
+  .fiflow-ai-card--sticky:not(.fiflow-ai-card--expanded) {
+    position: sticky;
+    top: 124px;
+    height: calc(100vh - 148px);
+    max-height: 760px;
+    min-height: 480px;
+  }
+}
+
+/* Cards KPI da página Transações — alinhamento vertical e responsividade no layout 2-colunas (1536px–1799px) */
+#fiflow-tx-summary-row .fiflow-tx-kpi-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+#fiflow-tx-summary-row .fiflow-tx-kpi-head {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+@media (min-width: 1536px) and (max-width: 1799px) {
+  #fiflow-tx-summary-row {
+    gap: 16px;
+  }
+
+  #fiflow-tx-summary-row .fiflow-tx-kpi-card {
+    padding: 16px;
+  }
+
+  #fiflow-tx-summary-row .kpi-card-title {
+    font-size: 15px;
+    line-height: 1.25;
+  }
+
+  #fiflow-tx-summary-row p.text-3xl {
+    font-size: 24px;
+    line-height: 36px;
+  }
+}
+
+
+
+

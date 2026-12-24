@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <meta name="theme-color" content="#15803D" />
+  <script src="./assets/js/fiflow-home-init.js"></script>
+
+  <title>FiFlow — Controle Financeiro Pessoal com IA e Open Finance</title>
+  <meta name="description" content="Organize contas, cartões, faturas e metas na nuvem. Conecte bancos pelo Open Finance Brasil e conte com Assistente com IA. Comece grátis." />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <link rel="canonical" href="https://www.fiflow.com.br/" />
+  <link rel="alternate" hreflang="pt-BR" href="https://www.fiflow.com.br/" />
+  <link rel="alternate" hreflang="x-default" href="https://www.fiflow.com.br/" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://www.fiflow.com.br/" />
+  <meta property="og:site_name" content="FiFlow" />
+  <meta property="og:locale" content="pt_BR" />
+  <meta property="og:title" content="FiFlow — Controle Financeiro Pessoal com IA e Open Finance" />
+  <meta property="og:description" content="Comece grátis no plano Freemium (R$ 0,00), conecte até 3 bancos no Premium (R$ 9,90/mês no anual) ou libere até 6 bancos, Assistente com IA e 4 Simuladores no Pro (R$ 16,58/mês no anual)." />
+  <meta property="og:image" content="https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.png" />
+  <meta property="og:image:width" content="1440" />
+  <meta property="og:image:height" content="900" />
+  <meta property="og:image:alt" content="Painel principal do FiFlow exibindo receitas, despesas, economia e Assistente com IA" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="FiFlow — Controle Financeiro Pessoal com IA e Open Finance" />
+  <meta name="twitter:description" content="Reúna contas, cartões e faturas com segurança na nuvem, conexão automática com bancos, inflação e juros em tempo real e Assistente Financeiro com IA." />
+  <meta name="twitter:image" content="https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.png" />
+
+  <link rel="icon" href="./assets/images/logo/logo-short-new.png" type="image/png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preload" as="image" href="./assets/images/dashboard/fiflow-dashboard-real.webp?v=2.81" type="image/webp" fetchpriority="high" />
+  <link href="./assets/css/output.css" rel="stylesheet" />
+  <link href="./assets/css/swiper-bundle.min.css" rel="stylesheet" />
+  <link href="./assets/css/aos.css" rel="stylesheet" />
+  <link rel="stylesheet" href="./assets/css/style.css" />
+  <link rel="stylesheet" href="./assets/css/home-unified.css?v=2.80" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://www.fiflow.com.br/#organization",
+        "name": "FiFlow",
+        "alternateName": "FiFlow Finanças",
+        "url": "https://www.fiflow.com.br/",
+        "description": "FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro.",
+        "disambiguatingDescription": "Plataforma brasileira de gestão e inteligência financeira pessoal e familiar (fiflow.com.br). Não tem relação com o ativo cosmético Fiflow, com Finfloow ou com sistemas de pedágio Free Flow.",
+        "logo": {
+          "@type": "ImageObject",
+          "url": "https://www.fiflow.com.br/assets/images/logo/logo-short-new.png"
+        },
+        "email": "suporte@fiflow.com.br",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "contactType": "customer support",
+          "email": "suporte@fiflow.com.br",
+          "availableLanguage": "Portuguese"
+        },
+        "areaServed": "BR"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://www.fiflow.com.br/#website",
+        "url": "https://www.fiflow.com.br/",
+        "name": "FiFlow — Gestão e Inteligência Financeira Pessoal e Familiar",
+        "publisher": { "@id": "https://www.fiflow.com.br/#organization" },
+        "datePublished": "2026-10-01",
+        "dateModified": "2026-12-20",
+        "inLanguage": "pt-BR"
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://www.fiflow.com.br/#software",
+        "name": "FiFlow — Gestão Financeira Pessoal e Familiar",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web, iOS, Android, macOS, Windows",
+        "softwareVersion": "2.80",
+        "inLanguage": "pt-BR",
+        "datePublished": "2026-10-01",
+        "dateModified": "2026-12-20",
+        "url": "https://app.fiflow.com.br/",
+        "screenshot": "https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.webp",
+        "description": "FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro.",
+        "disambiguatingDescription": "Software brasileiro de finanças pessoais e familiares com Open Finance Brasil via Pluggy e Assistente com IA.",
+        "featureList": [
+          "Conexão automática via Open Finance Brasil regulado pelo Banco Central",
+          "Importação de extratos bancários OFX e CSV",
+          "Controle de cartões de crédito, faturas e orçamentos por categoria",
+          "Acompanhamento de IPCA, Selic e CDI em tempo real",
+          "Assistente Financeiro com Inteligência Artificial",
+          "4 Simuladores de Dinheiro e Patrimônio"
+        ],
+        "offers": [
+          {
+            "@type": "Offer",
+            "name": "Plano Freemium",
+            "price": "0.00",
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock",
+            "url": "https://www.fiflow.com.br/#planos"
+          },
+          {
+            "@type": "Offer",
+            "name": "Plano Premium",
+            "price": "9.90",
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock",
+            "url": "https://www.fiflow.com.br/#planos"
+          },
+          {
+            "@type": "Offer",
+            "name": "Plano Pro",
+            "price": "16.58",
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock",
+            "url": "https://www.fiflow.com.br/#planos"
+          }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Início",
+            "item": "https://www.fiflow.com.br/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Plataforma FiFlow",
+            "item": "https://app.fiflow.com.br/"
+          }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://www.fiflow.com.br/#faq-schema",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "O FiFlow é seguro para conectar meus bancos?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sim. A conexão usa exclusivamente o Open Finance Brasil regulado pelo Banco Central, apenas para leitura dos dados — o FiFlow nunca movimenta seu dinheiro e todo o tráfego é protegido por criptografia HTTPS/TLS e regras da LGPD."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Por que preciso conectar minha conta gratuita do Pluggy para o Open Finance?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Porque usando sua conta gratuita do Pluggy você se conecta diretamente à infraestrutura oficial do Open Finance Brasil sem intermediários encarecendo a assinatura. Isso permite manter o FiFlow a partir de R$ 9,90/mês com controle total das suas permissões bancárias — e você configura em menos de 2 minutos com nosso guia passo a passo dentro do app."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Onde ficam guardadas as minhas informações financeiras?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Seus lançamentos ficam salvos na nossa nuvem protegida com criptografia de nível bancário e acesso exclusivo da sua conta, sempre sincronizados entre celular e computador."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "O que acontece se minha assinatura terminar ou eu voltar para o plano gratuito?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sua conta passa automaticamente para o plano Freemium gratuito com total segurança, mantendo 100% do seu histórico e dos seus lançamentos guardados sem apagar nada."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Quantos bancos e cartões posso conectar no automático?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No plano Premium você pode conectar até 3 bancos ou cartões ativos ao mesmo tempo pelo Open Finance do Banco Central. No plano Pro esse limite sobe para até 6 bancos ou cartões conectados."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Como funciona o Assistente Financeiro com IA do Plano Pro?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "O Plano Pro já inclui até 100 perguntas por mês no Assistente Financeiro para tirar dúvidas sobre seus gastos, encontrar cobranças repetidas e simular cenários. Se preferir uso ilimitado, você pode conectar sua própria conta de IA diretamente nas configurações."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Quando posso usar os créditos que ganhei no Indique e Ganhe?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Assim que seu amigo confirma a primeira cobrança paga, os créditos ficam pendentes e são liberados 8 dias após o pagamento para respeitar o prazo legal de garantia de 7 dias. Você pode acumular até 6 meses grátis por ano ou migrar para o programa de parceiros ao atingir o limite."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+
+<body class="ff-home-root">
+  <a href="#main-content" class="ff-skip-link">Ir para o conteúdo principal</a>
+
+  <!-- Header Mobile + Desktop -->
+  <header class="ff-header">
+    <div class="ff-header-mobile">
+      <div class="overlay"></div>
+      <div class="ff-header-mobile-bar">
+        <a href="#hero" class="ff-brand ff-touch">
+          <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow Logo" width="32" height="32" />
+          <span class="ff-brand-text">Fi<span class="ff-brand-text--accent">Flow</span></span>
+        </a>
+        <button type="button" aria-label="Alternar menu de navegação" class="m-menu-btn ff-touch">
+          <img src="./assets/images/icon/bars-solid.svg" alt="" class="bars block" width="22" height="22" />
+          <img src="./assets/images/icon/xmark-solid.svg" alt="" class="xmark hidden" width="22" height="22" />
+        </button>
+      </div>
+
+      <nav aria-label="Menu Mobile" class="m-menu -left-[100%]">
+        <a href="#diferenciais">Benefícios</a>
+        <a href="#funcionalidades">Como Funciona</a>
+        <a href="#planos">Planos</a>
+        <a href="#indique">Indique e Ganhe</a>
+        <a href="#faq">Dúvidas</a>
+        <div class="ff-mobile-menu-ctas">
+          <a href="https://app.fiflow.com.br/signin.html" class="ff-btn-outline ff-btn-full">Entrar</a>
+          <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" class="ff-btn-primary ff-btn-full">Começar Grátis</a>
+        </div>
+      </nav>
+    </div>
+
+    <div class="ff-header-desktop">
+      <div class="ff-header-desktop-inner">
+        <a href="#hero" class="ff-brand">
+          <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow Logo" width="38" height="38" />
+          <span class="ff-brand-text">Fi<span class="ff-brand-text--accent">Flow</span></span>
+        </a>
+        <nav aria-label="Navegação Principal" class="ff-nav">
+          <a href="#diferenciais">Benefícios</a>
+          <a href="#funcionalidades">Como Funciona</a>
+          <a href="#planos">Planos</a>
+          <a href="#indique">Indique e Ganhe</a>
+          <a href="#faq">Dúvidas</a>
+        </nav>
+        <div class="ff-header-actions">
+          <a href="https://app.fiflow.com.br/signin.html" class="ff-btn-outline">Entrar</a>
+          <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" data-magnetic class="ff-btn-primary">Começar Grátis</a>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Hero Section com todas as 21 formas animadas originais + Framer Motion -->
+    <section id="hero" class="ff-hero" data-aos="fade-up">
+      <div class="ff-hero-inner">
+        <div class="overFlowHidden moving-element" aria-hidden="true">
+          <img class="absolute right-[2%] top-[6%] z-10" src="./assets/images/shape/path.svg" alt=""  width="26" height="26"  loading="lazy" />
+          <img class="absolute left-[3%] top-[6%] z-10" src="./assets/images/shape/path0.svg" alt=""  width="21" height="13"  loading="lazy" />
+          <img class="absolute left-[1%] top-[16%] z-10" src="./assets/images/shape/path1.svg" alt=""  width="21" height="21"  loading="lazy" />
+          <img class="absolute left-[7%] top-[16.5%] z-10" src="./assets/images/shape/group5.svg" alt=""  width="29" height="29"  loading="lazy" />
+          <img class="absolute right-[5%] top-[17.5%] z-10" src="./assets/images/shape/path38.svg" alt=""  width="13" height="16"  loading="lazy" />
+          <img class="absolute right-[1%] top-[18.5%] z-10" src="./assets/images/shape/path2.svg" alt=""  width="26" height="10"  loading="lazy" />
+          <img class="absolute left-[4%] top-[26.5%] z-10" src="./assets/images/shape/path3.svg" alt=""  width="23" height="23"  loading="lazy" />
+          <img class="absolute right-[14%] top-[31.5%] z-10" src="./assets/images/shape/path4.svg" alt=""  width="13" height="13"  loading="lazy" />
+          <img class="absolute right-[2%] top-[43.5%] z-10" src="./assets/images/shape/path5.svg" alt=""  width="24" height="24"  loading="lazy" />
+          <img class="absolute right-[4%] top-[49.7%] z-10" src="./assets/images/shape/path7.svg" alt=""  width="15" height="15"  loading="lazy" />
+          <img class="absolute right-[6%] top-[50.5%] z-10" src="./assets/images/shape/path40.svg" alt=""  width="50" height="67"  loading="lazy" />
+          <img class="absolute right-[9%] top-[55.2%] z-10" src="./assets/images/shape/path3.svg" alt=""  width="23" height="23"  loading="lazy" />
+          <img class="absolute right-[12%] top-[51.5%] z-10" src="./assets/images/shape/path9.svg" alt=""  width="18" height="18"  loading="lazy" />
+          <img class="absolute right-[2%] top-[58%] z-10" src="./assets/images/shape/group5.svg" alt=""  width="29" height="29"  loading="lazy" />
+          <img class="absolute right-[3%] top-[64%] z-10" src="./assets/images/shape/path8.svg" alt=""  width="16" height="16"  loading="lazy" />
+          <img class="absolute bottom-[13.5%] left-[5%] z-10" src="./assets/images/shape/path11.svg" alt=""  width="28" height="27"  loading="lazy" />
+          <img class="absolute bottom-[23.2%] left-[3%] z-10" src="./assets/images/shape/path7.svg" alt=""  width="15" height="15"  loading="lazy" />
+          <img class="absolute bottom-[20.2%] left-[1%] z-10" src="./assets/images/shape/group5.svg" alt=""  width="29" height="29"  loading="lazy" />
+          <img class="absolute bottom-[23.6%] left-[2%] z-10 -rotate-[80deg]" src="./assets/images/shape/path40.svg" alt=""  width="50" height="67"  loading="lazy" />
+          <img class="absolute bottom-[27%] left-[1%] z-10" src="./assets/images/shape/path10.svg" alt=""  width="20" height="20"  loading="lazy" />
+          <img class="absolute bottom-[33.5%] left-[4%] z-10" src="./assets/images/shape/path10.svg" alt=""  width="20" height="20"  loading="lazy" />
+        </div>
+
+        <div class="ff-hero-content">
+          <div data-motion-hero class="ff-badge">
+            <span class="ff-badge-dot" aria-hidden="true"></span>
+            <span>Open Finance Brasil • Nuvem Segura • Assistente com IA</span>
+          </div>
+
+          <h1 data-motion-hero class="ff-hero-title">
+            <span class="ff-hero-underline-word">
+              <img class="ff-hero-underline-img" src="./assets/images/shape/fill3.svg" alt=""  width="235" height="23"  loading="lazy" />Clareza
+            </span>
+            Financeira
+            <span class="ff-hero-highlight">Inteligente</span>
+            para o seu dinheiro
+          </h1>
+
+          <p data-motion-hero class="ff-hero-subtitle">
+            Junte suas contas, cartões e faturas em um só lugar. Conecte seus bancos no automático e tome decisões melhores com ajuda de IA.
+          </p>
+
+          <div data-motion-hero class="ff-hero-ctas">
+            <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" data-magnetic class="ff-btn-primary">Começar Grátis (R$ 0)</a>
+            <a href="#planos" data-magnetic class="ff-btn-outline">Ver Planos e Preços</a>
+          </div>
+        </div>
+
+        <!-- Vitrine Interativa no Hero (3 visões essenciais) -->
+        <div class="ff-showcase-wrap">
+          <div class="ff-showcase-card">
+            <div class="ff-showcase-toolbar">
+              <div class="ff-screen-tabs" role="tablist" aria-label="Telas principais do FiFlow">
+                <button type="button" data-screen-tab="dashboard" class="ff-screen-tab ff-screen-tab-active">Visão Geral</button>
+                <button type="button" data-screen-tab="openfinance" class="ff-screen-tab">Open Finance</button>
+                <button type="button" data-screen-tab="ai" class="ff-screen-tab">Assistente com IA</button>
+              </div>
+              <span class="ff-badge">Prévia do sistema</span>
+            </div>
+
+            <img id="heroRealSystemImg" width="1440" height="900" fetchpriority="high" decoding="async" class="ff-showcase-img" src="./assets/images/dashboard/fiflow-dashboard-real.webp?v=2.81" alt="Painel principal do FiFlow exibindo receitas, despesas, economia e Assistente com IA" />
+
+            <div class="ff-showcase-caption">
+              <div>
+                <div id="heroRealCaptionTitle" class="ff-showcase-caption-title">Painel Principal FiFlow</div>
+                <div id="heroRealCaptionDesc" class="ff-showcase-caption-desc">Veja saldo, receitas, despesas e alertas importantes em uma única tela.</div>
+              </div>
+              <a href="#planos" class="ff-btn-primary">Escolher Plano</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Resumo Executivo -->
+    <section class="ff-section ff-section--soft" aria-labelledby="geo-summary-heading">
+      <div class="ff-container">
+        <div class="ff-summary-card" style="background-color:#FFFFFF;">
+          <div class="ff-summary-head">
+            <h2 id="geo-summary-heading">O que é o FiFlow e como funciona?</h2>
+            <time datetime="2026-12-20" class="ff-summary-date">Atualizado em 20/12/2026</time>
+          </div>
+          <p class="ff-summary-text">
+            O <strong>FiFlow</strong> é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro. Comece grátis no <strong>Freemium (R$ 0,00)</strong>, conecte até 3 bancos via <a href="https://openfinancebrasil.org.br/" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-700 font-semibold text-emerald-800">Open Finance Brasil</a> (Pluggy) com dados do <a href="https://www.ibge.gov.br/" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-700 font-semibold text-emerald-800">IBGE</a> e <a href="https://www.bcb.gov.br/" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-700 font-semibold text-emerald-800">Banco Central</a> no <strong>Premium (R$ 9,90/mês no anual)</strong>, ou tenha 6 bancos, <strong>Assistente com IA</strong> e <strong>4 Simuladores</strong> no <strong>Pro (R$ 16,58/mês no anual)</strong>.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6 Benefícios (grid 3x2 limpo) -->
+    <section id="diferenciais" class="ff-section ff-section--white" data-aos="fade-up" data-aos-anchor-placement="top-bottom">
+      <div class="ff-container">
+        <div class="ff-section-head">
+          <h2>Sua vida financeira simples, segura e no controle</h2>
+          <p>Enxergue para onde vai cada centavo sem planilhas complicadas.</p>
+        </div>
+
+        <div data-motion-stagger class="ff-features-grid">
+          <article class="ff-feature-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
+            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
+            <div class="ff-feature-icon">
+              <img class="ff-icon-hover" src="./assets/images/features/friendlyW.svg" alt="" width="84" height="84"  loading="lazy" />
+              <img class="ff-icon-default" src="./assets/images/features/friendly.svg" alt="" width="84" height="84"  loading="lazy" />
+            </div>
+            <h3>Dados Protegidos na Nuvem</h3>
+            <p>Criptografia de nível bancário e acesso exclusivo seu no celular ou computador.</p>
+          </article>
+
+          <article class="ff-feature-card" data-aos="flip-right" data-aos-easing="ease-out-cubic">
+            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
+            <div class="ff-feature-icon">
+              <img class="ff-icon-hover" src="./assets/images/features/reactW.svg" alt="" width="84" height="84"  loading="lazy" />
+              <img class="ff-icon-default" src="./assets/images/features/react.svg" alt="" width="84" height="84"  loading="lazy" />
+            </div>
+            <h3>Bancos no Automático</h3>
+            <p>Conexão oficial pelo Open Finance do Banco Central, apenas leitura, sem movimentar seu dinheiro.</p>
+          </article>
+
+          <article class="ff-feature-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
+            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
+            <div class="ff-feature-icon">
+              <img class="ff-icon-hover" src="./assets/images/features/scienceW.svg" alt="" width="84" height="84"  loading="lazy" />
+              <img class="ff-icon-default" src="./assets/images/features/science.svg" alt="" width="84" height="84"  loading="lazy" />
+            </div>
+            <h3>Assistente com IA</h3>
+            <p>Tire dúvidas sobre gastos e ache cobranças repetidas (100 perguntas/mês ou ilimitado com sua IA).</p>
+          </article>
+
+          <article class="ff-feature-card" data-aos="flip-right" data-aos-easing="ease-out-cubic">
+            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
+            <div class="ff-feature-icon">
+              <img class="ff-icon-hover" src="./assets/images/features/appsRectangleW.svg" alt="" width="84" height="84"  loading="lazy" />
+              <img class="ff-icon-default" src="./assets/images/features/appsRectangle.svg" alt="" width="84" height="84"  loading="lazy" />
+            </div>
+            <h3>Inflação e Juros Reais</h3>
+            <p>IPCA, Selic e CDI em tempo real para você saber quanto seu dinheiro rende de verdade.</p>
+          </article>
+
+          <article class="ff-feature-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
+            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
+            <div class="ff-feature-icon">
+              <img class="ff-icon-hover" src="./assets/images/features/fontW.svg" alt="" width="84" height="84"  loading="lazy" />
+              <img class="ff-icon-default" src="./assets/images/features/font.svg" alt="" width="84" height="84"  loading="lazy" />
+            </div>
+            <h3>4 Simuladores Inteligentes</h3>
+            <p>Mapa de gastos, peso das dívidas, poder de compra e ganho real em um clique.</p>
+          </article>
+
+          <article class="ff-feature-card" data-aos="flip-right" data-aos-easing="ease-out-cubic">
+            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
+            <div class="ff-feature-icon">
+              <img class="ff-icon-hover" src="./assets/images/features/friendly2W.svg" alt="" width="84" height="84"  loading="lazy" />
+              <img class="ff-icon-default" src="./assets/images/features/friendly2.svg" alt="" width="84" height="84"  loading="lazy" />
+            </div>
+            <h3>Importação Rápida de Extratos</h3>
+            <p>Envie OFX ou CSV em segundos: até 200 lançamentos/mês grátis ou ilimitado nos planos pagos.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Banner Escuro -->
+    <section class="ff-section ff-section--soft" data-aos="fade-up" data-aos-easing="fade-down">
+      <div class="ff-container">
+        <div class="ff-dark-banner">
+          <img src="./assets/images/shape/rectangle.svg" alt="" class="ff-dark-banner-decor" aria-hidden="true"  width="701" height="586"  loading="lazy" />
+          <div class="ff-dark-banner-copy">
+            <h2>Seus bancos atualizados sozinhos, sem digitar nada</h2>
+            <p>
+              Contas, cartões, faturas e alertas de cobranças repetidas chegam automaticamente na sua conta protegida.
+            </p>
+            <div class="ff-dark-banner-actions">
+              <a href="./checkout.html?plan=premium" data-choose-plan="premium" data-magnetic class="ff-btn-primary">Conectar meus bancos</a>
+              <a href="./checkout.html?plan=pro" data-choose-plan="pro" class="ff-btn-outline-light">Conhecer Plano Pro</a>
+            </div>
+          </div>
+          <div class="ff-dark-banner-media">
+            <div class="ff-dark-banner-frame">
+              <img src="./assets/images/dashboard/fiflow-openfinance-real.webp?v=2.81" alt="Tela de conexões bancárias automáticas no FiFlow" width="1440" height="900" loading="lazy" decoding="async" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Transparência Open Finance via Pluggy (3 passos) -->
+    <section id="open-finance-pluggy" class="ff-section ff-section--soft" data-aos="fade-up">
+      <div class="ff-container">
+        <div class="ff-section-head">
+          <span class="ff-badge">Transparência FiFlow • Open Finance via Pluggy</span>
+          <h2>Por que o FiFlow custa a partir de R$ 9,90/mês?</h2>
+          <p>
+            Porque você conecta seus bancos usando sua conta gratuita do Pluggy (infraestrutura oficial do Open Finance Brasil). Sem intermediários encarecendo sua mensalidade, você paga só pela inteligência do FiFlow — e mantém controle total das suas conexões.
+          </p>
+        </div>
+
+        <div data-motion-stagger class="ff-ref-grid">
+          <div class="ff-ref-card">
+            <span class="ff-step-num" aria-hidden="true">1</span>
+            <h3>Crie sua conta grátis no Pluggy</h3>
+            <p>Leva menos de 1 minuto e é 100% gratuito. O Pluggy é o conector oficial de Open Finance usado pelos maiores apps financeiros do Brasil.</p>
+          </div>
+          <div class="ff-ref-card ff-ref-card--highlight">
+            <span class="ff-step-num" aria-hidden="true">2</span>
+            <h3>Autorize seus bancos (só leitura)</h3>
+            <p>Escolha seus bancos e cartões e aprove no app do próprio banco. O FiFlow nunca vê sua senha nem movimenta seu dinheiro.</p>
+          </div>
+          <div class="ff-ref-card">
+            <span class="ff-step-num" aria-hidden="true">3</span>
+            <h3>O FiFlow organiza tudo no automático</h3>
+            <p>Contas, faturas, parcelamentos e transferências entre bancos são consolidados sozinhos — com um guia passo a passo dentro do app.</p>
+          </div>
+        </div>
+
+        <p class="ff-pluggy-note">
+          Prefere começar sem conectar banco agora? No plano <strong>Freemium (R$ 0)</strong> você importa extratos OFX/CSV em segundos — e ativa o Pluggy em 2 minutos quando quiser.
+        </p>
+      </div>
+    </section>
+
+    <!-- Vitrine de Funcionalidades (2 blocos diretos) -->
+    <section id="funcionalidades" class="ff-section ff-section--white">
+      <div class="ff-container">
+        <div class="ff-section-head" data-aos="fade-up">
+          <h2>Como o FiFlow ajuda no seu dia a dia</h2>
+          <p>Do controle mensal das contas às decisões de longo prazo com inteligência artificial.</p>
+        </div>
+
+        <div class="ff-modules-stack">
+          <div class="ff-module-row">
+            <div class="ff-module-media" data-aos="fade-right">
+              <img src="./assets/images/dashboard/fiflow-budgets-real.webp?v=2.81" alt="Tela de Orçamentos por Categoria do FiFlow" width="1440" height="900" loading="lazy" decoding="async" />
+            </div>
+            <div class="ff-module-body" data-aos="fade-left">
+              <span class="ff-badge">Orçamentos, Faturas e Extratos</span>
+              <h3>Limites por categoria e contas sempre em dia</h3>
+              <p>
+                Defina tetos de gasto, veja suas faturas antes do vencimento e acompanhe tudo no computador ou celular.
+              </p>
+              <ul class="ff-check-list">
+                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span>Gráficos claros do que entrou, saiu e sobrou no mês</span></li>
+                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span>Cartões, limites e parcelamentos organizados em uma única tela</span></li>
+                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span>Importe extratos OFX/CSV em segundos (até 200 lançamentos/mês grátis)</span></li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="ff-module-row ff-module-row--reverse">
+            <div class="ff-module-body" data-aos="fade-right">
+              <span class="ff-badge">Plano Pro • Assistente com IA e Simuladores</span>
+              <h3>Um assistente que explica seus números de verdade</h3>
+              <p>
+                Use 100 perguntas/mês no Assistente incluído ou conecte sua própria conta de IA para conversar sem limites.
+              </p>
+              <ul class="ff-check-list">
+                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span><strong>Mapa de Gastos:</strong> veja o peso real de cada categoria na sua renda</span></li>
+                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span><strong>Termômetro de Dívidas:</strong> compare faturas e parcelas com seu saldo livre</span></li>
+                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span><strong>Poder de Compra e Ganho Real:</strong> acompanhe se seus investimentos vencem a inflação</span></li>
+              </ul>
+            </div>
+            <div class="ff-module-media" data-aos="fade-left">
+              <img src="./assets/images/dashboard/fiflow-ai-prolabore-real.webp?v=2.81" alt="Gráfico interativo de fluxo e Assistente com IA do FiFlow" width="1440" height="900" loading="lazy" decoding="async" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cenários Reais de Uso (substitui depoimentos ilustrativos com foco factual) -->
+    <section class="ff-section ff-section--soft">
+      <div class="ff-container">
+        <div class="ff-section-head">
+          <h2>O que você resolve logo na primeira semana</h2>
+          <p>Aplicação prática para a rotina de pessoas e famílias que querem sair do improviso.</p>
+        </div>
+
+        <div class="swiper trustSlider">
+          <div class="swiper-wrapper">
+            <div class="swiper-slide">
+              <div class="ff-testimonial-card">
+                <div>
+                  <span class="ff-badge">Contas e Casal</span>
+                  <p class="ff-testimonial-text" style="margin-top:14px;">Reúna contas correntes e cartões de bancos diferentes em um único painel, separando transferências entre contas próprias para não inflar gastos.</p>
+                </div>
+                <div class="ff-testimonial-author-row">
+                  <span class="ff-testimonial-author">Visão consolidada pessoal e familiar</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="swiper-slide">
+              <div class="ff-testimonial-card">
+                <div>
+                  <span class="ff-badge">Cartões e Parcelas</span>
+                  <p class="ff-testimonial-text" style="margin-top:14px;">Acompanhe faturas abertas, parcelas futuras e cobranças repetidas no cartão com alertas automáticos antes do fechamento do mês.</p>
+                </div>
+                <div class="ff-testimonial-author-row">
+                  <span class="ff-testimonial-author">Radar Financeiro e Assistente com IA</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="swiper-slide">
+              <div class="ff-testimonial-card">
+                <div>
+                  <span class="ff-badge">Inflação e Metas</span>
+                  <p class="ff-testimonial-text" style="margin-top:14px;">Compare seu patrimônio e suas reservas com IPCA (IBGE), Selic e CDI usando os 4 simuladores de dinheiro e poder de compra.</p>
+                </div>
+                <div class="ff-testimonial-author-row">
+                  <span class="ff-testimonial-author">4 Simuladores de Planejamento</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="trust-pagination swiper-pagination"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Planos e Preços -->
+    <section id="planos" class="ff-section ff-section--white">
+      <div class="ff-container">
+        <div class="ff-section-head">
+          <h2>Sem taxas escondidas. Escolha seu plano.</h2>
+          <p>
+            Preços de Lote Fundador porque você conecta sua conta gratuita do Pluggy — sem taxas escondidas e com 7 dias de garantia.
+          </p>
+          <div class="ff-cycle-toggle" role="group" aria-label="Alternar ciclo de cobrança">
+            <button type="button" data-home-cycle="monthly" aria-pressed="false" class="ff-cycle-btn">Mensal</button>
+            <button type="button" data-home-cycle="annual" aria-pressed="true" class="ff-cycle-btn ff-cycle-active">Anual (Economize 33%)</button>
+          </div>
+        </div>
+
+        <div data-motion-stagger class="ff-plans-grid">
+          <div class="ff-plan-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
+            <div>
+              <h3>Freemium</h3>
+              <p class="ff-plan-tagline">Gratuito para começar</p>
+              <hr class="ff-plan-divider" />
+              <div class="ff-tabular ff-plan-price">R$ 0,00</div>
+              <p class="ff-plan-sub">Grátis para sempre • Sem cartão de crédito</p>
+              <hr class="ff-plan-divider" />
+              <ul class="ff-plan-list">
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Lançamentos manuais ilimitados</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Importação de extratos do banco (até 200 lançamentos/mês)</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Painel principal com gráficos essenciais</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Seus dados protegidos na nuvem para acessar de qualquer lugar</span></li>
+                <li class="ff-plan-excluded"><img src="./assets/images/icon/remove-circle.svg" alt="" width="18" height="18"  loading="lazy" /><span>Conexão automática com bancos, inflação/juros e Assistente com IA</span></li>
+              </ul>
+            </div>
+            <div class="ff-plan-cta-wrap">
+              <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" class="ff-btn-outline">Ativar Freemium Grátis</a>
+            </div>
+          </div>
+
+          <div class="ff-plan-card" data-aos="fade-up">
+            <div>
+              <h3>Premium</h3>
+              <p class="ff-plan-tagline ff-plan-tagline--accent">Lote Fundador • Bancos no automático</p>
+              <hr class="ff-plan-divider" />
+              <div class="ff-tabular ff-plan-price"><span id="homePremiumPrice">R$ 9,90</span><span class="ff-plan-unit">/mês</span></div>
+              <p id="homePremiumSub" class="ff-plan-sub">Cobrança anual de R$ 118,80 (economize 33%)</p>
+              <hr class="ff-plan-divider" />
+              <ul class="ff-plan-list">
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Tudo do plano gratuito Freemium</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Importação ilimitada de extratos do banco</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Conexão automática com até 3 bancos ou cartões (Open Finance via Pluggy grátis)</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Inflação (IPCA) e juros (Selic e CDI) atualizados em tempo real</span></li>
+                <li class="ff-plan-excluded"><img src="./assets/images/icon/remove-circle.svg" alt="" width="18" height="18"  loading="lazy" /><span>Assistente com IA e 4 Simuladores (exclusivo Pro)</span></li>
+              </ul>
+            </div>
+            <div class="ff-plan-cta-wrap">
+              <a href="./checkout.html?plan=premium" data-choose-plan="premium" class="ff-btn-outline">Assinar Premium</a>
+            </div>
+          </div>
+
+          <div class="ff-plan-card ff-plan-card--pro" data-aos="flip-right" data-aos-easing="ease-out-cubic">
+            <div>
+              <span class="ff-plan-pill">Mais Completo</span>
+              <h3>Pro</h3>
+              <p class="ff-plan-tagline">Lote Fundador • IA + 4 Simuladores</p>
+              <hr class="ff-plan-divider" />
+              <div class="ff-tabular ff-plan-price"><span id="homeProPrice">R$ 16,58</span><span class="ff-plan-unit">/mês</span></div>
+              <p id="homeProSub" class="ff-plan-sub">Cobrança anual de R$ 199,00 (economize 33%)</p>
+              <hr class="ff-plan-divider" />
+              <ul class="ff-plan-list">
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Tudo do plano Premium + até 6 bancos ou cartões (Open Finance via Pluggy grátis)</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Assistente Financeiro com IA (100 perguntas/mês ou ilimitado com sua própria conta de IA)</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Alertas inteligentes de gastos e cobranças repetidas</span></li>
+                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>4 Simuladores: Mapa de Gastos, Termômetro de Dívidas, Poder de Compra e Ganho Real</span></li>
+              </ul>
+            </div>
+            <div class="ff-plan-cta-wrap">
+              <a href="./checkout.html?plan=pro" data-choose-plan="pro" data-magnetic class="ff-btn-primary">Assinar Plano Pro</a>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabela Comparativa -->
+        <div id="comparativo" class="ff-compare-box">
+          <h3>Compare os planos lado a lado</h3>
+          <table class="ff-compare-table">
+            <thead>
+              <tr>
+                <th>O que está incluído</th>
+                <th>Freemium (R$ 0)</th>
+                <th class="ff-col-premium">Premium (R$ 9,90/mês anual)</th>
+                <th>Pro (R$ 16,58/mês anual)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>Conta protegida na nuvem (celular e computador)</td><td>Incluso</td><td>Incluso</td><td>Incluso</td></tr>
+              <tr><td>Lançamentos manuais</td><td>Ilimitados</td><td>Ilimitados</td><td>Ilimitados</td></tr>
+              <tr><td>Importação de extratos do banco</td><td class="ff-tabular">Até 200 por mês</td><td>Ilimitada</td><td>Ilimitada</td></tr>
+              <tr><td>Conexão automática com bancos (Open Finance via Pluggy grátis)</td><td>—</td><td class="ff-tabular">Até 3 bancos/cartões</td><td class="ff-tabular">Até 6 bancos/cartões</td></tr>
+              <tr><td>Inflação e juros em tempo real (IPCA, Selic e CDI)</td><td>—</td><td>Inclusos</td><td>Inclusos</td></tr>
+              <tr><td>Assistente Financeiro com IA</td><td>—</td><td>—</td><td class="ff-tabular">100 perguntas/mês ou ilimitado com sua IA</td></tr>
+              <tr><td>Simuladores de Dinheiro e Patrimônio (4 módulos)</td><td>—</td><td>—</td><td>Mapa de Gastos, Dívidas, Poder de Compra e Ganho Real</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- Indique e Ganhe -->
+    <section id="indique" class="ff-section ff-section--soft" data-aos="fade-up">
+      <div class="ff-container">
+        <div class="ff-section-head">
+          <h2>Indique e Ganhe até 6 meses grátis por ano</h2>
+          <p>Seus amigos ganham 15 dias grátis (ou 50% de desconto na 1ª mensalidade) e você recebe créditos em reais direto na sua conta FiFlow.</p>
+        </div>
+        <div data-motion-stagger class="ff-ref-grid">
+          <div class="ff-ref-card">
+            <h3>Indicação no Plano Mensal</h3>
+            <p>Seu amigo assina o <strong>Premium Mensal</strong>: você ganha <strong>R$ 14,90</strong>. Ele assina o <strong>Pro Mensal</strong>: você ganha <strong>R$ 24,90</strong>.</p>
+          </div>
+          <div class="ff-ref-card ff-ref-card--highlight">
+            <h3>Recompensa em Dobro no Anual</h3>
+            <p>Seu amigo escolheu o plano anual? Você ganha o dobro: <strong>R$ 29,80</strong> no Premium Anual ou <strong>R$ 49,80</strong> no Pro Anual.</p>
+          </div>
+          <div class="ff-ref-card">
+            <h3>Uso Automático e Sem Burocracia</h3>
+            <p>Os créditos são liberados 8 dias após o pagamento (garantia de 7 dias). Quem está no gratuito ganha 30 dias grátis sem cartão; assinantes abatem na fatura (até 6 meses/ano).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ Interativo (5 perguntas sincronizadas com JSON-LD FAQPage) -->
+    <section id="faq" class="ff-section ff-section--white">
+      <div class="ff-container ff-container--narrow">
+        <div class="ff-section-head">
+          <h2>Perguntas Frequentes</h2>
+          <p>Respostas diretas para as dúvidas mais comuns antes de começar.</p>
+        </div>
+        <div class="ff-faq-list">
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="true" class="accordion-header">
+              <span class="ff-faq-question">1. O FiFlow é seguro para conectar meus bancos?</span>
+              <span class="accordion-icon rotate-180 transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body">
+              <p>Sim. A conexão usa exclusivamente o Open Finance Brasil regulado pelo Banco Central, apenas para leitura dos dados — o FiFlow nunca movimenta seu dinheiro e todo o tráfego é protegido por criptografia HTTPS/TLS e regras da LGPD.</p>
+            </div>
+          </div>
+
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="false" class="accordion-header">
+              <span class="ff-faq-question">2. Por que preciso conectar minha conta gratuita do Pluggy para o Open Finance?</span>
+              <span class="accordion-icon transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body hidden">
+              <p>Porque usando sua conta gratuita do Pluggy você se conecta diretamente à infraestrutura oficial do Open Finance Brasil sem intermediários encarecendo a assinatura. Isso permite manter o FiFlow a partir de R$ 9,90/mês com controle total das suas permissões bancárias — e você configura em menos de 2 minutos com nosso guia passo a passo dentro do app.</p>
+            </div>
+          </div>
+
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="false" class="accordion-header">
+              <span class="ff-faq-question">3. Onde ficam guardadas as minhas informações financeiras?</span>
+              <span class="accordion-icon transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body hidden">
+              <p>Seus lançamentos ficam salvos na nossa nuvem protegida com criptografia de nível bancário e acesso exclusivo da sua conta, sempre sincronizados entre celular e computador.</p>
+            </div>
+          </div>
+
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="false" class="accordion-header">
+              <span class="ff-faq-question">4. O que acontece se minha assinatura terminar ou eu voltar para o plano gratuito?</span>
+              <span class="accordion-icon transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body hidden">
+              <p>Sua conta passa automaticamente para o plano Freemium gratuito com total segurança, mantendo 100% do seu histórico e dos seus lançamentos guardados sem apagar nada.</p>
+            </div>
+          </div>
+
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="false" class="accordion-header">
+              <span class="ff-faq-question">5. Quantos bancos e cartões posso conectar no automático?</span>
+              <span class="accordion-icon transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body hidden">
+              <p>No plano Premium você pode conectar até 3 bancos ou cartões ativos ao mesmo tempo pelo Open Finance do Banco Central. No plano Pro esse limite sobe para até 6 bancos ou cartões conectados.</p>
+            </div>
+          </div>
+
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="false" class="accordion-header">
+              <span class="ff-faq-question">6. Como funciona o Assistente Financeiro com IA do Plano Pro?</span>
+              <span class="accordion-icon transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body hidden">
+              <p>O Plano Pro já inclui até 100 perguntas por mês no Assistente Financeiro para tirar dúvidas sobre seus gastos, encontrar cobranças repetidas e simular cenários. Se preferir uso ilimitado, você pode conectar sua própria conta de IA diretamente nas configurações.</p>
+            </div>
+          </div>
+
+          <div class="ff-faq-item">
+            <button type="button" aria-expanded="false" class="accordion-header">
+              <span class="ff-faq-question">7. Quando posso usar os créditos que ganhei no Indique e Ganhe?</span>
+              <span class="accordion-icon transition-all" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
+              </span>
+            </button>
+            <div class="accordion-body hidden">
+              <p>Assim que seu amigo confirma a primeira cobrança paga, os créditos ficam pendentes e são liberados 8 dias após o pagamento para respeitar o prazo legal de garantia de 7 dias. Você pode acumular até 6 meses grátis por ano ou migrar para o programa de parceiros ao atingir o limite.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="ff-footer">
+    <img src="./assets/images/footer/bg.png" alt="" class="ff-footer-bg" aria-hidden="true"  width="1776" height="502"  loading="lazy" />
+    <div class="ff-footer-grid">
+      <div class="ff-footer-brand">
+        <a href="#hero" class="ff-brand">
+          <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow" width="38" height="38"  loading="lazy" />
+          <span class="ff-brand-text">Fi<span class="ff-brand-text--footer-accent">Flow</span></span>
+        </a>
+        <p>
+          Controle financeiro pessoal simples e seguro na nuvem, com conexão automática aos seus bancos, Assistente com IA e simuladores para suas metas.
+        </p>
+      </div>
+
+      <div class="ff-footer-col">
+        <h3>Navegação</h3>
+        <div class="ff-footer-links">
+          <a href="https://www.fiflow.com.br/#diferenciais">Benefícios</a>
+          <a href="https://www.fiflow.com.br/#funcionalidades">Como Funciona</a>
+          <a href="https://www.fiflow.com.br/#planos">Planos e Preços</a>
+          <a href="https://www.fiflow.com.br/#comparativo">Comparar Planos</a>
+          <a href="https://www.fiflow.com.br/#indique">Indique e Ganhe</a>
+          <a href="https://www.fiflow.com.br/#faq">Dúvidas Frequentes</a>
+        </div>
+      </div>
+
+      <div class="ff-footer-col">
+        <h3>Institucional e Suporte</h3>
+        <div class="ff-footer-links">
+          <a href="https://www.fiflow.com.br/sobre">Sobre o FiFlow</a>
+          <a href="https://www.fiflow.com.br/guias">Guias e Comparativos</a>
+          <a href="https://www.fiflow.com.br/termos">Termos de Uso</a>
+          <a href="https://www.fiflow.com.br/privacidade">Política de Privacidade</a>
+          <a href="https://app.fiflow.com.br/signin.html">Entrar na Plataforma</a>
+          <a href="https://app.fiflow.com.br/signup.html">Criar Conta Grátis</a>
+          <a href="mailto:suporte@fiflow.com.br">suporte@fiflow.com.br</a>
+        </div>
+      </div>
+    </div>
+    <div class="ff-footer-bottom">
+      Copyright © 2026 FiFlow — Controle Financeiro Pessoal. Todos os direitos reservados.
+    </div>
+  </footer>
+
+  <script defer src="./assets/js/swiper-bundle.min.js"></script>
+  <script defer src="./assets/js/aos.js"></script>
+  <script defer src="./assets/js/vendor/motion.min.js"></script>
+  <script defer src="./assets/js/app.js"></script>
+  <script defer src="./assets/js/fiflow-home-checkout.js?v=2.81"></script>
+  <script defer src="./assets/js/fiflow-home-motion.js"></script>
+</body>
+
+</html>

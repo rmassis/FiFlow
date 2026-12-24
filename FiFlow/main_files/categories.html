@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <title>FiFlow - Categorias e Regras</title>
+  <link rel="stylesheet" href="./assets/css/slick.css" />
+  <link rel="stylesheet" href="./assets/css/aos.css" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.27" />
+  <script src="./assets/js/fiflow-theme-privacy.js?v=2.40"></script>
+</head>
+
+<body>
+  <!-- layout start -->
+  <div class="layout-wrapper active w-full">
+    <div class="relative flex w-full">
+      <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE=" active" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
+      <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
+
+        <!-- @include partials/header.html PAGE_TITLE="Categorias e Regras" PAGE_SUBTITLE="Organize categorias por grupo e automatize a classificação" HAS_HEADER_FILTERS="true" -->
+        <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
+          <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <!-- Barra de abas e ações padrão -->
+          <div class="mb-[24px] w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" id="fiflow-cat-tab-btn"
+                  class="rounded-lg bg-success-300 px-5 py-2.5 text-sm font-bold text-white transition">
+                  Categorias
+                </button>
+                <button type="button" id="fiflow-rules-tab-btn"
+                  class="rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                  Regras automáticas
+                </button>
+              </div>
+              <div class="flex flex-wrap items-center gap-3">
+                <button type="button" id="fiflowApplyAllRulesBtn"
+                  class="hidden rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                  Aplicar regras aos existentes
+                </button>
+                <button type="button" id="fiflowNewCategoryBtn"
+                  class="rounded-lg bg-success-300 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-success-400">
+                  + Nova categoria
+                </button>
+                <button type="button" id="fiflowNewRuleBtn"
+                  class="hidden rounded-lg bg-success-300 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-success-400">
+                  + Nova regra
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel Aba Categorias -->
+          <div id="fiflow-panel-categories"
+            class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div class="flex flex-col space-y-5">
+              <div class="h-[56px] w-full rounded-lg border border-transparent bg-bgray-100 px-[18px] focus-within:border-success-300 dark:bg-darkblack-500">
+                <div class="flex h-full w-full items-center space-x-[15px]">
+                  <span>
+                    <svg class="stroke-bgray-900 dark:stroke-white" width="21" height="22" viewBox="0 0 21 22"
+                      fill="none" xmlns="http://www.w3.org/2000/svg">
+                      <circle cx="9.80204" cy="10.6761" r="8.98856" stroke-width="1.5" stroke-linecap="round"
+                        stroke-linejoin="round" />
+                      <path d="M16.0537 17.3945L19.5777 20.9094" stroke-width="1.5" stroke-linecap="round"
+                        stroke-linejoin="round" />
+                    </svg>
+                  </span>
+                  <label for="catSearch" class="w-full">
+                    <input type="text" id="catSearch" placeholder="Buscar categoria por nome..."
+                      class="search-input w-full border-none bg-bgray-100 px-0 text-sm tracking-wide text-bgray-600 placeholder:text-sm placeholder:font-medium placeholder:text-bgray-500 focus:outline-none focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+                  </label>
+                </div>
+              </div>
+
+              <div id="fiflow-categories-grid" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div class="rounded-lg border border-bgray-200 bg-bgray-50 p-6 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50 sm:col-span-2 lg:col-span-3">
+                  Carregando categorias...
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel Aba Regras Automáticas -->
+          <div id="fiflow-panel-rules"
+            class="hidden w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div class="flex flex-col space-y-5">
+              <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div
+                  class="h-[56px] w-full rounded-lg border border-transparent bg-bgray-100 px-[18px] focus-within:border-success-300 dark:bg-darkblack-500 sm:w-88">
+                  <div class="flex h-full w-full items-center space-x-[15px]">
+                    <span>
+                      <svg class="stroke-bgray-900 dark:stroke-white" width="21" height="22" viewBox="0 0 21 22"
+                        fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <circle cx="9.80204" cy="10.6761" r="8.98856" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                        <path d="M16.0537 17.3945L19.5777 20.9094" stroke-width="1.5" stroke-linecap="round"
+                          stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                    <label for="ruleSearch" class="w-full">
+                      <input type="text" id="ruleSearch" placeholder="Buscar regra por texto ou categoria..."
+                        class="search-input w-full border-none bg-bgray-100 px-0 text-sm tracking-wide text-bgray-600 placeholder:text-sm placeholder:font-medium placeholder:text-bgray-500 focus:outline-none focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+                    </label>
+                  </div>
+                </div>
+                <p class="text-xs font-medium text-bgray-500 dark:text-bgray-50">
+                  As regras são aplicadas de cima para baixo. Lançamentos editados manualmente nunca são sobrescritos.
+                </p>
+              </div>
+
+              <div class="table-content w-full overflow-x-auto">
+                <table id="fiflow-rules-table" class="w-full">
+                  <thead>
+                    <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                      <th class="py-4 pr-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Prioridade</th>
+                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Se a descrição contém</th>
+                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Condições extras</th>
+                      <th class="px-4 py-4 text-left text-base font-medium text-bgray-600 dark:text-bgray-50">Categoria destino</th>
+                      <th class="py-4 pl-4 text-right text-base font-medium text-bgray-600 dark:text-bgray-50">Ações</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fiflow-rules-tbody">
+                    <tr>
+                      <td colspan="5" class="px-4 py-10 text-center text-sm text-bgray-500 dark:text-bgray-50">Carregando regras automáticas...</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <!-- Paginação das Regras Automáticas -->
+              <div id="fiflow-rules-pagination" class="mt-4 flex w-full items-center justify-between border-t border-bgray-100 pt-4 dark:border-darkblack-400">
+                <span id="fiflow-rules-count-label" class="text-xs font-semibold text-bgray-600 dark:text-bgray-50">0 regras</span>
+                <div class="flex items-center space-x-3">
+                  <button type="button" id="fiflow-rules-prev-page"
+                    class="rounded-lg border border-bgray-300 px-3 py-1.5 text-xs font-semibold text-bgray-700 hover:bg-bgray-100 disabled:opacity-40 dark:border-darkblack-400 dark:text-bgray-50 dark:hover:bg-darkblack-500">
+                    Anterior
+                  </button>
+                  <span id="fiflow-rules-page-badge"
+                    class="rounded-lg bg-success-50 px-3 py-1 text-xs font-bold text-success-300 dark:bg-darkblack-500 dark:text-bgray-50">
+                    1 / 1
+                  </span>
+                  <button type="button" id="fiflow-rules-next-page"
+                    class="rounded-lg border border-bgray-300 px-3 py-1.5 text-xs font-semibold text-bgray-700 hover:bg-bgray-100 disabled:opacity-40 dark:border-darkblack-400 dark:text-bgray-50 dark:hover:bg-darkblack-500">
+                    Próxima
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filtros Suspensos: Popover flutuante (Desktop) / Bottom Sheet (Celular) -->
+          <div id="fiflow-filters-backdrop" class="fiflow-filters-backdrop" hidden></div>
+          <div id="fiflow-filters-popover" data-fiflow-floating-filters="true" class="fiflow-filters-popover"
+            role="dialog" aria-modal="false" aria-labelledby="fiflow-filters-popover-title" hidden>
+            <div class="fiflow-filters-sheet-handle" aria-hidden="true"></div>
+            <div class="fiflow-filters-popover-header">
+              <div class="min-w-0">
+                <h3 id="fiflow-filters-popover-title" class="text-base font-bold text-bgray-900 dark:text-white">
+                  Filtros de categorias
+                </h3>
+                <p id="fiflow-filters-popover-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
+                  Nenhum filtro ativo
+                </p>
+              </div>
+              <button type="button" id="fiflow-filters-close-btn" class="fiflow-filters-close-btn"
+                aria-label="Fechar filtros" title="Fechar filtros">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="fiflow-filters-popover-grid">
+              <!-- Período -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Período</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#cat-period-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="cat-period-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Mês atual</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="cat-period-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Grupo -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Grupo</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#cat-group-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="cat-group-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todos os grupos</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="cat-group-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-cat-group="all" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Todos os grupos</li>
+                      <li data-cat-group="fixas" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Despesas fixas</li>
+                      <li data-cat-group="variaveis" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Despesas variáveis</li>
+                      <li data-cat-group="lazer" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Lazer e extras</li>
+                      <li data-cat-group="receitas" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Receitas</li>
+                      <li data-cat-group="neutras" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Movimentações neutras</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Status -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Status</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#cat-status-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="cat-status-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Ativas</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="cat-status-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-cat-status="ativas" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Ativas</li>
+                      <li data-cat-status="arquivadas" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Arquivadas</li>
+                      <li data-cat-status="todas" class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">Todas</li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fiflow-filters-popover-footer">
+              <button type="button" id="fiflow-filters-clear-btn" class="fiflow-filters-clear-btn" disabled>
+                Limpar filtros
+              </button>
+              <button type="button" id="fiflow-filters-done-btn" class="fiflow-filters-done-btn">
+                Aplicar e fechar
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+  <!-- layout end -->
+
+  <!--scripts -->
+  <script src="./assets/js/jquery-3.6.0.min.js"></script>
+  <script src="./assets/js/aos.js"></script>
+  <script src="./assets/js/slick.min.js"></script>
+  <script>
+    AOS.init();
+  </script>
+  <script src="./assets/js/main.js?v=2.40"></script>
+  <script src="./assets/js/supabase.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+</body>
+
+</html>

@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Entrar - FiFlow</title>
+  <link rel="icon" href="./assets/images/logo/logo-short-new.png" type="image/png" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.52" />
+</head>
+
+<body>
+  <section class="bg-white dark:bg-darkblack-500">
+    <div class="flex flex-col lg:flex-row justify-between min-h-screen">
+      <!-- Coluna Esquerda (Formulário) -->
+      <div class="lg:w-1/2 px-5 xl:pl-12 pt-10">
+        <header class="flex items-center justify-between gap-4">
+          <a href="https://www.fiflow.com.br/" class="fiflow-brand-lockup">
+            <img src="assets/images/logo/logo-short-new.png" alt="FiFlow" class="fiflow-brand-icon" />
+            <span class="fiflow-brand-text">
+              <span class="fiflow-brand-name">FiFlow</span>
+              <span class="fiflow-brand-tagline">Gestão Financeira Pessoal</span>
+            </span>
+          </a>
+          <a href="https://www.fiflow.com.br/" class="text-sm font-semibold text-bgray-600 dark:text-bgray-50 hover:text-success-300">
+            ← Voltar ao site
+          </a>
+        </header>
+
+        <div class="max-w-[450px] m-auto pt-20 pb-16">
+          <header class="text-center mb-8">
+            <h1 class="text-bgray-900 dark:text-white text-4xl font-semibold font-poppins mb-2">
+              Entrar no FiFlow
+            </h1>
+            <p class="font-urbanis text-base font-medium text-bgray-600 dark:text-bgray-50">
+              Acesse sua conta na nuvem com total segurança
+            </p>
+          </header>
+
+          <div>
+            <a id="btnGoogleAuth" href="#"
+              class="flex w-full justify-center items-center gap-x-2 border border-bgray-300 dark:border-darkblack-400 rounded-lg px-6 py-3.5 text-base text-bgray-900 dark:text-white font-semibold hover:bg-bgray-50 dark:hover:bg-darkblack-600 transition-all">
+              <svg width="22" height="22" viewBox="0 0 23 22" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path
+                  d="M20.8758 11.2137C20.8758 10.4224 20.8103 9.84485 20.6685 9.24597H11.4473V12.8179H16.8599C16.7508 13.7055 16.1615 15.0424 14.852 15.9406L14.8336 16.0602L17.7492 18.2737L17.9512 18.2935C19.8063 16.6144 20.8758 14.144 20.8758 11.2137Z"
+                  fill="#4285F4" />
+                <path
+                  d="M11.4467 20.625C14.0984 20.625 16.3245 19.7694 17.9506 18.2936L14.8514 15.9408C14.022 16.5076 12.9089 16.9033 11.4467 16.9033C8.84946 16.9033 6.64512 15.2243 5.85933 12.9036L5.74415 12.9131L2.7125 15.2125L2.67285 15.3205C4.28791 18.4647 7.60536 20.625 11.4467 20.625Z"
+                  fill="#34A853" />
+                <path
+                  d="M5.86006 12.9036C5.65272 12.3047 5.53273 11.663 5.53273 11C5.53273 10.3369 5.65272 9.69524 5.84915 9.09636L5.84366 8.96881L2.774 6.63257L2.67357 6.67938C2.00792 7.98412 1.62598 9.44929 1.62598 11C1.62598 12.5507 2.00792 14.0158 2.67357 15.3205L5.86006 12.9036Z"
+                  fill="#FBBC05" />
+                <path
+                  d="M11.4467 5.09664C13.2909 5.09664 14.5349 5.87733 15.2443 6.52974L18.0161 3.8775C16.3138 2.32681 14.0985 1.375 11.4467 1.375C7.60539 1.375 4.28792 3.53526 2.67285 6.6794L5.84844 9.09638C6.64514 6.77569 8.84949 5.09664 11.4467 5.09664Z"
+                  fill="#EB4335" />
+              </svg>
+              <span>Continuar com o Google</span>
+            </a>
+          </div>
+
+          <div class="relative mt-6 mb-5">
+            <div class="absolute inset-0 flex items-center">
+              <div class="w-full border-t border-gray-300 dark:border-darkblack-400"></div>
+            </div>
+            <div class="relative flex justify-center text-sm">
+              <span class="bg-white dark:bg-darkblack-500 px-3 text-base text-bgray-600">Ou entre com seu e-mail</span>
+            </div>
+          </div>
+
+          <div id="authStatusBox" class="hidden" role="alert"></div>
+
+          <form id="signinForm" novalidate>
+            <div class="mb-4">
+              <label for="signinEmail" class="sr-only">E-mail</label>
+              <input id="signinEmail" type="email" required autocomplete="email"
+                class="text-bgray-800 text-base border border-bgray-300 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white h-14 w-full focus:border-success-300 focus:ring-0 rounded-lg px-4 py-3.5 placeholder:text-bgray-500 placeholder:text-base"
+                placeholder="Seu e-mail" />
+            </div>
+            <div class="mb-6 relative">
+              <label for="signinPassword" class="sr-only">Senha</label>
+              <input id="signinPassword" type="password" required minlength="6" autocomplete="current-password"
+                class="text-bgray-800 text-base border border-bgray-300 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white h-14 w-full focus:border-success-300 focus:ring-0 rounded-lg px-4 py-3.5 pr-12 placeholder:text-bgray-500 placeholder:text-base"
+                placeholder="Sua senha" />
+              <button type="button" data-toggle-password="signinPassword" aria-label="Mostrar senha"
+                class="absolute top-4 right-4 bottom-4 flex items-center justify-center">
+                <svg width="22" height="20" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <path d="M2 1L20 19" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M9.58445 8.58704C9.20917 8.96205 8.99823 9.47079 8.99805 10.0013C8.99786 10.5319 9.20844 11.0408 9.58345 11.416C9.95847 11.7913 10.4672 12.0023 10.9977 12.0024C11.5283 12.0026 12.0372 11.7921 12.4125 11.417" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M8.363 3.36506C9.22042 3.11978 10.1082 2.9969 11 3.00006C15 3.00006 18.333 5.33306 21 10.0001C20.222 11.3611 19.388 12.5241 18.497 13.4881M16.357 15.3491C14.726 16.4491 12.942 17.0001 11 17.0001C7 17.0001 3.667 14.6671 1 10.0001C2.369 7.60506 3.913 5.82506 5.632 4.65906" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
+            </div>
+            <div class="flex justify-between items-center mb-7">
+              <div class="flex items-center space-x-3">
+                <input type="checkbox"
+                  class="w-5 h-5 dark:bg-darkblack-500 focus:ring-transparent rounded border border-bgray-300 focus:accent-success-300 text-success-300"
+                  name="remember" id="remember" checked />
+                <label for="remember" class="text-bgray-900 dark:text-white text-base font-semibold">Manter conectado</label>
+              </div>
+              <div>
+                <a id="btnOpenRecovery" href="#" class="text-success-300 font-semibold text-base underline">Esqueceu a senha?</a>
+              </div>
+            </div>
+            <button id="btnSignInSubmit" type="submit"
+              class="py-3.5 flex items-center justify-center text-white font-bold bg-success-300 hover:bg-success-400 transition-all rounded-lg w-full cursor-pointer">
+              Entrar
+            </button>
+          </form>
+
+          <p class="text-center text-bgray-900 dark:text-bgray-50 text-base font-medium pt-7">
+            Ainda não tem conta?
+            <a href="signup.html" class="font-semibold underline text-success-300">Criar conta grátis</a>
+          </p>
+
+          <nav class="flex items-center justify-center flex-wrap pt-20" style="gap: 10px 28px;">
+            <a href="https://www.fiflow.com.br/" class="text-sm text-bgray-700 dark:text-white hover:underline">Site Oficial</a>
+            <a href="privacy-policy.html" class="text-sm text-bgray-700 dark:text-white hover:underline">Política de Privacidade</a>
+            <a href="mailto:suporte@fiflow.com.br" class="text-sm text-bgray-700 dark:text-white hover:underline">Ajuda</a>
+          </nav>
+          <p class="text-bgray-600 dark:text-white text-center text-sm mt-6">
+            © 2026 FiFlow. Todos os direitos reservados.
+          </p>
+        </div>
+      </div>
+
+      <!-- Coluna Direita (Visual Institucional) -->
+      <div class="lg:w-1/2 lg:block hidden bg-[#F6FAFF] dark:bg-darkblack-600 p-20 relative">
+        <ul>
+          <li class="absolute top-10 left-8"><img src="assets/images/shapes/square.svg" alt="" /></li>
+          <li class="absolute right-12 top-14"><img src="assets/images/shapes/vline.svg" alt="" /></li>
+          <li class="absolute bottom-7 left-8"><img src="assets/images/shapes/dotted.svg" alt="" /></li>
+        </ul>
+        <div>
+          <img src="assets/images/illustration/signin.svg" alt="Painel FiFlow" />
+        </div>
+        <div>
+          <div class="text-center max-w-lg px-1.5 m-auto">
+            <h2 class="text-bgray-900 dark:text-white font-semibold font-popins text-4xl mb-4">
+              Rápido, Simples e Seguro
+            </h2>
+            <p class="text-bgray-600 dark:text-bgray-50 text-sm font-medium">
+              Acompanhe suas contas, cartões, conexão automática com bancos e Assistente com IA em um único lugar.
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Modal Real de Recuperação de Senha (Supabase Auth) -->
+  <div class="modal hidden fixed inset-0 z-50 overflow-y-auto flex items-center justify-center" id="recoveryModal">
+    <div id="recoveryOverlay" class="modal-overlay absolute inset-0 bg-gray-500 opacity-75 dark:bg-bgray-900 dark:opacity-50"></div>
+    <div class="modal-content w-full max-w-lg mx-auto px-4 relative z-10">
+      <div class="relative max-w-[492px] mx-auto overflow-hidden rounded-lg bg-white dark:bg-darkblack-600 p-8 text-left transition-all shadow-xl">
+        <div class="absolute top-0 right-0 pt-5 pr-5">
+          <button type="button" data-close-recovery class="rounded-md bg-white dark:bg-darkblack-500 focus:outline-none">
+            <span class="sr-only">Fechar</span>
+            <svg class="stroke-darkblack-300" width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M6 6L18 18M6 18L18 6L6 18Z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+        </div>
+
+        <a href="https://www.fiflow.com.br/" class="fiflow-brand-lockup mb-6">
+          <img src="assets/images/logo/logo-short-new.png" alt="FiFlow" class="fiflow-brand-icon" />
+          <span class="fiflow-brand-text">
+            <span class="fiflow-brand-name">FiFlow</span>
+            <span class="fiflow-brand-tagline">Gestão Financeira Pessoal</span>
+          </span>
+        </a>
+
+        <div id="recoveryStatusBox" class="hidden" role="alert"></div>
+
+        <!-- Etapa 1: Solicitar link de redefinição por e-mail -->
+        <div id="recoveryStepRequest">
+          <h3 class="text-2xl font-bold text-bgray-900 dark:text-white mb-2">Redefinir ou criar senha</h3>
+          <p class="text-base font-medium text-bgray-600 dark:text-darkblack-300 mb-6">
+            Informe o e-mail da sua conta e enviaremos um link seguro para você escolher uma nova senha.
+          </p>
+          <form id="recoveryRequestForm" novalidate>
+            <div class="mb-6">
+              <label for="recoveryEmail" class="sr-only">E-mail</label>
+              <input id="recoveryEmail" type="email" required autocomplete="email"
+                class="rounded-lg bg-[#F5F5F5] dark:bg-darkblack-500 dark:text-white p-4 border border-bgray-200 focus:border-success-300 focus:ring-0 w-full placeholder:font-medium text-base h-14"
+                placeholder="Seu e-mail cadastrado" />
+            </div>
+            <button id="btnRecoveryRequestSubmit" type="submit"
+              class="flex w-full py-4 text-white bg-success-300 hover:bg-success-400 transition-all justify-center text-base font-semibold rounded-lg cursor-pointer">
+              Enviar link de redefinição
+            </button>
+          </form>
+        </div>
+
+        <!-- Etapa 2: E-mail enviado -->
+        <div id="recoveryStepSent" class="hidden text-center">
+          <h3 class="text-2xl font-bold text-bgray-900 dark:text-white mb-2">Confira seu e-mail</h3>
+          <p class="text-base font-medium text-bgray-600 dark:text-darkblack-300 mb-6">
+            Enviamos um link para redefinir sua senha para <strong id="recoverySentEmail">seu e-mail</strong>. Abra o link recebido para definir a nova senha.
+          </p>
+          <button type="button" data-close-recovery
+            class="flex w-full py-3.5 text-white bg-success-300 hover:bg-success-400 transition-all justify-center text-base font-semibold rounded-lg cursor-pointer">
+            Entendi
+          </button>
+        </div>
+
+        <!-- Etapa 3: Definir nova senha ao abrir link de recuperação -->
+        <div id="recoveryStepNewPassword" class="hidden">
+          <h3 class="text-2xl font-bold text-bgray-900 dark:text-white mb-2">Criar nova senha</h3>
+          <p class="text-base font-medium text-bgray-600 dark:text-darkblack-300 mb-6">
+            Digite sua nova senha abaixo (mínimo de 8 caracteres).
+          </p>
+          <form id="recoveryResetForm" novalidate>
+            <div class="mb-4 relative">
+              <input id="recoveryNewPassword" type="password" required minlength="8" autocomplete="new-password"
+                class="text-bgray-800 text-base border border-bgray-300 h-14 w-full focus:border-success-300 focus:ring-0 rounded-lg px-4 py-3.5 pr-12 placeholder:text-bgray-500 dark:text-white dark:bg-darkblack-500 dark:border-darkblack-400"
+                placeholder="Nova senha (mín. 8 caracteres)" />
+              <button type="button" data-toggle-password="recoveryNewPassword" aria-label="Mostrar nova senha"
+                class="absolute top-4 right-4 bottom-4 flex items-center justify-center">
+                <svg width="20" height="18" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 1L20 19" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.58445 8.58704C9.20917 8.96205 8.99823 9.47079 8.99805 10.0013C8.99786 10.5319 9.20844 11.0408 9.58345 11.416C9.95847 11.7913 10.4672 12.0023 10.9977 12.0024C11.5283 12.0026 12.0372 11.7921 12.4125 11.417" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.363 3.36506C9.22042 3.11978 10.1082 2.9969 11 3.00006C15 3.00006 18.333 5.33306 21 10.0001C20.222 11.3611 19.388 12.5241 18.497 13.4881M16.357 15.3491C14.726 16.4491 12.942 17.0001 11 17.0001C7 17.0001 3.667 14.6671 1 10.0001C2.369 7.60506 3.913 5.82506 5.632 4.65906" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <div class="mb-6 relative">
+              <input id="recoveryConfirmPassword" type="password" required minlength="8" autocomplete="new-password"
+                class="text-bgray-800 text-base border border-bgray-300 h-14 w-full focus:border-success-300 focus:ring-0 rounded-lg px-4 py-3.5 pr-12 placeholder:text-bgray-500 dark:text-white dark:bg-darkblack-500 dark:border-darkblack-400"
+                placeholder="Confirmar nova senha" />
+              <button type="button" data-toggle-password="recoveryConfirmPassword" aria-label="Mostrar confirmação de senha"
+                class="absolute top-4 right-4 bottom-4 flex items-center justify-center">
+                <svg width="20" height="18" viewBox="0 0 22 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M2 1L20 19" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M9.58445 8.58704C9.20917 8.96205 8.99823 9.47079 8.99805 10.0013C8.99786 10.5319 9.20844 11.0408 9.58345 11.416C9.95847 11.7913 10.4672 12.0023 10.9977 12.0024C11.5283 12.0026 12.0372 11.7921 12.4125 11.417" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M8.363 3.36506C9.22042 3.11978 10.1082 2.9969 11 3.00006C15 3.00006 18.333 5.33306 21 10.0001C20.222 11.3611 19.388 12.5241 18.497 13.4881M16.357 15.3491C14.726 16.4491 12.942 17.0001 11 17.0001C7 17.0001 3.667 14.6671 1 10.0001C2.369 7.60506 3.913 5.82506 5.632 4.65906" stroke="#718096" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <button id="btnRecoveryResetSubmit" type="submit"
+              class="flex w-full py-4 text-white bg-success-300 hover:bg-success-400 transition-all justify-center text-base font-semibold rounded-lg cursor-pointer">
+              Salvar nova senha
+            </button>
+          </form>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./assets/js/supabase.js?v=2.52"></script>
+  <script src="./assets/js/fiflow-auth.js?v=2.52"></script>
+</body>
+
+</html>

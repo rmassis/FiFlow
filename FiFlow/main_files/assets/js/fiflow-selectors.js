@@ -1,0 +1,3468 @@
+// assets/js/fiflow-selectors.js — Camada única de modelo normalizado e seletores (Fase 1)
+// Compatível com Browser (window.FiFlowSelectors) e Node.js (module.exports) para testes unitários.
+
+(function (global) {
+  'use strict';
+
+  function round2(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+  }
+
+  function getTodayParts(referenceDate) {
+    const ref = referenceDate instanceof Date ? referenceDate : new Date();
+    try {
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'America/Sao_Paulo',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit'
+      }).formatToParts(ref);
+      const year = Number(parts.find((p) => p.type === 'year')?.value) || ref.getFullYear();
+      const month = Number(parts.find((p) => p.type === 'month')?.value) || (ref.getMonth() + 1);
+      const day = Number(parts.find((p) => p.type === 'day')?.value) || ref.getDate();
+      return {
+        year,
+        month,
+        day,
+        iso: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        period: `${year}-${String(month).padStart(2, '0')}`
+      };
+    } catch {
+      const year = ref.getFullYear();
+      const month = ref.getMonth() + 1;
+      const day = ref.getDate();
+      return {
+        year,
+        month,
+        day,
+        iso: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        period: `${year}-${String(month).padStart(2, '0')}`
+      };
+    }
+  }
+
+  function formatIsoDateBR(isoStr) {
+    if (!isoStr) return '--/--/----';
+    const clean = String(isoStr).slice(0, 10);
+    const parts = clean.split('-');
+    if (parts.length !== 3) return clean;
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+
+  function formatDateTimeBR(isoStr) {
+    if (!isoStr) return 'Não sincronizado';
+    const dt = new Date(isoStr);
+    if (Number.isNaN(dt.getTime())) return String(isoStr);
+    try {
+      return new Intl.DateTimeFormat('pt-BR', {
+        timeZone: 'America/Sao_Paulo',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      }).format(dt);
+    } catch {
+      return formatIsoDateBR(isoStr);
+    }
+  }
+
+  function buildUtcDayMs(year, month, day) {
+    return Date.UTC(year, month - 1, day);
+  }
+
+  function slugify(str) {
+    return String(str || 'instituicao')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'instituicao';
+  }
+
+  function isOpenFinanceAccount(acc) {
+    return Boolean(acc && (acc.openFinance === true || acc.origem === 'open_finance' || acc.itemId));
+  }
+
+  function mapContaTipo(acc) {
+    const raw = String(acc?.tipo || acc?.type || 'corrente').toLowerCase();
+    if (raw === 'credit' || raw === 'cartao') return 'cartao';
+    if (raw === 'savings' || raw === 'poupanca') return 'poupanca';
+    if (raw === 'investment' || raw === 'investimento') return 'investimento';
+    return 'corrente';
+  }
+
+  function isYieldCategoryOrDescription(tx) {
+    const cat = String(tx?.cat || tx?.categoriaId || '').trim();
+    const desc = String(tx?.description || tx?.descricao || '');
+    if (cat === 'Rendimento Financeiro' || cat === 'Dividendos') return true;
+    if (/REMUNERAC[AÃ]O\s+APLICAC[AÃ]O|RENDIMENTO\s+(POUPANCA|CDB|APLICACAO|DI)/i.test(desc)) return true;
+    return false;
+  }
+
+  function isTransferTransaction(tx, isYield) {
+    if (isYield) return false;
+    if (tx?.tipo === 'transferencia') return true;
+    if (tx?.isTransfer || tx?.transferenciaParId) return true;
+    if (tx?.transferPairId && String(tx.transferPairId).includes('encontro')) return true;
+    const cat = String(tx?.cat || tx?.categoriaId || '').trim();
+    if (
+      cat === 'Pagamento de Fatura' ||
+      cat === 'Transferência Enviada' ||
+      cat === 'Transferência Recebida' ||
+      cat === 'Mesada / Transferência Familiar' ||
+      cat === 'Investimento / Aplicação'
+    ) {
+      return true;
+    }
+    if (tx?.isInvestment || tx?.excludedFromAnalytics) return true;
+    return false;
+  }
+
+  function resolveNextDueDateInfo(acc, referenceDate) {
+    const tipo = mapContaTipo(acc);
+    if (!acc || tipo !== 'cartao') {
+      return {
+        hasDueDate: false,
+        dueDateISO: null,
+        dueDateFormatted: null,
+        daysUntilDue: null,
+        dueDay: null,
+        source: null
+      };
+    }
+
+    const today = getTodayParts(referenceDate);
+    const todayMs = buildUtcDayMs(today.year, today.month, today.day);
+
+    if (acc.balanceDueDate) {
+      const cleanIso = String(acc.balanceDueDate).slice(0, 10);
+      const m = cleanIso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (m) {
+        const y = Number(m[1]);
+        const mo = Number(m[2]);
+        const d = Number(m[3]);
+        const dueMs = buildUtcDayMs(y, mo, d);
+        const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
+        return {
+          hasDueDate: true,
+          dueDateISO: cleanIso,
+          dueDateFormatted: formatIsoDateBR(cleanIso),
+          daysUntilDue,
+          dueDay: d,
+          source: 'pluggy'
+        };
+      }
+    }
+
+    const dueDayNum = Number(acc.diaVencimento ?? acc.dueDay);
+    if (Number.isFinite(dueDayNum) && dueDayNum >= 1 && dueDayNum <= 31) {
+      let targetYear = today.year;
+      let targetMonth = today.month;
+      if (dueDayNum < today.day) {
+        targetMonth += 1;
+        if (targetMonth > 12) {
+          targetMonth = 1;
+          targetYear += 1;
+        }
+      }
+      const lastDayOfMonth = new Date(Date.UTC(targetYear, targetMonth, 0)).getUTCDate();
+      const clampedDay = Math.min(dueDayNum, lastDayOfMonth);
+      const dueDateISO = `${targetYear}-${String(targetMonth).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
+      const dueMs = buildUtcDayMs(targetYear, targetMonth, clampedDay);
+      const daysUntilDue = Math.round((dueMs - todayMs) / 86400000);
+      return {
+        hasDueDate: true,
+        dueDateISO,
+        dueDateFormatted: formatIsoDateBR(dueDateISO),
+        daysUntilDue,
+        dueDay: clampedDay,
+        source: 'dueDay'
+      };
+    }
+
+    return {
+      hasDueDate: false,
+      dueDateISO: null,
+      dueDateFormatted: null,
+      daysUntilDue: null,
+      dueDay: null,
+      source: null
+    };
+  }
+
+  function resolveRawStoreAndAnalytics(input) {
+    if (!input || typeof input !== 'object') {
+      return { store: {}, analytics: null };
+    }
+    if (input.store || input.analytics) {
+      return {
+        store: input.store || {},
+        analytics: input.analytics || null
+      };
+    }
+    return { store: input, analytics: null };
+  }
+
+  function resolveCreditOpenBillAmount(conta, saldo) {
+    if (!conta || conta.tipo !== 'cartao') return 0;
+    if (conta.origem === 'open_finance') {
+      return round2(Math.max(0, Number(saldo) || 0));
+    }
+    return saldo < 0 ? round2(Math.abs(saldo)) : round2(Math.max(0, Number(saldo) || 0));
+  }
+
+  function buildNormalizedModel(input, referenceDate) {
+    const today = getTodayParts(referenceDate);
+    const { store, analytics } = resolveRawStoreAndAnalytics(input);
+
+    const rawAccounts = Array.isArray(store?.accounts)
+      ? store.accounts
+      : (Array.isArray(analytics?.accounts) ? analytics.accounts : []);
+    const rawConnections = Array.isArray(store?._connections)
+      ? store._connections
+      : (Array.isArray(analytics?.connections) ? analytics.connections : []);
+    const rawTransactions = Array.isArray(analytics?.transactions)
+      ? analytics.transactions
+      : (Array.isArray(store?.transactions) ? store.transactions : []);
+    const rawGroups = Array.isArray(store?.installmentGroups)
+      ? store.installmentGroups
+      : (Array.isArray(store?.gruposParcela) ? store.gruposParcela : []);
+    const rawContasPagar = Array.isArray(store?.contasPagar) ? store.contasPagar : [];
+    const rawOrcamentos = Array.isArray(store?.orcamentos) ? store.orcamentos : [];
+    const rawBudgetsObj = (store?.budgets && typeof store.budgets === 'object' && !Array.isArray(store.budgets)) ? store.budgets : {};
+    const rawMetas = Array.isArray(store?.savingsGoals)
+      ? store.savingsGoals
+      : (Array.isArray(store?.metas) ? store.metas : []);
+
+    // 1. Instituições (Open Finance ativas + Manuais — sempre isoladas entre si)
+    const instituicoes = [];
+    const instByItemId = new Map();
+    const ofInstByNameLower = new Map();
+    const manualInstByNameLower = new Map();
+
+    for (const conn of rawConnections) {
+      if (conn.is_active === false) continue;
+      const itemId = conn.item_id || conn.itemId || conn.id;
+      const nome = conn.bank_name || conn.bankName || conn.nome || 'Instituição Conectada';
+      const ultimoErro = conn.error_message || conn.lastError || conn.metadata?.errorMessage || null;
+      const rawStatus = String(conn.connection_status || conn.status || 'connected').toLowerCase();
+      let status = 'ativo';
+      if (ultimoErro || rawStatus === 'error' || rawStatus === 'login_error' || rawStatus === 'outdated') {
+        status = 'erro';
+      } else if (rawStatus === 'pending' || rawStatus === 'updating' || rawStatus === 'waiting_user_input') {
+        status = 'pendente';
+      } else if (rawStatus === 'disconnected' || rawStatus === 'deleted') {
+        status = 'inativo';
+      }
+
+      const connectorMeta = conn.metadata?.connector || conn.connector || {};
+      const inst = {
+        id: String(itemId || `inst-of-${conn.id}`),
+        itemId: itemId || null,
+        nome,
+        origem: 'open_finance',
+        status,
+        ultimaSync: conn.last_sync_at || conn.lastSyncAt || conn.metadata?.lastUpdatedAt || conn.created_at || null,
+        consentimentoExpiraEm: conn.expires_at || conn.expiresAt || conn.metadata?.consentExpiresAt || null,
+        ultimoErro,
+        primaryColor: connectorMeta.primaryColor || '#22C55E',
+        logoUrl: connectorMeta.imageUrl || ''
+      };
+      instituicoes.push(inst);
+      if (itemId) instByItemId.set(String(itemId), inst);
+      ofInstByNameLower.set(nome.toLowerCase(), inst);
+    }
+
+    for (const acc of rawAccounts) {
+      if (isOpenFinanceAccount(acc)) continue;
+      const bankName = String(acc.bankLabel || acc.bank || acc.institution || 'Conta Manual').trim();
+      const lower = bankName.toLowerCase();
+      const matched = Array.from(manualInstByNameLower.keys()).find(
+        (k) => k === lower || k.includes(lower) || lower.includes(k)
+      );
+      if (matched) continue;
+
+      const inst = {
+        id: `inst-manual-${slugify(bankName)}`,
+        itemId: null,
+        nome: bankName,
+        origem: 'manual',
+        status: 'manual',
+        ultimaSync: null,
+        consentimentoExpiraEm: null,
+        ultimoErro: null,
+        primaryColor: acc.color || '#FF7A00',
+        logoUrl: ''
+      };
+      instituicoes.push(inst);
+      manualInstByNameLower.set(lower, inst);
+    }
+
+    // 2. Pré-mapeamento básico das contas para classificar lançamentos
+    const rawAccById = new Map();
+    for (const acc of rawAccounts) {
+      if (acc?.id) rawAccById.set(String(acc.id), acc);
+    }
+
+    // 3. Lançamentos normalizados (efetivado vs previsto, transferencia vs receita/despesa, rendimento = receita)
+    const lancamentos = [];
+    const realizedTxSumByAccount = new Map();
+    const allTxCountByAccount = new Map();
+    const realizedTxCountByAccount = new Map();
+
+    for (const t of rawTransactions) {
+      if (!t || t.isDemo) continue;
+      const contaId = String(t.contaId || t.accountId || '');
+      const acc = rawAccById.get(contaId);
+      const isCard = acc ? mapContaTipo(acc) === 'cartao' : (t.accountType === 'credit');
+      const data = String(t.data || t.dateStr || t.date || t.period || '').slice(0, 10);
+      const periodo = String(t.period || data.slice(0, 7) || '');
+
+      // Regra inviolável: lançamento com data futura é previsto
+      const status = (t.status === 'previsto' || (data && /^\d{4}-\d{2}-\d{2}$/.test(data) && data > today.iso))
+        ? 'previsto'
+        : 'efetivado';
+
+      const origem = t.openFinance
+        ? 'open_finance'
+        : ((t.origem === 'importado' || t.imported || t.ofxFitId) ? 'importado' : (t.origem || 'manual'));
+
+      const rawAmount = Number(t.amount ?? t.valorRaw ?? t.signedDisplayAmount ?? t.valor ?? 0);
+      const isYield = isYieldCategoryOrDescription(t);
+      const isTransfer = isTransferTransaction(t, isYield);
+      const categorySource = resolveCategorySourceCode(t);
+
+      let tipo = 'despesa';
+      if (isTransfer) {
+        tipo = 'transferencia';
+      } else if (isYield) {
+        tipo = 'receita';
+      } else if (isCard) {
+        tipo = rawAmount >= 0 ? 'despesa' : 'receita';
+      } else {
+        tipo = rawAmount >= 0 ? 'receita' : 'despesa';
+      }
+
+      const valor = round2(Math.abs(rawAmount));
+      const signedDisplayAmount = isCard ? -rawAmount : rawAmount;
+      const grupoParcelaId = t.grupoParcelaId || t.installmentGroupId || null;
+      const numeroParcela = t.numeroParcela || t.installmentNumber || null;
+      const transferenciaParId = t.transferenciaParId || t.transferPairId || null;
+
+      if (contaId) {
+        allTxCountByAccount.set(contaId, (allTxCountByAccount.get(contaId) || 0) + 1);
+        if (status === 'efetivado') {
+          realizedTxCountByAccount.set(contaId, (realizedTxCountByAccount.get(contaId) || 0) + 1);
+          if (!t.excludeFromBalance) {
+            realizedTxSumByAccount.set(contaId, (realizedTxSumByAccount.get(contaId) || 0) + rawAmount);
+          }
+        }
+      }
+
+      lancamentos.push({
+        ...t,
+        id: String(t.id || t.pluggyTransactionId || t.hash || `${contaId}-${data}-${valor}`),
+        contaId,
+        accountId: contaId,
+        data,
+        dateStr: data,
+        period: periodo,
+        valor,
+        rawAmount,
+        signedDisplayAmount,
+        descricao: t.descricao || t.description || t.cat || 'Movimentação',
+        description: t.description || t.descricao || t.cat || 'Movimentação',
+        categoriaId: t.categoriaId || t.cat || 'Outros',
+        cat: t.cat || t.categoriaId || 'Outros',
+        categorySource,
+        tipo,
+        flowType: tipo === 'receita' ? 'income' : (tipo === 'despesa' ? 'expense' : 'neutral'),
+        flowValue: valor,
+        status,
+        origem,
+        isYield,
+        isTransfer,
+        grupoParcelaId,
+        numeroParcela,
+        transferenciaParId,
+        accountName: acc?.name || t.accountName || acc?.bank || 'Conta',
+        bankName: acc?.bank || acc?.institution || t.bankName || 'Instituição',
+        bankColor: acc?.color || t.bankColor || '#1A202C',
+        accountType: isCard ? 'credit' : (acc?.type || 'checking')
+      });
+    }
+
+    lancamentos.sort((a, b) => String(b.data).localeCompare(String(a.data)));
+
+    // 4. Contas normalizadas (saldo apenas realizado; previsto nunca entra em saldo realizado)
+    const contas = rawAccounts.map((acc) => {
+      const tipo = mapContaTipo(acc);
+      const isOf = isOpenFinanceAccount(acc);
+      const bankLabel = acc.bankLabel || acc.bank || acc.institution || 'Instituição';
+      let inst = isOf && acc.itemId ? instByItemId.get(String(acc.itemId)) : null;
+      if (!inst) {
+        const lower = bankLabel.toLowerCase();
+        const targetOrigin = isOf ? 'open_finance' : 'manual';
+        for (const candidate of instituicoes) {
+          if (candidate.origem !== targetOrigin) continue;
+          const candLower = candidate.nome.toLowerCase();
+          if (candLower === lower || candLower.includes(lower) || lower.includes(candLower)) {
+            inst = candidate;
+            break;
+          }
+        }
+      }
+
+      let saldo = 0;
+      if (isOf && acc.pluggyBalance !== undefined && acc.pluggyBalance !== null && !Number.isNaN(Number(acc.pluggyBalance))) {
+        saldo = round2(acc.pluggyBalance);
+      } else if (acc.saldo !== undefined && acc.saldo !== null && !Number.isNaN(Number(acc.saldo)) && !store?.transactions) {
+        saldo = round2(acc.saldo);
+      } else {
+        const init = Number(acc.initialBalance || 0);
+        const sumRealized = realizedTxSumByAccount.get(String(acc.id)) || 0;
+        saldo = round2(tipo === 'cartao' ? init - sumRealized : init + sumRealized);
+      }
+
+      const origem = isOf ? 'open_finance' : 'manual';
+      const limite = round2(Number(acc.creditLimit ?? acc.limite) || 0);
+      const hasUsableLimit = tipo === 'cartao' && limite >= 1;
+      const limiteUtilizado = tipo === 'cartao'
+        ? (acc.usedCreditLimit !== undefined && acc.usedCreditLimit !== null && !Number.isNaN(Number(acc.usedCreditLimit))
+          ? round2(Math.max(0, Number(acc.usedCreditLimit)))
+          : (hasUsableLimit && acc.availableCreditLimit !== undefined && acc.availableCreditLimit !== null && !Number.isNaN(Number(acc.availableCreditLimit))
+            ? round2(Math.max(0, limite - Number(acc.availableCreditLimit)))
+            : (origem === 'open_finance' ? round2(Math.max(0, saldo)) : round2(Math.max(0, Math.abs(saldo))))))
+        : 0;
+      const limiteDisponivel = tipo === 'cartao'
+        ? (acc.availableCreditLimit !== undefined && acc.availableCreditLimit !== null && !Number.isNaN(Number(acc.availableCreditLimit))
+          ? round2(Math.max(0, Number(acc.availableCreditLimit)))
+          : (hasUsableLimit ? round2(Math.max(0, limite - limiteUtilizado)) : 0))
+        : 0;
+      const faturaAberta = limiteUtilizado;
+      const limitUsedPct = hasUsableLimit ? round2((limiteUtilizado / limite) * 100) : 0;
+      const diaFechamento = acc.closingDay ?? acc.diaFechamento ?? null;
+      const diaVencimento = acc.dueDay ?? acc.diaVencimento ?? null;
+      const dueInfo = resolveNextDueDateInfo({ ...acc, tipo, type: tipo === 'cartao' ? 'credit' : acc.type, diaVencimento }, referenceDate);
+
+      return {
+        ...acc,
+        id: String(acc.id),
+        instituicaoId: inst?.id || `inst-manual-${slugify(bankLabel)}`,
+        instituicaoAtiva: inst ? (inst.origem === 'open_finance' && inst.status === 'ativo') : false,
+        tipo,
+        nome: acc.nome || acc.name || bankLabel,
+        name: acc.name || acc.nome || bankLabel,
+        bankLabel,
+        origem,
+        originLabel: origem === 'open_finance' ? 'Open Finance' : 'Manual',
+        isOpenFinance: isOf,
+        isCredit: tipo === 'cartao',
+        saldo,
+        computedBalance: saldo,
+        faturaAberta,
+        displayAmount: tipo === 'cartao' ? faturaAberta : saldo,
+        limite,
+        creditLimit: limite,
+        limiteUtilizado,
+        limiteDisponivel,
+        hasUsableLimit,
+        limitUsedPct,
+        diaFechamento,
+        diaVencimento,
+        dueInfo,
+        txCount: allTxCountByAccount.get(String(acc.id)) || 0,
+        totalTxCount: allTxCountByAccount.get(String(acc.id)) || 0,
+        realizedTxCount: realizedTxCountByAccount.get(String(acc.id)) || 0
+      };
+    });
+
+    // Calibra faturaAberta de cada cartão com base na fatura do ciclo vigente (sem confundir com limiteUtilizado)
+    const partialCardModel = { today, contas, lancamentos };
+    for (const c of contas) {
+      if (c.tipo !== 'cartao') continue;
+      const faturaAtual = getFaturaAtualCartao(partialCardModel, c.id, referenceDate);
+      if (
+        faturaAtual &&
+        (faturaAtual.compras.length > 0 ||
+          faturaAtual.origem === 'open_finance' ||
+          c.totalTxCount > 0 ||
+          (Array.isArray(c.bills) && c.bills.length > 0))
+      ) {
+        c.faturaAberta = round2(Math.max(0, Number(faturaAtual.total) || 0));
+        c.displayAmount = c.faturaAberta;
+      }
+    }
+
+    // 5. Grupos de Parcelas
+    const gruposMap = new Map();
+    for (const g of rawGroups) {
+      if (!g || !g.id) continue;
+      gruposMap.set(String(g.id), {
+        id: String(g.id),
+        descricao: g.descricao || g.description || 'Compra parcelada',
+        valorParcela: round2(g.valorParcela),
+        totalParcelas: Number(g.totalParcelas) || 1,
+        primeiraData: String(g.primeiraData || '').slice(0, 10),
+        dia: Number(g.dia) || Number(String(g.primeiraData || '').slice(8, 10)) || 1,
+        contaId: String(g.contaId || g.accountId || ''),
+        categoriaId: g.categoriaId || g.cat || 'Outros',
+        parcelas: []
+      });
+    }
+    for (const l of lancamentos) {
+      if (l.grupoParcelaId && gruposMap.has(String(l.grupoParcelaId))) {
+        gruposMap.get(String(l.grupoParcelaId)).parcelas.push(l);
+      }
+    }
+    for (const g of gruposMap.values()) {
+      g.parcelas.sort((a, b) => (Number(a.numeroParcela) || 0) - (Number(b.numeroParcela) || 0) || String(a.data).localeCompare(String(b.data)));
+    }
+
+    // 6. Contas a Pagar normalizadas (ContaPagar)
+    const contasPagar = rawContasPagar
+      .filter((item) => item && typeof item === 'object')
+      .map((item, idx) => {
+        const vencimento = String(item.vencimento || today.iso).slice(0, 10);
+        const recRaw = String(item.recorrencia || 'unica').toLowerCase();
+        const recorrencia = (recRaw === 'mensal' || recRaw === 'anual') ? recRaw : 'unica';
+        const rawStatus = String(item.status || 'aberta').toLowerCase();
+        let status = 'aberta';
+        if (rawStatus === 'paga') {
+          status = 'paga';
+        } else if (/^\d{4}-\d{2}-\d{2}$/.test(vencimento) && vencimento < today.iso) {
+          status = 'atrasada';
+        } else if (rawStatus === 'atrasada') {
+          status = 'atrasada';
+        }
+        const pagamentosPorData = (item.pagamentosPorData && typeof item.pagamentosPorData === 'object' && !Array.isArray(item.pagamentosPorData))
+          ? { ...item.pagamentosPorData }
+          : {};
+        if (rawStatus === 'paga' && /^\d{4}-\d{2}-\d{2}$/.test(vencimento) && !pagamentosPorData[vencimento]) {
+          pagamentosPorData[vencimento] = 'paga';
+        }
+        return {
+          id: String(item.id || `cp-${idx + 1}`),
+          descricao: String(item.descricao || 'Conta a pagar').trim(),
+          valor: round2(Math.abs(Number(item.valor) || 0)),
+          vencimento,
+          recorrencia,
+          categoriaId: String(item.categoriaId || 'Outros').trim() || 'Outros',
+          contaId: String(item.contaId || '').trim(),
+          status,
+          pagamentosPorData
+        };
+      });
+
+    // 7. Orçamentos normalizados (Orcamento)
+    let orcamentos = rawOrcamentos
+      .filter((o) => o && typeof o === 'object' && (o.categoriaId || o.category))
+      .map((o, idx) => {
+        const mesRaw = String(o.mes || 'recorrente').trim();
+        const mes = /^\d{4}-\d{2}$/.test(mesRaw) ? mesRaw : 'recorrente';
+        return {
+          id: String(o.id || `orc-${idx + 1}`),
+          categoriaId: String(o.categoriaId || o.category).trim(),
+          mes,
+          valorLimite: round2(Math.max(0, Number(o.valorLimite ?? o.limit ?? 0)))
+        };
+      });
+    if (orcamentos.length === 0) {
+      orcamentos = Object.entries(rawBudgetsObj)
+        .filter(([cat, lim]) => cat && Number(lim) > 0)
+        .map(([cat, lim], idx) => ({
+          id: `orc-legacy-${idx + 1}`,
+          categoriaId: String(cat).trim(),
+          mes: 'recorrente',
+          valorLimite: round2(Number(lim))
+        }));
+    }
+
+    // 8. Metas de economia normalizadas (Meta)
+    const metas = rawMetas
+      .filter((g) => g && typeof g === 'object' && (g.nome || g.name))
+      .map((g, idx) => ({
+        id: String(g.id || `meta-${idx + 1}`),
+        nome: String(g.nome || g.name || 'Meta de economia').trim(),
+        valorAlvo: round2(Math.max(0, Number(g.valorAlvo ?? g.target ?? g.targetAmount ?? 0))),
+        valorAtual: round2(Math.max(0, Number(g.valorAtual ?? g.current ?? g.currentAmount ?? 0))),
+        prazo: g.prazo ? String(g.prazo).slice(0, 10) : (g.deadline ? String(g.deadline).slice(0, 10) : ''),
+        contaId: String(g.contaId || g.accountId || '').trim()
+      }));
+
+    return {
+      today,
+      instituicoes,
+      contas,
+      lancamentos,
+      contasPagar,
+      orcamentos,
+      metas,
+      notificationPrefs: normalizeNotificationPrefs(store?.notificationPrefs),
+      notificationState: {
+        readIds: Array.isArray(store?.notificationState?.readIds)
+          ? Array.from(new Set(store.notificationState.readIds.map((x) => String(x)).filter(Boolean)))
+          : []
+      },
+      gruposParcela: Array.from(gruposMap.values()),
+      gruposMap,
+      subscriptionPrefs: {
+        ignoredKeys: Array.isArray(store?.subscriptionPrefs?.ignoredKeys)
+          ? store.subscriptionPrefs.ignoredKeys.map((k) => String(k))
+          : []
+      },
+      user: store?._user || {}
+    };
+  }
+
+  const DEFAULT_NOTIFICATION_PREFS = {
+    lancamento_novo: { enabled: true, channel: 'app' },
+    meta_gasto: { enabled: true, channel: 'app', thresholdPct: 80 },
+    conta_vencer: { enabled: true, channel: 'app', leadDays: 3, consentLeadDays: 7 },
+    fatura_fechando: { enabled: true, channel: 'app', leadDays: 3 },
+    consentimento_expirando: { enabled: true, channel: 'app', leadDays: 7 },
+    sincronizacao_erro: { enabled: true, channel: 'app' },
+    relatorio_semanal: { enabled: true, channel: 'app' }
+  };
+
+  function normalizeNotificationPrefs(rawPrefs) {
+    const src = rawPrefs && typeof rawPrefs === 'object' ? rawPrefs : {};
+    const normChan = (v) => (v === 'email' ? 'email' : 'app');
+    const clampInt = (v, min, max, fallback) => {
+      const n = Math.round(Number(v));
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    const billLead = clampInt(src.conta_vencer?.leadDays, 1, 60, DEFAULT_NOTIFICATION_PREFS.conta_vencer.leadDays);
+    const consentLead = clampInt(
+      src.consentimento_expirando?.leadDays ?? src.conta_vencer?.consentLeadDays,
+      1,
+      60,
+      DEFAULT_NOTIFICATION_PREFS.consentimento_expirando.leadDays
+    );
+    return {
+      lancamento_novo: {
+        enabled: src.lancamento_novo?.enabled !== false,
+        channel: normChan(src.lancamento_novo?.channel)
+      },
+      meta_gasto: {
+        enabled: src.meta_gasto?.enabled !== false,
+        channel: normChan(src.meta_gasto?.channel),
+        thresholdPct: clampInt(src.meta_gasto?.thresholdPct, 50, 100, 80)
+      },
+      conta_vencer: {
+        enabled: src.conta_vencer?.enabled !== false,
+        channel: normChan(src.conta_vencer?.channel),
+        leadDays: billLead,
+        consentLeadDays: consentLead
+      },
+      fatura_fechando: {
+        enabled: src.fatura_fechando?.enabled !== false,
+        channel: normChan(src.fatura_fechando?.channel || src.conta_vencer?.channel),
+        leadDays: clampInt(src.fatura_fechando?.leadDays ?? billLead, 1, 60, billLead)
+      },
+      consentimento_expirando: {
+        enabled: src.consentimento_expirando?.enabled !== false,
+        channel: normChan(src.consentimento_expirando?.channel || src.conta_vencer?.channel),
+        leadDays: consentLead
+      },
+      sincronizacao_erro: {
+        enabled: src.sincronizacao_erro?.enabled !== false,
+        channel: normChan(src.sincronizacao_erro?.channel)
+      },
+      relatorio_semanal: {
+        enabled: src.relatorio_semanal?.enabled !== false,
+        channel: normChan(src.relatorio_semanal?.channel)
+      }
+    };
+  }
+
+  function resolvePeriodoFilter(model, periodo) {
+    if (periodo instanceof Set) {
+      return periodo.size > 0 ? periodo : null;
+    }
+    if (Array.isArray(periodo)) {
+      const s = new Set(periodo.filter(Boolean));
+      return s.size > 0 ? s : null;
+    }
+    if (typeof periodo === 'string' && periodo && periodo !== 'all') {
+      return new Set([periodo]);
+    }
+    // Padrão: último período realizado disponível (<= today.period)
+    const realizedPeriods = Array.from(
+      new Set(
+        model.lancamentos
+          .filter((l) => l.status === 'efetivado' && l.period && /^\d{4}-\d{2}$/.test(l.period) && l.period <= model.today.period)
+          .map((l) => l.period)
+      )
+    ).sort();
+    const latest = realizedPeriods[realizedPeriods.length - 1] || model.today.period;
+    return new Set([latest]);
+  }
+
+  // ==================== OS 7 SELETORES OBRIGATÓRIOS (FASE 1) ====================
+
+  function getSaldoContas(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    return round2(
+      model.contas
+        .filter((c) => c.tipo !== 'cartao')
+        .reduce((sum, c) => sum + (Number(c.saldo) || 0), 0)
+    );
+  }
+
+  function getFaturasAbertas(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    return round2(
+      model.contas
+        .filter((c) => c.tipo === 'cartao')
+        .reduce((sum, c) => sum + (Number(c.faturaAberta) || 0), 0)
+    );
+  }
+
+  function getPatrimonioLiquido(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    return round2(getSaldoContas(model, referenceDate) - getFaturasAbertas(model, referenceDate));
+  }
+
+  function getReceitaMes(state, periodo, referenceDate) {
+    const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
+    const periodSet = resolvePeriodoFilter(model, periodo);
+    return round2(
+      model.lancamentos
+        .filter((l) => l.status === 'efetivado' && l.tipo === 'receita' && (!periodSet || periodSet.has(l.period)))
+        .reduce((sum, l) => sum + (Number(l.valor) || 0), 0)
+    );
+  }
+
+  function getDespesaMes(state, periodo, referenceDate) {
+    const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
+    const periodSet = resolvePeriodoFilter(model, periodo);
+    return round2(
+      model.lancamentos
+        .filter((l) => l.status === 'efetivado' && l.tipo === 'despesa' && (!periodSet || periodSet.has(l.period)))
+        .reduce((sum, l) => sum + (Number(l.valor) || 0), 0)
+    );
+  }
+
+  function getEconomiaMes(state, periodo, referenceDate) {
+    const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
+    return round2(getReceitaMes(model, periodo, referenceDate) - getDespesaMes(model, periodo, referenceDate));
+  }
+
+  function getContagemInstituicoes(state, referenceDate) {
+    const model = state?.instituicoes ? state : buildNormalizedModel(state, referenceDate);
+    let conectadasOpenFinance = model.instituicoes.filter(
+      (i) => i.origem === 'open_finance' && i.status === 'ativo'
+    ).length;
+    const openFinanceTotal = model.instituicoes.filter((i) => i.origem === 'open_finance').length;
+    const manuais = model.instituicoes.filter((i) => i.origem === 'manual').length;
+    const openFinanceContas = model.contas.filter((c) => c.origem === 'open_finance');
+    if (conectadasOpenFinance === 0 && openFinanceContas.length > 0) {
+      conectadasOpenFinance = new Set(
+        openFinanceContas.map((c) => String(c.instituicaoId || c.bankLabel || c.nome || 'open_finance'))
+      ).size;
+    }
+    // Conta conectada = origem open_finance com status ativo. Conta manual nunca entra nessa contagem.
+    const contasConectadas = model.contas.filter(
+      (c) => c.origem === 'open_finance' && (c.instituicaoAtiva || c.isOpenFinance)
+    ).length;
+    const contasManuais = model.contas.filter((c) => c.origem === 'manual').length;
+    const lancamentosEfetivados = model.lancamentos.filter((l) => l.status === 'efetivado').length;
+    const lancamentosPrevistos = model.lancamentos.filter((l) => l.status === 'previsto').length;
+
+    return {
+      conectadasOpenFinance,
+      openFinanceTotal,
+      manuais,
+      totalInstituicoes: model.instituicoes.length,
+      contasConectadas,
+      contasManuais,
+      totalContas: model.contas.length,
+      bancosContas: model.contas.filter((c) => c.tipo !== 'cartao').length,
+      cartoes: model.contas.filter((c) => c.tipo === 'cartao').length,
+      lancamentosEfetivados,
+      lancamentosPrevistos,
+      totalLancamentos: model.lancamentos.length
+    };
+  }
+
+  // ==================== SELETORES DERIVADOS PARA UI ====================
+
+  function selectWalletSummary(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    const counts = getContagemInstituicoes(model, referenceDate);
+    return {
+      netWorth: getPatrimonioLiquido(model, referenceDate),
+      availableInAccounts: getSaldoContas(model, referenceDate),
+      openBillsTotal: getFaturasAbertas(model, referenceDate),
+      bankAccountsCount: counts.bancosContas,
+      cardsCount: counts.cartoes,
+      totalAccounts: counts.totalContas
+    };
+  }
+
+  function selectWalletAccountItems(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    return model.contas.map((c) => ({
+      ...c,
+      txCount: c.realizedTxCount
+    }));
+  }
+
+  function selectWalletCarouselAccounts(state, referenceDate) {
+    const items = selectWalletAccountItems(state, referenceDate);
+    const creditCards = items
+      .filter((a) => a.tipo === 'cartao')
+      .sort((a, b) => {
+        const aHas = a.dueInfo?.hasDueDate;
+        const bHas = b.dueInfo?.hasDueDate;
+        if (aHas && bHas) {
+          if (a.dueInfo.daysUntilDue !== b.dueInfo.daysUntilDue) {
+            return a.dueInfo.daysUntilDue - b.dueInfo.daysUntilDue;
+          }
+          return b.faturaAberta - a.faturaAberta;
+        }
+        if (aHas !== bHas) return aHas ? -1 : 1;
+        return b.faturaAberta - a.faturaAberta;
+      });
+    const bankAccounts = items.filter((a) => a.tipo !== 'cartao');
+    return [...creditCards, ...bankAccounts];
+  }
+
+  function selectUpcomingBills30Days(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    const today = model.today || getTodayParts(referenceDate);
+    const items = selectWalletAccountItems(model, referenceDate);
+    return items
+      .filter((a) => a.tipo === 'cartao')
+      .map((a) => {
+        const faturaAtual = getFaturaAtualCartao(model, a.id, referenceDate);
+        const dueISO = faturaAtual?.vencimento || a.dueInfo?.dueDateISO || null;
+        let days = a.dueInfo?.daysUntilDue;
+        if (dueISO) {
+          const diff = diffIsoDays(dueISO, today.iso);
+          if (diff !== null) days = diff;
+        }
+        const amount = round2(faturaAtual?.total ?? a.faturaAberta ?? 0);
+        return { a, dueISO, days, amount };
+      })
+      .filter(({ a, dueISO, days, amount }) => {
+        if (!dueISO || days === null || days === undefined) return amount > 0;
+        return (days >= 0 && days <= 30) || (amount > 0 && days >= -5 && days <= 35);
+      })
+      .sort((x, y) => (x.days ?? 999) - (y.days ?? 999))
+      .map(({ a, dueISO, days, amount }) => ({
+        accountId: a.id,
+        name: a.nome,
+        bankLabel: a.bankLabel,
+        color: a.color || '#FF7A00',
+        originLabel: a.originLabel,
+        isOpenFinance: a.isOpenFinance,
+        amount,
+        dueDateISO: dueISO,
+        dueDateFormatted: dueISO ? formatIsoDateBR(dueISO) : (a.dueInfo?.dueDateFormatted || 'Não informado'),
+        daysUntilDue: days ?? 0,
+        creditLimit: a.limite,
+        hasUsableLimit: a.hasUsableLimit,
+        limitUsedPct: a.limitUsedPct
+      }));
+  }
+
+  function selectOpenFinanceInstitutions(state, referenceDate) {
+    const model = state?.instituicoes ? state : buildNormalizedModel(state, referenceDate);
+    return model.instituicoes.map((inst) => {
+      const linkedAccounts = model.contas.filter((c) => c.instituicaoId === inst.id);
+      const isManual = inst.origem === 'manual';
+      const hasError = inst.status === 'erro';
+      const totalBalance = round2(
+        linkedAccounts.filter((a) => a.tipo !== 'cartao').reduce((s, a) => s + (Number(a.saldo) || 0), 0)
+      );
+      const openBillsTotal = round2(
+        linkedAccounts.filter((a) => a.tipo === 'cartao').reduce((s, a) => s + (Number(a.faturaAberta) || 0), 0)
+      );
+      return {
+        id: inst.id,
+        itemId: inst.itemId,
+        bankName: inst.nome,
+        isManual,
+        origem: inst.origem,
+        originLabel: isManual ? 'Manual' : 'Open Finance',
+        status: inst.status,
+        statusLabel: isManual ? 'Manual' : (hasError ? 'Atenção' : (inst.status === 'pendente' ? 'Sincronizando' : 'Conectado')),
+        hasError,
+        lastSyncAt: inst.ultimaSync,
+        lastSyncFormatted: isManual ? 'Sem sincronização automática' : formatDateTimeBR(inst.ultimaSync),
+        expiresAt: inst.consentimentoExpiraEm,
+        expiresFormatted: isManual
+          ? 'Não aplicável (conta manual)'
+          : (inst.consentimentoExpiraEm ? formatIsoDateBR(inst.consentimentoExpiraEm) : 'Não informada pelo banco'),
+        lastError: inst.ultimoErro,
+        primaryColor: inst.primaryColor,
+        logoUrl: inst.logoUrl,
+        linkedAccounts,
+        totalBalance,
+        openBillsTotal
+      };
+    });
+  }
+
+  function selectHeaderSubtitle(state, referenceDate) {
+    const model = state?.instituicoes ? state : buildNormalizedModel(state, referenceDate);
+    const counts = getContagemInstituicoes(model, referenceDate);
+    const email = model.user?.email || '';
+    if (counts.totalInstituicoes > 0 || counts.totalContas > 0) {
+      const bankTxt = counts.conectadasOpenFinance === 1 ? 'banco conectado' : 'bancos conectados';
+      const accTxt = counts.contasConectadas === 1 ? 'conta conectada' : 'contas conectadas';
+      if (counts.manuais > 0) {
+        return `${counts.conectadasOpenFinance} ${bankTxt} (${counts.contasConectadas} ${accTxt}) • ${counts.manuais} manual`;
+      }
+      return `${counts.conectadasOpenFinance} ${bankTxt} • ${counts.contasConectadas} ${accTxt}`;
+    }
+    return email || 'Conta Pessoal';
+  }
+
+  function diffIsoDays(targetIso, fromIso) {
+    const a = String(targetIso || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const b = String(fromIso || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!a || !b) return null;
+    const msA = buildUtcDayMs(Number(a[1]), Number(a[2]), Number(a[3]));
+    const msB = buildUtcDayMs(Number(b[1]), Number(b[2]), Number(b[3]));
+    return Math.round((msA - msB) / 86400000);
+  }
+
+  function addDaysToIso(isoDate, deltaDays) {
+    const m = String(isoDate || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return isoDate;
+    const d = new Date(buildUtcDayMs(Number(m[1]), Number(m[2]), Number(m[3])) + (Number(deltaDays) || 0) * 86400000);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function getIsoWeekKey(isoDate) {
+    const m = String(isoDate || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return String(isoDate || '').slice(0, 10);
+    const d = new Date(buildUtcDayMs(Number(m[1]), Number(m[2]), Number(m[3])));
+    const dayNum = d.getUTCDay() || 7;
+    d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+    const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+    return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+  }
+
+  function getNotificacoes(state, referenceDate) {
+    const model = (state?.lancamentos && state?.notificationPrefs)
+      ? state
+      : buildNormalizedModel(state, referenceDate);
+    const todayIso = model.today.iso;
+    const prefs = normalizeNotificationPrefs(model.notificationPrefs);
+    const readSet = new Set((model.notificationState?.readIds || []).map((x) => String(x)));
+    const items = [];
+
+    const pushItem = (entry) => {
+      if (!entry || !entry.id) return;
+      // Regra inviolável: nunca gerar notificação com data futura
+      const d = String(entry.dateStr || todayIso).slice(0, 10);
+      if (d > todayIso) return;
+      items.push({
+        ...entry,
+        dateStr: d,
+        read: readSet.has(String(entry.id)),
+        channel: prefs[entry.type]?.channel || 'app'
+      });
+    };
+
+    // 1. Erros de sincronização Open Finance (status saudável nunca gera notificação)
+    if (prefs.sincronizacao_erro.enabled) {
+      for (const inst of model.instituicoes || []) {
+        if (inst.origem !== 'open_finance') continue;
+        const hasErr = inst.status === 'erro' || Boolean(inst.ultimoErro);
+        if (!hasErr) continue;
+        const errText = inst.ultimoErro || 'Falha ao sincronizar conexão bancária.';
+        pushItem({
+          id: `sincronizacao_erro:${inst.id}:${errText.slice(0, 32)}`,
+          type: 'sincronizacao_erro',
+          typeLabel: 'Erro de sincronização',
+          title: `Erro ao sincronizar ${inst.nome}`,
+          subtitle: errText,
+          dateStr: todayIso,
+          color: '#EF4444',
+          href: 'integrations.html',
+          severity: 1
+        });
+      }
+    }
+
+    // 2. Consentimento Open Finance expirando ou expirado (N dias antes, padrão 7)
+    if (prefs.consentimento_expirando.enabled) {
+      const leadDays = prefs.consentimento_expirando.leadDays;
+      for (const inst of model.instituicoes || []) {
+        if (inst.origem !== 'open_finance' || !inst.consentimentoExpiraEm) continue;
+        const expIso = String(inst.consentimentoExpiraEm).slice(0, 10);
+        const daysLeft = diffIsoDays(expIso, todayIso);
+        if (daysLeft === null || daysLeft > leadDays) continue;
+        const whenTxt = daysLeft < 0
+          ? `Consentimento expirado em ${formatIsoDateBR(expIso)}`
+          : (daysLeft === 0
+            ? 'Consentimento expira hoje'
+            : (daysLeft === 1 ? 'Consentimento expira em 1 dia' : `Consentimento expira em ${daysLeft} dias`));
+        pushItem({
+          id: `consentimento_expirando:${inst.id}:${expIso}`,
+          type: 'consentimento_expirando',
+          typeLabel: 'Consentimento Open Finance',
+          title: `Renove a autorização com ${inst.nome}`,
+          subtitle: `${whenTxt} (${formatIsoDateBR(expIso)})`,
+          dateStr: todayIso,
+          color: daysLeft <= 0 ? '#EF4444' : '#F59E0B',
+          href: 'integrations.html',
+          severity: 1
+        });
+      }
+    }
+
+    // 3. Metas de gasto (orçamentos atingindo limite configurado e/ou 100%)
+    if (prefs.meta_gasto.enabled) {
+      const thresholdPct = prefs.meta_gasto.thresholdPct || 80;
+      const budgets = selectOrcamentosMes(model, model.today.period, referenceDate);
+      for (const b of budgets) {
+        if (b.valorLimite <= 0 || b.percentual < thresholdPct) continue;
+        if (b.percentual >= 100) {
+          pushItem({
+            id: `meta_gasto:${model.today.period}:${b.categoriaId}:100`,
+            type: 'meta_gasto',
+            typeLabel: 'Meta de gasto',
+            title: `Orçamento estourado em ${b.categoriaId}`,
+            subtitle: `Você atingiu ${b.percentual.toFixed(0)}% (${formatBRLInline(b.gasto)} de ${formatBRLInline(b.valorLimite)})`,
+            dateStr: todayIso,
+            color: '#EF4444',
+            href: 'budgets.html',
+            severity: 1
+          });
+        } else {
+          pushItem({
+            id: `meta_gasto:${model.today.period}:${b.categoriaId}:${thresholdPct}`,
+            type: 'meta_gasto',
+            typeLabel: 'Meta de gasto',
+            title: `Orçamento perto do limite em ${b.categoriaId}`,
+            subtitle: `Você atingiu ${b.percentual.toFixed(0)}% (${formatBRLInline(b.gasto)} de ${formatBRLInline(b.valorLimite)})`,
+            dateStr: todayIso,
+            color: '#F59E0B',
+            href: 'budgets.html',
+            severity: 2
+          });
+        }
+      }
+    }
+
+    // 4. Contas a pagar próximas do vencimento ou atrasadas (N dias antes, padrão 3)
+    if (prefs.conta_vencer.enabled) {
+      const leadDays = prefs.conta_vencer.leadDays;
+      const occs = getContasPagarOcorrencias(model, { monthsAhead: 2 }, referenceDate);
+      for (const occ of occs) {
+        if (occ.status === 'paga') continue;
+        const daysLeft = diffIsoDays(occ.vencimento, todayIso);
+        if (daysLeft === null || daysLeft > leadDays) continue;
+        const whenTxt = daysLeft < 0
+          ? `Atrasada há ${Math.abs(daysLeft)} ${Math.abs(daysLeft) === 1 ? 'dia' : 'dias'}`
+          : (daysLeft === 0
+            ? 'Vence hoje'
+            : (daysLeft === 1 ? 'Vence amanhã' : `Vence em ${daysLeft} dias`));
+        pushItem({
+          id: `conta_vencer:${occ.occurrenceId}`,
+          type: 'conta_vencer',
+          typeLabel: 'Conta a vencer',
+          title: `${occ.descricao} (${whenTxt})`,
+          subtitle: `${formatBRLInline(occ.valor)} • Vencimento ${formatIsoDateBR(occ.vencimento)}`,
+          dateStr: todayIso,
+          color: daysLeft < 0 ? '#EF4444' : '#F59E0B',
+          href: 'bills.html',
+          severity: daysLeft < 0 ? 1 : 2
+        });
+      }
+    }
+
+    // 5. Fatura de cartão fechando em breve (N dias antes, padrão 3)
+    if (prefs.fatura_fechando.enabled) {
+      const leadDays = prefs.fatura_fechando.leadDays;
+      const faturas = getTodasFaturas(model, referenceDate);
+      for (const fat of faturas) {
+        if (fat.status !== 'aberta' || fat.total <= 0 || !fat.fechamento) continue;
+        const daysToClose = diffIsoDays(fat.fechamento, todayIso);
+        if (daysToClose === null || daysToClose < 0 || daysToClose > leadDays) continue;
+        const whenTxt = daysToClose === 0
+          ? 'Fecha hoje'
+          : (daysToClose === 1 ? 'Fecha amanhã' : `Fecha em ${daysToClose} dias`);
+        pushItem({
+          id: `fatura_fechando:${fat.cartaoId}:${fat.mes}`,
+          type: 'fatura_fechando',
+          typeLabel: 'Fatura fechando',
+          title: `Fatura ${fat.cartaoNome} fechando em breve`,
+          subtitle: `${whenTxt} (${formatIsoDateBR(fat.fechamento)}) • Parcial: ${formatBRLInline(fat.total)}`,
+          dateStr: todayIso,
+          color: '#F59E0B',
+          href: 'my-wallet.html',
+          severity: 2
+        });
+      }
+    }
+
+    // 6. Novos lançamentos (apenas efetivados e nunca com data futura)
+    if (prefs.lancamento_novo.enabled) {
+      const realized = (model.lancamentos || [])
+        .filter((l) => l.status === 'efetivado' && l.data && l.data <= todayIso)
+        .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+      for (const tx of realized.slice(0, 15)) {
+        pushItem({
+          id: `lancamento_novo:${tx.id}`,
+          type: 'lancamento_novo',
+          typeLabel: 'Novo lançamento',
+          tx,
+          title: tx.descricao,
+          bankName: tx.bankName,
+          dateStr: tx.data,
+          signedDisplayAmount: tx.signedDisplayAmount,
+          subtitle: `${tx.bankName} • ${formatIsoDateBR(tx.data)}`,
+          color: tx.signedDisplayAmount >= 0 ? '#16A34A' : '#F97316',
+          href: 'transaction.html',
+          severity: 3
+        });
+      }
+    }
+
+    // 7. Relatório semanal (últimos 7 dias efetivados)
+    if (prefs.relatorio_semanal.enabled) {
+      const minWeekIso = addDaysToIso(todayIso, -6);
+      const weekTxs = (model.lancamentos || []).filter(
+        (l) => l.status === 'efetivado' && !l.isTransfer && l.data && l.data >= minWeekIso && l.data <= todayIso
+      );
+      if (weekTxs.length > 0) {
+        const weekIn = round2(weekTxs.filter((l) => l.tipo === 'receita').reduce((s, l) => s + l.valor, 0));
+        const weekOut = round2(weekTxs.filter((l) => l.tipo === 'despesa').reduce((s, l) => s + l.valor, 0));
+        const weekKey = getIsoWeekKey(todayIso);
+        pushItem({
+          id: `relatorio_semanal:${weekKey}`,
+          type: 'relatorio_semanal',
+          typeLabel: 'Relatório semanal',
+          title: `Resumo semanal (${formatIsoDateBR(minWeekIso)} a ${formatIsoDateBR(todayIso)})`,
+          subtitle: `Entradas: ${formatBRLInline(weekIn)} • Saídas: ${formatBRLInline(weekOut)}`,
+          summaryIncome: weekIn,
+          summaryExpense: weekOut,
+          dateStr: todayIso,
+          color: '#22C55E',
+          href: 'index.html',
+          severity: 4
+        });
+      }
+    }
+
+    return items.sort((a, b) => {
+      if (a.read !== b.read) return a.read ? 1 : -1;
+      const dateCmp = String(b.dateStr).localeCompare(String(a.dateStr));
+      if (dateCmp !== 0) return dateCmp;
+      return (a.severity || 5) - (b.severity || 5);
+    });
+  }
+
+  function getNotificacoesUnreadCount(state, referenceDate) {
+    return getNotificacoes(state, referenceDate).filter((n) => !n.read).length;
+  }
+
+  function clampIsoDay(year, month, targetDay) {
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const day = Math.min(Math.max(1, Number(targetDay) || 1), lastDay);
+    return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+  }
+
+  function addMonthsToPeriod(periodStr, monthsToAdd) {
+    const m = String(periodStr || '').match(/^(\d{4})-(\d{2})$/);
+    if (!m) return periodStr;
+    const baseTotal = Number(m[1]) * 12 + (Number(m[2]) - 1) + Number(monthsToAdd || 0);
+    const y = Math.floor(baseTotal / 12);
+    const mo = (baseTotal % 12) + 1;
+    return `${y}-${String(mo).padStart(2, '0')}`;
+  }
+
+  function addMonthsClamped(isoDate, monthsToAdd) {
+    const m = String(isoDate || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return isoDate;
+    const origDay = Number(m[3]);
+    const totalMonths = Number(m[1]) * 12 + (Number(m[2]) - 1) + Number(monthsToAdd || 0);
+    const y = Math.floor(totalMonths / 12);
+    const mo = (totalMonths % 12) + 1;
+    return clampIsoDay(y, mo, origDay);
+  }
+
+  function addYearsClamped(isoDate, yearsToAdd) {
+    const m = String(isoDate || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return isoDate;
+    return clampIsoDay(Number(m[1]) + Number(yearsToAdd || 0), Number(m[2]), Number(m[3]));
+  }
+
+  function formatBRLInline(val) {
+    const num = Number(val) || 0;
+    try {
+      return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(num);
+    } catch {
+      return `R$ ${num.toFixed(2).replace('.', ',')}`;
+    }
+  }
+
+  function resolveContaPagarOccurrenceStatus(item, occDate, todayIso) {
+    const perDate = item.pagamentosPorData && item.pagamentosPorData[occDate];
+    if (perDate === 'paga') return 'paga';
+    if (perDate === 'aberta') {
+      return occDate < todayIso ? 'atrasada' : 'aberta';
+    }
+    if (occDate === item.vencimento && item.status === 'paga') return 'paga';
+    return occDate < todayIso ? 'atrasada' : 'aberta';
+  }
+
+  function getContasPagarOcorrencias(state, options = {}, referenceDate) {
+    const model = (state?.today && state?.contasPagar) ? state : buildNormalizedModel(state, referenceDate);
+    const monthsAhead = Number.isFinite(Number(options.monthsAhead)) ? Number(options.monthsAhead) : 12;
+    const todayIso = model.today.iso;
+    const maxPeriod = addMonthsToPeriod(model.today.period, monthsAhead);
+    const contaById = new Map((model.contas || []).map((c) => [String(c.id), c]));
+    const ocorrencias = [];
+
+    for (const item of model.contasPagar || []) {
+      const m = String(item.vencimento || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      if (!m) continue;
+      const conta = item.contaId ? contaById.get(String(item.contaId)) : null;
+      const contaNome = conta ? conta.nome : 'Sem conta vinculada';
+
+      if (item.recorrencia === 'mensal') {
+        for (let step = 0; step < 48; step++) {
+          const occDate = addMonthsClamped(item.vencimento, step);
+          const occPeriod = occDate.slice(0, 7);
+          if (step >= monthsAhead && occPeriod > maxPeriod) break;
+          const occStatus = resolveContaPagarOccurrenceStatus(item, occDate, todayIso);
+          ocorrencias.push({
+            occurrenceId: `${item.id}::${occDate}`,
+            contaPagarId: item.id,
+            id: item.id,
+            descricao: item.descricao,
+            valor: item.valor,
+            vencimento: occDate,
+            periodo: occPeriod,
+            recorrencia: item.recorrencia,
+            categoriaId: item.categoriaId,
+            contaId: item.contaId,
+            contaNome,
+            status: occStatus,
+            isBaseOccurrence: occDate === item.vencimento
+          });
+          if (occPeriod >= maxPeriod && step + 1 >= monthsAhead) break;
+        }
+      } else if (item.recorrencia === 'anual') {
+        const maxYear = model.today.year + 2;
+        for (let step = 0; step < 10; step++) {
+          const occDate = addYearsClamped(item.vencimento, step);
+          const occYear = Number(occDate.slice(0, 4));
+          if (step > 0 && occYear > maxYear) break;
+          const occStatus = resolveContaPagarOccurrenceStatus(item, occDate, todayIso);
+          ocorrencias.push({
+            occurrenceId: `${item.id}::${occDate}`,
+            contaPagarId: item.id,
+            id: item.id,
+            descricao: item.descricao,
+            valor: item.valor,
+            vencimento: occDate,
+            periodo: occDate.slice(0, 7),
+            recorrencia: item.recorrencia,
+            categoriaId: item.categoriaId,
+            contaId: item.contaId,
+            contaNome,
+            status: occStatus,
+            isBaseOccurrence: occDate === item.vencimento
+          });
+        }
+      } else {
+        const occStatus = resolveContaPagarOccurrenceStatus(item, item.vencimento, todayIso);
+        ocorrencias.push({
+          occurrenceId: `${item.id}::${item.vencimento}`,
+          contaPagarId: item.id,
+          id: item.id,
+          descricao: item.descricao,
+          valor: item.valor,
+          vencimento: item.vencimento,
+          periodo: item.vencimento.slice(0, 7),
+          recorrencia: 'unica',
+          categoriaId: item.categoriaId,
+          contaId: item.contaId,
+          contaNome,
+          status: occStatus,
+          isBaseOccurrence: true
+        });
+      }
+    }
+
+    const filterPeriodo = options.periodo && options.periodo !== 'all' ? String(options.periodo) : null;
+    const filterCat = options.categoriaId && options.categoriaId !== 'all' ? String(options.categoriaId) : null;
+    const filterStatus = options.status && options.status !== 'all' ? String(options.status) : null;
+    const filterSearch = String(options.search || '').trim().toLowerCase();
+
+    return ocorrencias
+      .filter((o) => {
+        if (filterPeriodo && o.periodo !== filterPeriodo) return false;
+        if (filterCat && o.categoriaId !== filterCat) return false;
+        if (filterStatus && o.status !== filterStatus) return false;
+        if (filterSearch) {
+          const hay = `${o.descricao} ${o.categoriaId} ${o.contaNome}`.toLowerCase();
+          if (!hay.includes(filterSearch)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)) || a.descricao.localeCompare(b.descricao));
+  }
+
+  function selectContasPagarKPIs(state, periodo, referenceDate) {
+    const model = (state?.today && state?.contasPagar) ? state : buildNormalizedModel(state, referenceDate);
+    const targetPeriodo = periodo && periodo !== 'all' ? String(periodo) : (periodo === 'all' ? null : model.today.period);
+    const allOcc = getContasPagarOcorrencias(model, { monthsAhead: 12 }, referenceDate);
+    const inPeriod = targetPeriodo ? allOcc.filter((o) => o.periodo === targetPeriodo) : allOcc;
+
+    const openItems = inPeriod.filter((o) => o.status === 'aberta' || o.status === 'atrasada');
+    const paidItems = inPeriod.filter((o) => o.status === 'paga');
+    const overdueItems = inPeriod.filter((o) => o.status === 'atrasada');
+
+    return {
+      periodo: targetPeriodo || 'all',
+      aPagarNoMes: round2(openItems.reduce((s, o) => s + o.valor, 0)),
+      pago: round2(paidItems.reduce((s, o) => s + o.valor, 0)),
+      atrasadas: round2(overdueItems.reduce((s, o) => s + o.valor, 0)),
+      openCount: openItems.length,
+      paidCount: paidItems.length,
+      overdueCount: overdueItems.length
+    };
+  }
+
+  function resolveCardClosingAndDueDays(acc) {
+    let diaVencimento = Number(acc?.diaVencimento ?? acc?.dueDay);
+    if (!Number.isFinite(diaVencimento) || diaVencimento < 1 || diaVencimento > 31) {
+      const mDue = String(acc?.balanceDueDate || '').slice(0, 10).match(/^\d{4}-\d{2}-(\d{2})$/);
+      diaVencimento = mDue ? Number(mDue[1]) : 10;
+    }
+    let diaFechamento = Number(acc?.diaFechamento ?? acc?.closingDay);
+    if (!Number.isFinite(diaFechamento) || diaFechamento < 1 || diaFechamento > 31) {
+      const mClose = String(acc?.balanceCloseDate || '').slice(0, 10).match(/^\d{4}-\d{2}-(\d{2})$/);
+      if (mClose) {
+        diaFechamento = Number(mClose[1]);
+      } else {
+        diaFechamento = ((diaVencimento - 7 + 30) % 30) || 30;
+      }
+    }
+    return { diaFechamento, diaVencimento };
+  }
+
+  function getCyclePeriodForDate(isoDate, diaFechamento) {
+    const m = String(isoDate || '').slice(0, 10).match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    const ym = `${m[1]}-${m[2]}`;
+    const d = Number(m[3]);
+    return d <= diaFechamento ? ym : addMonthsToPeriod(ym, 1);
+  }
+
+  function buildCycleClosingAndDueDates(cycleMes, diaFechamento, diaVencimento) {
+    const m = String(cycleMes || '').match(/^(\d{4})-(\d{2})$/);
+    if (!m) return { fechamento: '', vencimento: '' };
+    const y = Number(m[1]);
+    const mo = Number(m[2]);
+    const fechamento = clampIsoDay(y, mo, diaFechamento);
+    const duePeriod = diaVencimento >= diaFechamento ? cycleMes : addMonthsToPeriod(cycleMes, 1);
+    const md = duePeriod.match(/^(\d{4})-(\d{2})$/);
+    const vencimento = clampIsoDay(Number(md[1]), Number(md[2]), diaVencimento);
+    return { fechamento, vencimento };
+  }
+
+  function getFaturasCartao(state, cartaoId, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    const acc = (model.contas || []).find((c) => String(c.id) === String(cartaoId) && c.tipo === 'cartao');
+    if (!acc) return [];
+
+    const today = model.today;
+    const { diaFechamento, diaVencimento } = resolveCardClosingAndDueDays(acc);
+    const currentCycleMes = getCyclePeriodForDate(today.iso, diaFechamento) || today.period;
+
+    const cardLancamentos = (model.lancamentos || []).filter((l) => String(l.contaId) === String(acc.id));
+    const purchasesByMes = new Map();
+    const paidMonths = new Set();
+
+    // Faturas explícitas vindas do Open Finance (/bills) mapeadas antes de agrupar transações
+    const ofBillsByMes = new Map();
+    const billIdToMes = new Map();
+    const rawOfBills = Array.isArray(acc.bills)
+      ? acc.bills
+      : (acc.currentBill ? [acc.currentBill] : []);
+    for (const b of rawOfBills) {
+      if (!b || typeof b !== 'object') continue;
+      const dueIso = String(b.dueDate || b.vencimento || '').slice(0, 10);
+      const closeIso = String(b.billClosingDate || b.closeDate || b.fechamento || '').slice(0, 10);
+      const mes = String(b.mes || dueIso.slice(0, 7) || closeIso.slice(0, 7) || '');
+      if (!/^\d{4}-\d{2}$/.test(mes)) continue;
+      if (b.id) billIdToMes.set(String(b.id), mes);
+      ofBillsByMes.set(mes, {
+        mes,
+        fechamento: closeIso || null,
+        vencimento: dueIso || null,
+        total: b.totalAmount !== undefined ? round2(Math.max(0, Number(b.totalAmount) || 0))
+          : (b.total !== undefined ? round2(Math.max(0, Number(b.total) || 0)) : null),
+        status: b.status || null
+      });
+      if (!purchasesByMes.has(mes)) purchasesByMes.set(mes, []);
+    }
+
+    for (const l of cardLancamentos) {
+      if (l.tipo === 'transferencia') {
+        const catLower = String(l.categoriaId || l.cat || '').toLowerCase();
+        const descLower = String(l.descricao || '').toLowerCase();
+        if (catLower.includes('pagamento de fatura') || descLower.includes('pagamento on line') || descLower.includes('pagamento fatura')) {
+          const pMes = String(l.data || '').slice(0, 7);
+          if (/^\d{4}-\d{2}$/.test(pMes)) paidMonths.add(pMes);
+        }
+        continue;
+      }
+      let cycMes = null;
+      if (l.billId && billIdToMes.has(String(l.billId))) {
+        cycMes = billIdToMes.get(String(l.billId));
+      } else if (l.billForecastDate && /^\d{4}-\d{2}$/.test(String(l.billForecastDate))) {
+        cycMes = String(l.billForecastDate);
+      } else {
+        cycMes = getCyclePeriodForDate(l.data, diaFechamento);
+      }
+      if (!cycMes) continue;
+      if (!purchasesByMes.has(cycMes)) purchasesByMes.set(cycMes, []);
+      purchasesByMes.get(cycMes).push(l);
+    }
+
+    if (!purchasesByMes.has(currentCycleMes)) {
+      purchasesByMes.set(currentCycleMes, []);
+    }
+
+    const monthsSorted = Array.from(purchasesByMes.keys()).sort().reverse();
+    const faturas = [];
+
+    for (const mes of monthsSorted) {
+      const compras = (purchasesByMes.get(mes) || [])
+        .slice()
+        .sort((a, b) => String(b.data).localeCompare(String(a.data)));
+
+      const { fechamento: calcFechamento, vencimento: calcVencimento } = buildCycleClosingAndDueDates(mes, diaFechamento, diaVencimento);
+      const calcTotal = round2(Math.max(
+        0,
+        compras.reduce((s, l) => s + (l.tipo === 'despesa' ? (Number(l.valor) || 0) : -(Number(l.valor) || 0)), 0)
+      ));
+
+      const ofOverride = ofBillsByMes.get(mes);
+      const isOf = Boolean(ofOverride && (ofOverride.total !== null || ofOverride.vencimento || ofOverride.fechamento));
+      const fechamento = (ofOverride && ofOverride.fechamento) || calcFechamento;
+      const vencimento = (ofOverride && ofOverride.vencimento) || calcVencimento;
+      const total = (ofOverride && ofOverride.total !== null) ? ofOverride.total : calcTotal;
+
+      let status = 'aberta';
+      if (ofOverride && (ofOverride.status === 'paga' || ofOverride.status === 'fechada' || ofOverride.status === 'aberta')) {
+        status = ofOverride.status;
+      } else if (paidMonths.has(mes) || (vencimento && paidMonths.has(vencimento.slice(0, 7)) && mes < currentCycleMes)) {
+        status = 'paga';
+      } else if (mes < currentCycleMes || (fechamento && today.iso > fechamento)) {
+        status = 'fechada';
+      }
+
+      const limite = acc.limite || 0;
+      const hasUsableLimit = acc.hasUsableLimit;
+      const limiteUsado = round2(Math.max(acc.limiteUtilizado || 0, total));
+      const limitUsedPct = hasUsableLimit ? round2((limiteUsado / limite) * 100) : 0;
+
+      faturas.push({
+        cartaoId: acc.id,
+        cartaoNome: acc.nome,
+        bancoNome: acc.bankLabel,
+        cor: acc.color || '#FF7A00',
+        contaOrigem: acc.originLabel,
+        mes,
+        fechamento,
+        vencimento,
+        total,
+        totalCalculadoCompras: calcTotal,
+        limiteUsado,
+        limite,
+        hasUsableLimit,
+        limitUsedPct,
+        status,
+        origem: isOf ? 'open_finance' : 'calculada',
+        diaFechamento,
+        diaVencimento,
+        compras
+      });
+    }
+
+    return faturas;
+  }
+
+  function getFaturaAtualCartao(state, cartaoId, referenceDate) {
+    const model = (state?.today && state?.contas) ? state : buildNormalizedModel(state, referenceDate);
+    const acc = (model.contas || []).find((c) => String(c.id) === String(cartaoId) && c.tipo === 'cartao');
+    if (!acc) return null;
+    const { diaFechamento } = resolveCardClosingAndDueDays(acc);
+    const currentCycleMes = getCyclePeriodForDate(model.today.iso, diaFechamento) || model.today.period;
+    const faturas = getFaturasCartao(model, cartaoId, referenceDate);
+
+    // 1. Fatura fechada ainda não paga com vencimento vigente ou futuro
+    const closedDue = faturas.find((f) => f.status === 'fechada' && (!f.vencimento || f.vencimento >= model.today.iso));
+    if (closedDue) return closedDue;
+
+    // 2. Fatura do ciclo atual ainda não paga
+    const currentOpen = faturas.find((f) => f.mes === currentCycleMes && f.status !== 'paga');
+    if (currentOpen) return currentOpen;
+
+    // 3. Próxima fatura em aberto (menor mês >= ciclo atual)
+    const nextOpen = faturas
+      .filter((f) => f.status !== 'paga' && f.mes >= currentCycleMes)
+      .sort((a, b) => String(a.mes).localeCompare(String(b.mes)))[0];
+    if (nextOpen) return nextOpen;
+
+    return faturas.find((f) => f.mes === currentCycleMes) || faturas[0] || null;
+  }
+
+  function getTodasFaturas(state, referenceDate) {
+    const model = state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    const all = [];
+    for (const c of model.contas || []) {
+      if (c.tipo !== 'cartao') continue;
+      all.push(...getFaturasCartao(model, c.id, referenceDate));
+    }
+    return all;
+  }
+
+  function getEventosCalendario(state, options = {}, referenceDate) {
+    const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
+    const minPeriod = addMonthsToPeriod(model.today.period, -6);
+    const maxPeriod = addMonthsToPeriod(model.today.period, 12);
+    const events = [];
+
+    // 1. Vencimentos de fatura dos cartões
+    const faturas = getTodasFaturas(model, referenceDate);
+    for (const fat of faturas) {
+      if (!fat.vencimento || fat.total <= 0) continue;
+      const p = fat.vencimento.slice(0, 7);
+      if (p < minPeriod || p > maxPeriod) continue;
+      const isPaid = fat.status === 'paga';
+      const title = `Fatura ${fat.cartaoNome} • ${formatBRLInline(fat.total)}`;
+      events.push({
+        id: `fat-${fat.cartaoId}-${fat.mes}`,
+        kind: 'fatura',
+        cartaoId: fat.cartaoId,
+        faturaMes: fat.mes,
+        title,
+        fullTitle: `${title} (${fat.status})`,
+        dateStr: fat.vencimento,
+        data: fat.vencimento,
+        period: p,
+        amount: fat.total,
+        signedDisplayAmount: isPaid ? fat.total : -fat.total,
+        status: fat.status,
+        color: isPaid ? '#22C55E' : '#F97316',
+        backgroundColor: isPaid ? '#22C55E' : '#F97316',
+        borderColor: isPaid ? '#22C55E' : '#F97316',
+        textColor: '#FFFFFF'
+      });
+    }
+
+    // 2. Contas a pagar (com recorrências)
+    const contasOcorrencias = getContasPagarOcorrencias(model, { monthsAhead: 12 }, referenceDate);
+    for (const occ of contasOcorrencias) {
+      if (!occ.vencimento) continue;
+      const p = occ.periodo;
+      if (p < minPeriod || p > maxPeriod) continue;
+      const isPaid = occ.status === 'paga';
+      const prefix = occ.status === 'atrasada' ? '[Atrasada] ' : '';
+      const title = `${prefix}${occ.descricao} • ${formatBRLInline(occ.valor)}`;
+      const bg = isPaid ? '#22C55E' : '#F97316';
+      events.push({
+        id: `cp-${occ.occurrenceId}`,
+        kind: 'conta_pagar',
+        contaPagarId: occ.contaPagarId,
+        ocorrenciaData: occ.vencimento,
+        title,
+        fullTitle: `${occ.descricao} — ${formatBRLInline(occ.valor)} (${occ.status})`,
+        dateStr: occ.vencimento,
+        data: occ.vencimento,
+        period: p,
+        amount: occ.valor,
+        signedDisplayAmount: isPaid ? occ.valor : -occ.valor,
+        status: occ.status,
+        color: bg,
+        backgroundColor: bg,
+        borderColor: bg,
+        textColor: '#FFFFFF'
+      });
+    }
+
+    // 3. Parcelas previstas
+    const planned = model.lancamentos.filter((l) => l.status === 'previsto');
+    for (const tx of planned) {
+      if (!tx.data) continue;
+      const isPos = tx.signedDisplayAmount >= 0;
+      const amtStr = `${isPos ? '+' : '-'}${formatBRLInline(Math.abs(tx.signedDisplayAmount))}`;
+      const title = `${tx.descricao} • ${amtStr}`;
+      const bg = isPos ? '#22C55E' : '#F97316';
+      events.push({
+        id: `prev-${tx.id}`,
+        kind: 'parcela_prevista',
+        txId: tx.id,
+        title,
+        fullTitle: `[Previsto] ${tx.descricao} — ${amtStr}`,
+        dateStr: tx.data,
+        data: tx.data,
+        period: tx.period || tx.data.slice(0, 7),
+        amount: Math.abs(tx.signedDisplayAmount || tx.valor || 0),
+        signedDisplayAmount: tx.signedDisplayAmount,
+        status: 'previsto',
+        color: bg,
+        backgroundColor: bg,
+        borderColor: bg,
+        textColor: '#FFFFFF'
+      });
+    }
+
+    return events.sort((a, b) => String(a.dateStr).localeCompare(String(b.dateStr)));
+  }
+
+  function getResumoCalendario(events, selectedDateISO, viewPeriodYYYYMM) {
+    const list = Array.isArray(events) ? events : [];
+    const dayStr = String(selectedDateISO || '').slice(0, 10);
+    const monthStr = String(viewPeriodYYYYMM || dayStr.slice(0, 7)).slice(0, 7);
+
+    const eventosDia = list.filter((e) => String(e.dateStr || e.data || '').slice(0, 10) === dayStr);
+    const eventosMes = list.filter((e) => String(e.period || String(e.dateStr || e.data || '').slice(0, 7)) === monthStr);
+
+    const sumAbs = (arr) => round2(arr.reduce((s, e) => s + Math.abs(Number(e.amount ?? e.signedDisplayAmount) || 0), 0));
+    return {
+      selectedDateISO: dayStr,
+      viewPeriod: monthStr,
+      totalDia: sumAbs(eventosDia),
+      countDia: eventosDia.length,
+      totalMes: sumAbs(eventosMes),
+      countMes: eventosMes.length,
+      eventosDia
+    };
+  }
+
+  function buildTransactionDisplayRows(transactions, model, statusFilter = 'efetivado') {
+    const gruposMap = model?.gruposMap || new Map();
+    const result = [];
+    const seenGroups = new Set();
+
+    for (const tx of transactions) {
+      const gid = tx.grupoParcelaId ? String(tx.grupoParcelaId) : null;
+      if (gid && gruposMap.has(gid)) {
+        if (seenGroups.has(gid)) continue;
+        seenGroups.add(gid);
+        const group = gruposMap.get(gid);
+        const matchingInFilter = transactions.filter((item) => String(item.grupoParcelaId || '') === gid);
+        const allParcelas = group.parcelas.length > 0 ? group.parcelas : matchingInFilter;
+        result.push({
+          rowType: 'installment_group',
+          groupId: gid,
+          group,
+          matchingParcelas: matchingInFilter,
+          allParcelas,
+          statusFilter,
+          representative: matchingInFilter[0] || tx
+        });
+      } else {
+        result.push({
+          rowType: 'single',
+          tx
+        });
+      }
+    }
+    return result;
+  }
+
+  // ==================== ORÇAMENTOS POR CATEGORIA & METAS DE ECONOMIA ====================
+
+  function getGastoCategoriaMes(state, categoriaId, periodo, referenceDate) {
+    const model = (state?.today && state?.lancamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const targetPeriod = (periodo && /^\d{4}-\d{2}$/.test(String(periodo))) ? String(periodo) : model.today.period;
+    const cat = String(categoriaId || '').trim();
+
+    let gasto = 0;
+    let previsto = 0;
+    for (const l of model.lancamentos || []) {
+      if (l.period !== targetPeriod) continue;
+      if (l.tipo !== 'despesa') continue; // transferências e receitas excluídas
+      if (l.categoriaId !== cat) continue;
+      if (l.status === 'efetivado') gasto += Number(l.valor) || 0;
+      else if (l.status === 'previsto') previsto += Number(l.valor) || 0;
+    }
+
+    return {
+      categoriaId: cat,
+      periodo: targetPeriod,
+      gasto: round2(gasto),
+      previsto: round2(previsto)
+    };
+  }
+
+  function selectOrcamentosMes(state, periodo, referenceDate) {
+    const model = (state?.today && state?.orcamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const targetPeriod = (periodo && /^\d{4}-\d{2}$/.test(String(periodo))) ? String(periodo) : model.today.period;
+
+    // Se houver orçamento específico do mês e recorrente para a mesma categoria, prefere o específico do mês
+    const chosenByCat = new Map();
+    for (const o of model.orcamentos || []) {
+      if (o.mes !== targetPeriod && o.mes !== 'recorrente') continue;
+      const existing = chosenByCat.get(o.categoriaId);
+      if (!existing || (existing.mes === 'recorrente' && o.mes === targetPeriod)) {
+        chosenByCat.set(o.categoriaId, o);
+      }
+    }
+
+    const items = [];
+    for (const o of chosenByCat.values()) {
+      const { gasto, previsto } = getGastoCategoriaMes(model, o.categoriaId, targetPeriod, referenceDate);
+      const valorLimite = round2(o.valorLimite);
+      const percentual = valorLimite > 0 ? round2((gasto / valorLimite) * 100) : 0;
+      const disponivel = round2(valorLimite - gasto);
+      let status = 'dentro';
+      if (percentual >= 100) status = 'estourado';
+      else if (percentual >= 80) status = 'perto_limite';
+
+      items.push({
+        id: o.id,
+        categoriaId: o.categoriaId,
+        mes: o.mes,
+        isRecorrente: o.mes === 'recorrente',
+        periodo: targetPeriod,
+        valorLimite,
+        gasto,
+        previsto,
+        disponivel,
+        percentual,
+        status
+      });
+    }
+
+    return items.sort((a, b) => b.percentual - a.percentual || a.categoriaId.localeCompare(b.categoriaId));
+  }
+
+  function selectOrcamentosKPIs(state, periodo, referenceDate) {
+    const model = (state?.today && state?.orcamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const targetPeriod = (periodo && /^\d{4}-\d{2}$/.test(String(periodo))) ? String(periodo) : model.today.period;
+    const rows = selectOrcamentosMes(model, targetPeriod, referenceDate);
+
+    const orcado = round2(rows.reduce((s, r) => s + r.valorLimite, 0));
+    const gasto = round2(rows.reduce((s, r) => s + r.gasto, 0));
+    const previsto = round2(rows.reduce((s, r) => s + r.previsto, 0));
+    const disponivel = round2(orcado - gasto);
+
+    return {
+      periodo: targetPeriod,
+      orcado,
+      gasto,
+      disponivel,
+      previsto,
+      totalOrcamentos: rows.length,
+      dentroCount: rows.filter((r) => r.status === 'dentro').length,
+      pertoLimiteCount: rows.filter((r) => r.status === 'perto_limite').length,
+      estouradoCount: rows.filter((r) => r.status === 'estourado').length
+    };
+  }
+
+  function selectMetasEconomia(state, referenceDate) {
+    const model = (state?.today && state?.metas) ? state : buildNormalizedModel(state, referenceDate);
+    const contaById = new Map((model.contas || []).map((c) => [String(c.id), c]));
+
+    return (model.metas || []).map((m) => {
+      const conta = m.contaId ? contaById.get(String(m.contaId)) : null;
+      const pctReal = m.valorAlvo > 0 ? round2((m.valorAtual / m.valorAlvo) * 100) : 0;
+      const pctClamped = Math.min(100, Math.max(0, pctReal));
+      const restante = round2(Math.max(0, m.valorAlvo - m.valorAtual));
+      return {
+        id: m.id,
+        nome: m.nome,
+        valorAlvo: m.valorAlvo,
+        valorAtual: m.valorAtual,
+        prazo: m.prazo,
+        contaId: m.contaId,
+        contaNome: conta ? conta.nome : 'Geral (todas as contas)',
+        percentualConcluido: pctClamped,
+        percentualReal: pctReal,
+        restante,
+        atingida: m.valorAlvo > 0 && m.valorAtual >= m.valorAlvo
+      };
+    });
+  }
+
+  function evaluateMetaGastoEvents(orcamentosMes) {
+    const list = Array.isArray(orcamentosMes) ? orcamentosMes : [];
+    const events = [];
+    for (const o of list) {
+      if (o.percentual >= 80) {
+        events.push({
+          tipo: 'meta_gasto',
+          limiar: 80,
+          key: `${o.id}:${o.periodo}:80`,
+          orcamentoId: o.id,
+          categoriaId: o.categoriaId,
+          mes: o.periodo,
+          valorLimite: o.valorLimite,
+          gasto: o.gasto,
+          percentual: o.percentual,
+          status: o.status
+        });
+      }
+      if (o.percentual >= 100) {
+        events.push({
+          tipo: 'meta_gasto',
+          limiar: 100,
+          key: `${o.id}:${o.periodo}:100`,
+          orcamentoId: o.id,
+          categoriaId: o.categoriaId,
+          mes: o.periodo,
+          valorLimite: o.valorLimite,
+          gasto: o.gasto,
+          percentual: o.percentual,
+          status: o.status
+        });
+      }
+    }
+    return events;
+  }
+
+  // ==================== CONFIGURAÇÕES, PERFIL, DOCUMENTOS E IRPF ====================
+  function formatCPF(raw) {
+    const digits = String(raw || '').replace(/\D/g, '').slice(0, 11);
+    if (digits.length <= 3) return digits;
+    if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+    if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+    return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+  }
+
+  function isValidCPF(raw) {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (digits.length !== 11) return false;
+    if (/^(\d)\1{10}$/.test(digits)) return false;
+    let sum = 0;
+    for (let i = 0; i < 9; i++) sum += Number(digits[i]) * (10 - i);
+    let d1 = (sum * 10) % 11;
+    if (d1 === 10) d1 = 0;
+    if (d1 !== Number(digits[9])) return false;
+    sum = 0;
+    for (let i = 0; i < 10; i++) sum += Number(digits[i]) * (11 - i);
+    let d2 = (sum * 10) % 11;
+    if (d2 === 10) d2 = 0;
+    return d2 === Number(digits[10]);
+  }
+
+  function getUserInitials(fullName, email) {
+    const cleanName = String(fullName || '').trim();
+    if (cleanName) {
+      const parts = cleanName.split(/\s+/).filter(Boolean);
+      if (parts.length >= 2) {
+        return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+      }
+      if (parts.length === 1 && parts[0].length >= 2) {
+        return parts[0].slice(0, 2).toUpperCase();
+      }
+      if (parts.length === 1) {
+        return parts[0][0].toUpperCase();
+      }
+    }
+    const local = String(email || '').split('@')[0].replace(/[^A-Za-z0-9]/g, '');
+    if (local.length >= 2) return local.slice(0, 2).toUpperCase();
+    if (local.length === 1) return local.toUpperCase();
+    return 'FF';
+  }
+
+  function isTemplateAvatarPath(url) {
+    const s = String(url || '').trim().toLowerCase();
+    if (!s) return true;
+    return s.includes('profile-52x52.png') || s.endsWith('/profile.png') || s === 'assets/images/avatar/profile.png';
+  }
+
+  function computeProfileCompleteness(profile = {}) {
+    const p = profile && typeof profile === 'object' ? profile : {};
+    const checks = [
+      { key: 'fname', label: 'Primeiro nome', ok: String(p.fname || '').trim().length > 0 },
+      { key: 'lname', label: 'Sobrenome', ok: String(p.lname || '').trim().length > 0 },
+      { key: 'email', label: 'E-mail', ok: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(p.email || '').trim()) },
+      { key: 'cpf', label: 'CPF', ok: isValidCPF(p.cpf) },
+      { key: 'phone', label: 'Telefone', ok: String(p.phone || '').replace(/\D/g, '').length >= 8 },
+      { key: 'city', label: 'Cidade', ok: String(p.city || '').trim().length > 0 },
+      { key: 'postcode', label: 'CEP', ok: String(p.postcode || '').replace(/\D/g, '').length >= 5 },
+      { key: 'avatarUrl', label: 'Foto de perfil', ok: !isTemplateAvatarPath(p.avatarUrl) }
+    ];
+    const filled = checks.filter((c) => c.ok).length;
+    const total = checks.length;
+    const pct = total > 0 ? Math.round((filled / total) * 100) : 0;
+    const missingFields = checks.filter((c) => !c.ok).map((c) => c.label);
+    return { filled, total, pct, missingFields };
+  }
+
+  function filterUserDocuments(documents = [], filters = {}, referenceDate = new Date()) {
+    const list = Array.isArray(documents) ? documents : [];
+    const query = String(filters.query || '').trim().toLowerCase();
+    const type = String(filters.type || 'all');
+    const period = String(filters.period || 'all');
+    const today = getTodayParts(referenceDate);
+    const shiftIso = (days) => {
+      const dt = new Date(Date.UTC(today.year, today.month - 1, today.day + days));
+      return dt.toISOString().slice(0, 10);
+    };
+    const cutoff30 = shiftIso(-30);
+    const currentYear = String(today.year);
+
+    return list.filter((doc) => {
+      if (!doc) return false;
+      if (type !== 'all' && String(doc.type || '') !== type) return false;
+      const dStr = String(doc.dateStr || doc.uploadedAt || '').slice(0, 10);
+      if (period === 'month' && dStr.slice(0, 7) !== today.period) return false;
+      if (period === '30d' && dStr < cutoff30) return false;
+      if (period === 'year' && dStr.slice(0, 4) !== currentYear) return false;
+      if (query) {
+        const hay = `${doc.name || ''} ${doc.transactionLabel || ''} ${doc.type || ''}`.toLowerCase();
+        if (!hay.includes(query)) return false;
+      }
+      return true;
+    });
+  }
+
+  function buildIrpfAnnualSummaryRows(state, year, referenceDate) {
+    const m = state?.lancamentos && state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    const targetYear = String(year || getTodayParts(referenceDate).year);
+    const byCategory = new Map();
+    const txs = (m.lancamentos || []).filter((t) => {
+      if (!t || t.status !== 'efetivado' || t.isTransfer) return false;
+      return String(t.data || t.dateStr || '').startsWith(`${targetYear}-`);
+    });
+
+    for (const t of txs) {
+      const cat = t.cat || t.categoriaId || 'Outros';
+      const key = `${cat}__${t.flowType || 'expense'}`;
+      if (!byCategory.has(key)) {
+        byCategory.set(key, {
+          section: t.flowType === 'income' ? 'Rendimentos / Entradas' : 'Pagamentos / Despesas',
+          label: cat,
+          count: 0,
+          total: 0
+        });
+      }
+      const entry = byCategory.get(key);
+      entry.count += 1;
+      entry.total = round2(entry.total + Math.abs(t.valor ?? t.signedDisplayAmount ?? 0));
+    }
+
+    const categoryRows = Array.from(byCategory.values()).sort((a, b) => {
+      if (a.section !== b.section) return a.section.localeCompare(b.section);
+      return b.total - a.total;
+    });
+
+    const accountRows = (m.contas || []).map((acc) => ({
+      section: 'Bens e Direitos / Dívidas (Posição Atual)',
+      label: `${acc.nome || acc.name} (${acc.bankLabel || acc.bank || 'Conta'})`,
+      count: 1,
+      total: round2(acc.saldo || 0)
+    }));
+
+    return {
+      year: targetYear,
+      transactionsCount: txs.length,
+      rows: [...categoryRows, ...accountRows]
+    };
+  }
+
+  // =========================================================================
+  // DETECTOR AUTOMÁTICO DE CONTAS RECORRENTES (PREVISÃO OPEN FINANCE)
+  // Varre os últimos 90 a 120 dias de transações, identifica despesas mensais
+  // recorrentes em pelo menos 2 meses distintos e gera previsões para o mês vigente.
+  // =========================================================================
+  // =========================================================================
+  // NORMALIZAÇÃO INTELIGENTE DE DESCRIÇÕES BANCÁRIAS (OPEN FINANCE)
+  // Remove prefixos bancários poluídos, datas embutidas, códigos e sufixos,
+  // destacando o nome limpo do estabelecimento e preservando a descrição original.
+  // =========================================================================
+  function cleanBankDescription(rawDesc) {
+    const raw = String(rawDesc || '').trim();
+    if (!raw) return { cleanName: 'Movimentação', rawName: '', wasCleaned: false };
+
+    let s = raw;
+
+    // 1. Remove prefixos bancários comuns de transações com cartão / pix / pagamentos
+    s = s.replace(/^(?:COMPRA\s+(?:CARTAO\s+)?(?:DEB|CRED)\s+(?:MC|VISA|ELO|AMEX|HIPER)?\s*)/i, '');
+    s = s.replace(/^(?:PAGTO|PAGAMENTO)\s+(?:DE\s+)?(?:BOLETO\s+)?(?:OUTROS\s+BANCOS|TITULOS|COBRANCA)?\s*/i, '');
+    s = s.replace(/^(?:PG\s*\*|PAG\s*\*|MP\s*\*|DL\s+)/i, '');
+    s = s.replace(/^(?:PIX\s+(?:ENVIADO|RECEBIDO|AGENDADO|TRANSF)\s+)/i, '');
+    s = s.replace(/^(?:TRANSFERENCIA\s+(?:PIX|TEF|DOC|TED)\s+)/i, '');
+    s = s.replace(/^(?:TED\s+(?:RECEBIDA|ENVIADA)\s+)/i, '');
+    s = s.replace(/^(?:DEBITO\s+AUT(?:\.|\s+)?(?:\s+TELEFONE\s+CELULAR)?\s*)/i, '');
+    s = s.replace(/^(?:LIQUIDO\s+DE\s+VENCIMENTO\s+)/i, '');
+
+    // 2. Remove datas embutidas no meio do texto bancário (ex: "27/11", "10/05/2026")
+    s = s.replace(/\b\d{1,2}\/\d{1,2}(?:\/\d{2,4})?\b/g, '');
+
+    // 3. Remove sufixos de parcelas bancárias (ex: "(Parcela 12 de 12)", "PARC 02/05")
+    s = s.replace(/\s*\(?\s*Parcela\s+\d+\s+de\s+\d+\s*\)?/gi, '');
+    s = s.replace(/\s+PARC\s+\d+\/\d+/gi, '');
+
+    // 4. Remove cidades e países padronizados no extrato (ex: "SAO PAULO BRA", "BARUERI BRA", "SAN FRANCISCO CA")
+    s = s.replace(/\s+(?:SAO PAULO|RIO DE JANEIRO|GOIANIA|BRASILIA|BELO HORIZONTE|CURITIBA|PORTO ALEGRE|CAMPINAS|OSASCO|BARUERI|APARECIDA DE|SAN FRANCISCO|PALO ALTO)\s+(?:BRA|USA|CA|CYP|IRL|GBR)?\b/gi, '');
+    s = s.replace(/\s+(?:BRA|USA|CYP|IRL|GBR)\b/gi, '');
+
+    // 5. Remove prefixos de processadoras como "DM ", "STP*", "IFD*", "GOOGLE *"
+    s = s.replace(/^DM\s+/i, '');
+    s = s.replace(/^STP\s*\*/i, '');
+    s = s.replace(/^IFD\s*\*\s*/i, '');
+
+    // 6. Remove CNPJ / CPF soltos no final da string (ex: "CNPJ 002635522000195")
+    s = s.replace(/\s+(?:CNPJ|CPF)\s+\d{11,14}\b/gi, '');
+
+    // 7. Normaliza espaços múltiplos
+    s = s.replace(/\s+/g, ' ').trim();
+
+    // 8. Se após a limpeza o resultado for muito curto ou vazio, volta ao original
+    if (!s || s.length < 2) s = raw;
+
+    // 9. Mapeamento amigável para serviços conhecidos com grafia truncada pelo banco
+    const lower = s.toLowerCase();
+    if (lower.includes('openai') || lower.includes('chatgpt')) s = 'OpenAI (ChatGPT)';
+    else if (lower.includes('anthropic') || lower.includes('claude')) s = 'Anthropic (Claude)';
+    else if (lower.includes('apple.com') || lower.includes('apple com')) s = 'Apple Services';
+    else if (lower.includes('google') && lower.includes('one')) s = 'Google One';
+    else if (lower.includes('hostinger')) s = 'Hostinger Brasil';
+    else if (lower.includes('amazonmktplc') || lower.includes('amazon mkt')) s = 'Amazon Marketplace';
+    else if (lower.includes('ifood')) s = 'iFood';
+    else if (lower.includes('netflix')) s = 'Netflix';
+    else if (lower.includes('spotify')) s = 'Spotify';
+    else if (lower.includes('alura')) s = 'Alura Cursos';
+    else if (lower.includes('claro movel')) s = 'Claro Móvel';
+    else if (lower.includes('equatorial goias')) s = 'Equatorial Goiás Energia';
+    else if (lower.includes('brk ambiental')) s = 'BRK Ambiental Saneamento';
+    else if (lower.includes('linq telecom')) s = 'Linq Telecomunicações';
+
+    const wasCleaned = s !== raw;
+    return {
+      cleanName: s,
+      rawName: raw,
+      wasCleaned
+    };
+  }
+
+  function cleanMerchantDescription(rawDesc) {
+    return cleanBankDescription(rawDesc).cleanName;
+  }
+
+  // =========================================================================
+  // DETECTOR DE ASSINATURAS, TARIFAS BANCÁRIAS E JUROS/IOF (VAZAMENTOS FINANCEIROS)
+  // =========================================================================
+  function detectFinancialLeak(tx, allTransactions = []) {
+    if (!tx) return null;
+    const desc = String(tx.description || tx.descricao || '').trim();
+    const cat = String(tx.cat || tx.categoriaId || '').trim();
+    const cleanInfo = cleanBankDescription(desc);
+    const cleanName = cleanInfo.cleanName;
+    const cleanLower = cleanName.toLowerCase();
+    const descLower = desc.toLowerCase();
+    const catLower = cat.toLowerCase();
+    const amount = Math.abs(Number(tx.signedDisplayAmount ?? tx.amount ?? tx.valor) || 0);
+
+    if (amount <= 0) return null;
+
+    // 1. Tarifa Bancária / Anuidade
+    const isBankFee = /\b(?:tarifa|tar\b|anuidade|taxa de manutencao|cesta de servicos|tar pacote|ted\s*\/|doc\s*\/)\b/i.test(descLower)
+      || /\b(?:tarifa banc[aá]ria|taxa banc[aá]ria)\b/i.test(catLower);
+    if (isBankFee) {
+      const isMonthlyFee = /\b(?:pacote|mensalidade|cesta|manutencao)\b/i.test(descLower);
+      const annualImpact = isMonthlyFee ? round2(amount * 12) : round2(amount);
+      return {
+        type: 'bank_fee',
+        categoryLabel: 'Tarifa Bancária',
+        badgeText: 'Tarifa Bancária',
+        badgeCls: 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300 dark:border-rose-800/40',
+        cleanName,
+        rawName: desc,
+        amount,
+        annualImpact,
+        isRecurrent: isMonthlyFee,
+        note: 'Cobrança bancária passível de isenção e estorno pelo Pacote Essencial do Bacen (Res. 3.919)'
+      };
+    }
+
+    // 2. Juros de Rotativo / Multa / IOF
+    const isInterestOrTax = /\b(?:juros|iof|encargos|multa por atraso|rotativo)\b/i.test(descLower)
+      || /\b(?:iof|juros)\b/i.test(catLower);
+    if (isInterestOrTax) {
+      return {
+        type: 'interest_tax',
+        categoryLabel: 'Tarifa / Juros',
+        badgeText: 'Tarifa / Juros',
+        badgeCls: 'bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-950/40 dark:text-orange-300 dark:border-orange-800/40',
+        cleanName,
+        rawName: desc,
+        amount,
+        annualImpact: round2(amount),
+        isRecurrent: false,
+        note: 'Juros ou impostos incidentes sobre operações financeiras'
+      };
+    }
+
+    // 3. Assinaturas Recorrentes
+    const knownSubscriptionRegex = /\b(?:netflix|spotify|openai|chatgpt|claude|anthropic|google\s*one|apple(?:\.com)?|hostinger|alura|deezer|disney|prime|amazon\s*prime|youtube|globo\s*play|max\b|paramount|crunchyroll|adobe|canva|notion|github|midjourney|smart\s*fit|bluefit)\b/i;
+    const isKnownSub = knownSubscriptionRegex.test(descLower) || knownSubscriptionRegex.test(cleanLower) || catLower.includes('assinaturas digitais');
+
+    // Verifica também se o merchant se repete em múltiplos meses
+    let isRecurrentSub = isKnownSub;
+    if (!isRecurrentSub && Array.isArray(allTransactions) && allTransactions.length > 0) {
+      const sameMerchantTxs = allTransactions.filter((t) => {
+        if (t.id === tx.id) return false;
+        const d = String(t.description || t.descricao || '');
+        const c = cleanBankDescription(d).cleanName.toLowerCase();
+        return c === cleanLower;
+      });
+      const distinctMonths = new Set(sameMerchantTxs.map((t) => String(t.date || t.dateStr || '').slice(0, 7)));
+      if (distinctMonths.size >= 2) {
+        isRecurrentSub = true;
+      }
+    }
+
+    if (isRecurrentSub) {
+      const annualImpact = round2(amount * 12);
+      return {
+        type: 'subscription',
+        categoryLabel: 'Assinatura',
+        badgeText: `Assinatura • ${formatBRLInline(annualImpact)}/ano`,
+        badgeCls: 'bg-amber-50 text-amber-800 border border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/40',
+        cleanName,
+        rawName: desc,
+        amount,
+        annualImpact,
+        isRecurrent: true,
+        note: `Assinatura recorrente com impacto anual de ${formatBRLInline(annualImpact)}`
+      };
+    }
+
+    return null;
+  }
+
+  function detectRecurringBillsForecast(state, options = {}, referenceDate) {
+    const model = (state?.today && state?.contasPagar && state?.lancamentos)
+      ? state
+      : buildNormalizedModel(state, referenceDate);
+    const today = model.today;
+    const activePeriod = options.activePeriod || today.period;
+    const monthsBack = Number.isFinite(options.monthsBack) ? options.monthsBack : 4; // 120 dias
+    const minPeriod = addMonthsToPeriod(today.period, -monthsBack);
+
+    // Mapeamento de contas bancárias por ID
+    const contaById = new Map((model.contas || []).map((c) => [String(c.id), c]));
+
+    const NON_RECURRING_DESC_RX = /\b(?:JUROS|IOF|TARIFA|MULTA|ENCARGO|ROTATIVO|CREDITO\s*PARCELADO|REMUNERACAO\s*APLICACAO|RENDIMENTO|SALARIO|PRO\s*LABORE|DECOLAR|AMAZONMKTPLC|AMAZON\s*MARKET|MERCADOLIVRE|MERCADO\s*LIVRE|ALIEXPRESS|SHOPEE|SHEIN|TIKTOK\s*SHOP|MAGALU|MAGAZINE\s*LUIZA|MOVIDA|RENTCARS|UNIDAS|LANCHONETE|CONVENIENCIA|SUPERMERCADO|ATACAD|SHOPPING|SAMSUNG|UBER|99APP|IFOOD|PIX\s*ENVIADO|PIX\s*AGENDADO|PIX\s*RECEBIDO)|LOCALIZA(?:FAST|BR|RAC|_|\b)|^\d{6,}/i;
+
+    // Despesas efetivadas nos últimos 90 a 120 dias (excluindo transferências e varejo/juros)
+    const recentExpenses = (model.lancamentos || []).filter((l) => {
+      if (l.tipo !== 'despesa' || l.status !== 'efetivado' || l.isTransfer) return false;
+      const rawDesc = String(l.descricao || l.description || '');
+      if (NON_RECURRING_DESC_RX.test(rawDesc)) return false;
+      const p = l.period || String(l.data || '').slice(0, 7);
+      return p >= minPeriod && p <= today.period && Number(l.valor) > 5.00;
+    });
+
+    // Agrupa por merchant normalizado
+    const clusters = new Map();
+    for (const l of recentExpenses) {
+      const clean = cleanMerchantDescription(l.descricao);
+      const key = clean.toLowerCase();
+      if (!key || key.length < 3) continue;
+
+      if (!clusters.has(key)) {
+        clusters.set(key, {
+          key,
+          cleanMerchant: clean,
+          transactions: [],
+          months: new Set(),
+          categories: new Map(),
+          accounts: new Map()
+        });
+      }
+      const entry = clusters.get(key);
+      entry.transactions.push(l);
+      const p = l.period || String(l.data || '').slice(0, 7);
+      entry.months.add(p);
+
+      const cat = l.categoriaId || 'Outros';
+      entry.categories.set(cat, (entry.categories.get(cat) || 0) + 1);
+
+      if (l.contaId) {
+        entry.accounts.set(String(l.contaId), (entry.accounts.get(String(l.contaId)) || 0) + 1);
+      }
+    }
+
+    // Lê descartes salvos pelo usuário no localStorage
+    let discardedKeys = new Set();
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const raw = localStorage.getItem('fiflow_discarded_predicted_bills');
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) discardedKeys = new Set(arr);
+        }
+      } catch {}
+    }
+
+    // Contas a pagar existentes cadastradas pelo usuário
+    const existingDescList = (model.contasPagar || []).map((cp) => cleanMerchantDescription(cp.descricao).toLowerCase());
+
+    const predicted = [];
+
+    for (const [key, cluster] of clusters.entries()) {
+      // Regra: pelo menos 2 meses distintos
+      if (cluster.months.size < 2) continue;
+
+      // Se já existe conta a pagar cadastrada com esse merchant, pula
+      const alreadyExists = existingDescList.some((d) => d === key || (d.length >= 4 && (key.includes(d) || d.includes(key))));
+      if (alreadyExists) continue;
+      // Se descartada pelo usuário, pula
+      if (discardedKeys.has(key)) continue;
+
+      // Verifica se é uma despesa com padrão recorrente mensal:
+      // Média de ocorrências por mês deve ser moderada (ex.: <= 3.5 transações/mês)
+      // OU pertencer a categorias/palavras-chave típicas de contas/recorrência
+      const avgTxsPerMonth = cluster.transactions.length / cluster.months.size;
+      const isUtilityOrSubscription = /\b(?:aluguel|condominio|condom[ií]nio|energia|luz|enel|equatorial|copel|cemig|light|agua|[aá]gua|sabesp|sanepar|copasa|embasa|gas|g[aá]s|comgas|ultragaz|internet|fibra|telecom|claro|vivo|tim|oi|net|escola|faculdade|mensalidade|curso|udemy|alura|netflix|spotify|amazon|prime|disney|hbo|max|apple|youtube|deezer|globo|paramount|seguro|porto|unimed|sulamerica|bradesco\s*saude|plano\s*de\s*sa[uú]de|fatura|cartao|cart[aã]o|prestacao|presta[cç][aã]o|financiamento)\b/i.test(cluster.cleanMerchant);
+
+      if (avgTxsPerMonth > 3.5 && !isUtilityOrSubscription) continue;
+
+      // Calcula o dia de vencimento típico (mediana)
+      const days = cluster.transactions.map((t) => Number(String(t.data || '').slice(8, 10)) || 10).sort((a, b) => a - b);
+      const medianDay = days[Math.floor(days.length / 2)] || 10;
+
+      // Calcula o valor médio
+      const sum = cluster.transactions.reduce((acc, t) => acc + (Number(t.valor) || 0), 0);
+      const avgAmount = Math.round((sum / cluster.transactions.length) * 100) / 100;
+
+      // Categoria mais frequente
+      let topCategory = 'Outros';
+      let maxCatCount = 0;
+      for (const [cat, cnt] of cluster.categories.entries()) {
+        if (cnt > maxCatCount) {
+          maxCatCount = cnt;
+          topCategory = cat;
+        }
+      }
+
+      // Conta mais frequente
+      let topContaId = '';
+      let maxAccCount = 0;
+      for (const [accId, cnt] of cluster.accounts.entries()) {
+        if (cnt > maxAccCount) {
+          maxAccCount = cnt;
+          topContaId = accId;
+        }
+      }
+      const conta = topContaId ? contaById.get(String(topContaId)) : null;
+      const contaNome = conta ? conta.nome : 'Sem conta vinculada';
+
+      // Data de vencimento no período ativo (ex: 2026-11)
+      const pParts = activePeriod.split('-');
+      const y = Number(pParts[0]);
+      const m = Number(pParts[1]);
+      const lastDayOfMonth = new Date(y, m, 0).getDate();
+      const clampedDay = Math.min(medianDay, lastDayOfMonth);
+      const dueDateIso = `${activePeriod}-${String(clampedDay).padStart(2, '0')}`;
+
+      // Verifica se já houve pagamento efetuado deste merchant neste período ativo
+      const alreadyPaidThisMonth = (model.lancamentos || []).some((l) => {
+        if (l.tipo !== 'despesa' || l.status !== 'efetivado') return false;
+        const p = l.period || String(l.data || '').slice(0, 7);
+        if (p !== activePeriod) return false;
+        const c = cleanMerchantDescription(l.descricao).toLowerCase();
+        return c === key || c.includes(key) || key.includes(c);
+      });
+
+      const predictedStatus = alreadyPaidThisMonth ? 'paga' : 'aberta';
+
+      predicted.push({
+        isPredicted: true,
+        predictedKey: key,
+        occurrenceId: `predicted::${key}::${dueDateIso}`,
+        contaPagarId: `predicted-${key}`,
+        id: `predicted-${key}`,
+        descricao: cluster.cleanMerchant,
+        valor: avgAmount,
+        vencimento: dueDateIso,
+        periodo: activePeriod,
+        recorrencia: 'mensal',
+        categoriaId: topCategory,
+        contaId: topContaId,
+        contaNome,
+        status: predictedStatus,
+        isBaseOccurrence: true,
+        badgeLabel: 'Previsto via Open Finance',
+        historyMonthsCount: cluster.months.size
+      });
+    }
+
+    predicted.sort((a, b) => a.vencimento.localeCompare(b.vencimento));
+    return predicted;
+  }
+
+  // =========================================================================
+  // GERADOR INTELIGENTE DE ORÇAMENTOS (MÉDIA DE 3 MESES + REDUÇÃO VARIÁVEL)
+  // =========================================================================
+  function calculateSmartBudgetsSuggestion(state, referenceDate) {
+    const model = (state?.today && state?.lancamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const today = model.today;
+    const p1 = addMonthsToPeriod(today.period, -1);
+    const p2 = addMonthsToPeriod(today.period, -2);
+    const p3 = addMonthsToPeriod(today.period, -3);
+    const targetMonths = [p1, p2, p3];
+
+    // Agrupa gastos por categoria nos últimos 3 meses fechados
+    const expensesByCategory = new Map();
+    for (const l of model.lancamentos || []) {
+      if (l.tipo !== 'despesa' || l.status !== 'efetivado' || l.isTransfer) continue;
+      const p = l.period || String(l.data || '').slice(0, 7);
+      if (!targetMonths.includes(p)) continue;
+      const cat = l.categoriaId || 'Outros';
+
+      if (!expensesByCategory.has(cat)) {
+        expensesByCategory.set(cat, {
+          categoriaId: cat,
+          totalsByMonth: { [p1]: 0, [p2]: 0, [p3]: 0 },
+          total3m: 0
+        });
+      }
+      const entry = expensesByCategory.get(cat);
+      const v = Number(l.valor) || 0;
+      entry.totalsByMonth[p] = round2(entry.totalsByMonth[p] + v);
+      entry.total3m = round2(entry.total3m + v);
+    }
+
+    const variableCategoriesRegex = /\b(?:alimenta[cç][aã]o|restaurante|bar|lanchonete|delivery|ifood|lazer|compras|vestu[aá]rio|viagem|turismo|streaming|tecnologia|tech|app|entretenimento|jogos)\b/i;
+
+    const suggestions = [];
+
+    for (const [cat, data] of expensesByCategory.entries()) {
+      if (data.total3m <= 10.00) continue; // ignora categorias insignificantes
+
+      const avgMonthly = round2(data.total3m / 3);
+      const isVariable = variableCategoriesRegex.test(cat);
+
+      let suggestedLimit = avgMonthly;
+      let reductionPct = 0;
+      let note = 'Limite baseado na média dos últimos 3 meses';
+
+      if (isVariable) {
+        // Redução sugerida de 8% (entre 5% e 10%) nas variáveis
+        reductionPct = 8;
+        suggestedLimit = round2(avgMonthly * 0.92);
+        // Arredonda para dezenas mais próximas (ex: R$ 342 -> R$ 340)
+        suggestedLimit = Math.max(50, Math.round(suggestedLimit / 10) * 10);
+        note = `Redução sugerida de ${reductionPct}% sobre a média de ${formatBRLInline(avgMonthly)}`;
+      } else {
+        // Categorias essenciais/fixas: margem de arredondamento superior
+        suggestedLimit = Math.max(50, Math.ceil(avgMonthly / 10) * 10);
+        note = `Teto de proteção alinhado à média de ${formatBRLInline(avgMonthly)}`;
+      }
+
+      suggestions.push({
+        categoriaId: cat,
+        avgMonthly,
+        suggestedLimit,
+        isVariable,
+        reductionPct,
+        note,
+        total3m: data.total3m
+      });
+    }
+
+    suggestions.sort((a, b) => b.suggestedLimit - a.suggestedLimit);
+    return suggestions;
+  }
+
+  // =========================================================================
+  // OaaS: Auto-Sugestão e Gestão de Escopo (PF vs. PJ vs. Dedutível IRPF)
+  // =========================================================================
+
+  function autoSuggestTxScope(tx) {
+    if (!tx) return 'pf';
+    const raw = String(tx.description || tx.descricao || tx.rawDescription || '').toLowerCase();
+    const cat = String(tx.category || tx.cat || tx.categoriaId || '').toLowerCase();
+    
+    // 1. Dedutível IRPF (Saúde, Educação, Previdência, Doações legais)
+    const isDeductible = /\b(saude|saúde|medic|médic|dentist|odonto|hospital|laborat|clinica|clínica|farmac|farmácia|exame|terapia|psicolog|psiquiatr|fisioterap|oftalmo|educac|educação|escola|colegio|colégio|faculdade|universidade|pos-graduacao|pós-graduação|curso|mensalidade escolar|previdencia|previdência|pgbl|pensao alimenticia|pensão alimentícia)\b/i.test(cat) ||
+      /\b(hospital|clinica|laboratorio|medico|dentista|farmacia|colegio|faculdade|escola|unimed|bradesco saude|sulamerica|previdencia|pgbl|drogamarys|farma)\b/i.test(raw);
+    if (isDeductible) return 'irpf';
+
+    // 2. Profissional / PJ (Despesas e receitas da atividade profissional, MEI, freelancers, ferramentas)
+    const isProfessional = /\b(pj|profissional|honorario|honorário|consultoria|prestacao de servico|prestação de serviço|prestacao de servicos|prestação de serviços|nota fiscal|nf-e|nfe|das\s*mei|simples nacional|servidor|hospedagem|hostinger|hostgator|aws|azure|google cloud|meta ads|google ads|dominio|domínio|ferramenta de trabalho|escritorio|coworking|contabilidade|contador)\b/i.test(cat) ||
+      /\b(honorarios|honorários|consultoria|nf-e|nfe|das mei|simples nacional|hostinger|hostgator|hospedagem|aws|azure|google ads|meta ads|github|topmediai|contabilidade|contador|prestacao de servico|prestação de serviço|prestacao de servicos|prestação de serviços|pro-labore|pró-labore)\b/i.test(raw);
+    if (isProfessional) return 'pj';
+
+    return 'pf';
+  }
+
+  function getTxEffectiveScope(tx, txScopesMap = {}) {
+    const txId = String(tx.id || tx.txId || '');
+    if (txScopesMap && txScopesMap[txId]) {
+      return txScopesMap[txId];
+    }
+    return autoSuggestTxScope(tx);
+  }
+
+  // =========================================================================
+  // OaaS: Raio-X de Vazamentos Financeiros (90 dias)
+  // =========================================================================
+
+  function computeLeakRadar90Days(state, referenceDate) {
+    const m = state?.lancamentos && state?.contas ? state : buildNormalizedModel(state, referenceDate);
+    const today = getTodayParts(referenceDate);
+    const todayIso = today.iso;
+
+    // Data de 90 dias atrás
+    const [y, mon, d] = todayIso.split('-').map(Number);
+    const dt90 = new Date(Date.UTC(y, mon - 1, d - 90));
+    const date90Iso = dt90.toISOString().slice(0, 10);
+
+    const txs90 = (m.lancamentos || []).filter((t) => {
+      if (!t || t.status !== 'efetivado' || t.isTransfer) return false;
+      const dStr = String(t.data || t.dateStr || '').slice(0, 10);
+      return dStr >= date90Iso && dStr <= todayIso;
+    });
+
+    let feesAndInterestTotal = 0;
+    const feesItems = [];
+    const subsMap = new Map();
+    let microExpensesTotal = 0;
+    let microExpensesCount = 0;
+    const microCategoryMap = new Map();
+
+    for (const t of txs90) {
+      const leak = detectFinancialLeak(t, m.lancamentos);
+      const amt = Math.abs(Number(t.valor ?? t.signedDisplayAmount ?? 0));
+
+      if (leak) {
+        if (leak.type === 'bank_fee' || leak.type === 'interest_tax') {
+          feesAndInterestTotal += amt;
+          feesItems.push({
+            id: t.id,
+            description: t.descricao || t.description,
+            cleanName: leak.cleanName,
+            amount: amt,
+            date: t.data || t.dateStr,
+            type: leak.type,
+            bank: t.bankLabel || t.bank || 'Banco'
+          });
+        } else if (leak.type === 'subscription') {
+          const cleanKey = leak.cleanName || t.descricao || 'Assinatura';
+          const existing = subsMap.get(cleanKey);
+          if (!existing || amt >= existing.amount) {
+            subsMap.set(cleanKey, {
+              cleanName: cleanKey,
+              rawName: leak.rawName,
+              amount: amt,
+              annualImpact: amt * 12,
+              latestDate: t.data || t.dateStr,
+              bank: t.bankLabel || t.bank || 'Cartão/Conta',
+              category: t.cat || 'Assinatura'
+            });
+          }
+        }
+      }
+
+      // Microtransações (< R$ 40) sem duplicar tarifas ou assinaturas
+      if (t.flowType === 'expense' && amt > 0 && amt <= 40) {
+        if (!leak || (leak.type !== 'bank_fee' && leak.type !== 'interest_tax' && leak.type !== 'subscription')) {
+          microExpensesTotal += amt;
+          microExpensesCount += 1;
+          const cName = t.cat || 'Outros';
+          microCategoryMap.set(cName, (microCategoryMap.get(cName) || 0) + amt);
+        }
+      }
+    }
+
+    const activeSubscriptions = Array.from(subsMap.values()).sort((a, b) => b.annualImpact - a.annualImpact);
+    const subscriptionsAnnualizedTotal = activeSubscriptions.reduce((acc, s) => acc + s.annualImpact, 0);
+    const subscriptionsMonthlyTotal = activeSubscriptions.reduce((acc, s) => acc + s.amount, 0);
+
+    const feesAnnualized = feesAndInterestTotal * 4;
+    const microMonthlyAvg = microExpensesTotal / 3;
+    const microPotentialSavingsAnnual = microMonthlyAvg * 12 * 0.40;
+    const totalAnnualSavings = Math.round((feesAnnualized + subscriptionsAnnualizedTotal + microPotentialSavingsAnnual) * 100) / 100;
+
+    const prioritizedActions = [];
+
+    if (activeSubscriptions.length > 0) {
+      const topSubsNames = activeSubscriptions.slice(0, 3).map((s) => s.cleanName).join(', ');
+      prioritizedActions.push({
+        id: 'action_subscriptions',
+        pillar: 'subscriptions',
+        title: `Revisar ou cancelar ${activeSubscriptions.length} assinaturas ativas`,
+        badge: `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(subscriptionsAnnualizedTotal)}/ano`,
+        description: `Detectamos serviços como ${topSubsNames} que somam ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(subscriptionsMonthlyTotal)}/mês.`,
+        icon: 'subscription',
+        copilotPrompt: `Analise minhas assinaturas ativas encontradas no extrato (${topSubsNames}). Quais delas têm planos gratuitos ou opções de cancelamento/renegociação mais vantajosas? Me ajude a cortar despesas recorrentes.`,
+        itemsCount: activeSubscriptions.length,
+        sampleItems: activeSubscriptions.slice(0, 4)
+      });
+    }
+
+    if (feesAndInterestTotal > 0) {
+      prioritizedActions.push({
+        id: 'action_fees',
+        pillar: 'fees',
+        title: 'Pedir estorno de tarifas e migrar para Serviços Essenciais Bacen',
+        badge: `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(feesAnnualized)}/ano`,
+        description: `Você pagou ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(feesAndInterestTotal)} em tarifas/juros nos últimos 90 dias (${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(feesAnnualized)} ao ano).`,
+        icon: 'bank',
+        copilotPrompt: `Gere um pedido formal embasado na Resolução Bacen nº 3.919/2010 e no Código de Defesa do Consumidor solicitando ao meu banco o estorno de tarifas de conta e a alteração da minha conta para o pacote de Serviços Essenciais gratuitos sem tarifa mensal.`,
+        itemsCount: feesItems.length,
+        sampleItems: feesItems.slice(0, 3)
+      });
+    }
+
+    if (microExpensesCount > 0) {
+      prioritizedActions.push({
+        id: 'action_micro',
+        pillar: 'micro',
+        title: 'Plano de contenção para gastos formiga (< R$ 40)',
+        badge: `${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 }).format(microPotentialSavingsAnnual)}/ano`,
+        description: `${microExpensesCount} microcompras somaram ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microExpensesTotal)} no trimestre (~${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microMonthlyAvg)}/mês). Cortar 40% poupa ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microPotentialSavingsAnnual)}/ano.`,
+        icon: 'micro',
+        copilotPrompt: `Meus gastos formiga (compras abaixo de R$ 40) somaram ${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microExpensesTotal)} nos últimos 3 meses (~${new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(microMonthlyAvg)}/mês). Sugira uma estratégia prática para economizar 40% desses microgastos sem perder qualidade de vida.`,
+        itemsCount: microExpensesCount,
+        topCategories: Array.from(microCategoryMap.entries()).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([c, v]) => ({ category: c, total: v }))
+      });
+    }
+
+    return {
+      referenceDate: todayIso,
+      period90Days: { start: date90Iso, end: todayIso },
+      totalTransactionsAnalyzed: txs90.length,
+      feesAndInterestTotal,
+      feesQuarterly: feesAndInterestTotal,
+      feesAnnualized,
+      feesCount: feesItems.length,
+      feeItems: feesItems.slice(0, 10),
+      activeSubscriptions,
+      subscriptionsMonthlyTotal,
+      subscriptionsAnnualizedTotal,
+      subscriptionsAnnualized: subscriptionsAnnualizedTotal,
+      subscriptionsCount: activeSubscriptions.length,
+      microExpensesTotal,
+      microtransactionsQuarterly: microExpensesTotal,
+      microExpensesCount,
+      microtransactionsCount: microExpensesCount,
+      microMonthlyAvg,
+      microPotentialSavingsAnnual,
+      totalAnnualSavings,
+      prioritizedActions: prioritizedActions.slice(0, 3),
+      actions: prioritizedActions.slice(0, 3)
+    };
+  }
+
+  // =========================================================================
+  // OaaS: Calculadora de Pró-Labore Seguro (PF vs. PJ)
+  // =========================================================================
+
+  function computeProLaboreCalculation(state, { taxRatePct = 6, period = 'month', txScopesMap = {} } = {}) {
+    const m = state?.lancamentos && state?.contas ? state : buildNormalizedModel(state);
+    const today = getTodayParts();
+    const currentPeriod = today.period;
+    const currentYear = String(today.year);
+
+    const txs = (m.lancamentos || []).filter((t) => {
+      if (!t || t.status !== 'efetivado' || t.isTransfer) return false;
+      const dStr = String(t.data || t.dateStr || '');
+      if (period === 'month' || period === 'current_month') return dStr.startsWith(currentPeriod);
+      if (period === '30d' || period === 'last_30_days') {
+        const dt30 = new Date(Date.UTC(today.year, today.month - 1, today.day - 30)).toISOString().slice(0, 10);
+        return dStr >= dt30 && dStr <= today.iso;
+      }
+      if (period === '3m' || period === 'last_90_days') {
+        const dt3m = new Date(Date.UTC(today.year, today.month - 1, today.day - 90)).toISOString().slice(0, 10);
+        return dStr >= dt3m && dStr <= today.iso;
+      }
+      if (period === 'year' || period === 'year_to_date') return dStr.startsWith(currentYear);
+      return true;
+    });
+
+    let receitasPJ = 0;
+    let despesasPJ = 0;
+    let despesasDedutíveisIRPF = 0;
+
+    for (const t of txs) {
+      const scope = getTxEffectiveScope(t, txScopesMap);
+      const amt = Math.abs(Number(t.valor ?? t.signedDisplayAmount ?? 0));
+
+      if (t.flowType === 'income') {
+        if (scope === 'pj') {
+          receitasPJ += amt;
+        }
+      } else {
+        if (scope === 'pj') {
+          despesasPJ += amt;
+        } else if (scope === 'irpf') {
+          despesasDedutíveisIRPF += amt;
+        }
+      }
+    }
+
+    let hasExplicitIncomePJ = receitasPJ > 0;
+    if (!hasExplicitIncomePJ) {
+      const totalIncomes = txs.filter((t) => t.flowType === 'income').reduce((acc, t) => acc + Math.abs(Number(t.valor || 0)), 0);
+      receitasPJ = totalIncomes * 0.70;
+    }
+
+    const lucroOperacional = Math.max(0, receitasPJ - despesasPJ);
+    const rate = Math.max(0, Math.min(100, Number(taxRatePct) || 6));
+    const reservaImposto = Math.round(receitasPJ * (rate / 100) * 100) / 100;
+    const proLaboreSeguro = Math.max(0, Math.round((lucroOperacional - reservaImposto) * 100) / 100);
+
+    return {
+      period,
+      taxRatePct: rate,
+      hasExplicitIncomePJ,
+      receitasPJ: Math.round(receitasPJ * 100) / 100,
+      despesasPJ: Math.round(despesasPJ * 100) / 100,
+      despesasDedutíveisIRPF: Math.round(despesasDedutíveisIRPF * 100) / 100,
+      lucroOperacional: Math.round(lucroOperacional * 100) / 100,
+      reservaImposto,
+      proLaboreSeguro,
+      operationalIncome: Math.round(receitasPJ * 100) / 100,
+      operationalExpenses: Math.round(despesasPJ * 100) / 100,
+      taxReserveAmount: reservaImposto,
+      safeWithdrawal: proLaboreSeguro
+    };
+  }
+
+  // =========================================================================
+  // OaaS: Pacote do Contador & Relatório Fiscal IRPF Estruturado
+  // =========================================================================
+
+  function buildAccountantPackageData(state, { year, txScopesMap = {} } = {}) {
+    const m = state?.lancamentos && state?.contas ? state : buildNormalizedModel(state);
+    const targetYear = String(year || getTodayParts().year);
+
+    const txsYear = (m.lancamentos || []).filter((t) => {
+      if (!t || t.status !== 'efetivado' || t.isTransfer) return false;
+      return String(t.data || t.dateStr || '').startsWith(`${targetYear}-`);
+    });
+
+    const rendimentosPF = [];
+    const rendimentosPJ = [];
+    const despesasOperacionaisPJ = [];
+    const despesasDedutíveisIRPF = [];
+    const despesasPessoaisPF = [];
+
+    const monthlyBreakdown = new Map();
+    for (let i = 1; i <= 12; i++) {
+      const ym = `${targetYear}-${String(i).padStart(2, '0')}`;
+      monthlyBreakdown.set(ym, { ym, mesNum: i, entradasPF: 0, entradasPJ: 0, despesasOperacionais: 0, despesasDedutíveis: 0, despesasPF: 0 });
+    }
+
+    for (const t of txsYear) {
+      const scope = getTxEffectiveScope(t, txScopesMap);
+      const amt = Math.abs(Number(t.valor ?? t.signedDisplayAmount ?? 0));
+      const ym = String(t.data || t.dateStr || '').slice(0, 7);
+      const mData = monthlyBreakdown.get(ym);
+
+      const row = {
+        id: t.id,
+        date: t.data || t.dateStr,
+        dateStr: t.data || t.dateStr,
+        description: t.descricao || t.description,
+        cleanName: cleanBankDescription(t.descricao || t.description).cleanName,
+        category: t.cat || t.categoriaId || 'Outros',
+        cat: t.cat || t.categoriaId || 'Outros',
+        scope,
+        bank: t.bankLabel || t.bank || t.bankName || 'Conta',
+        bankName: t.bankLabel || t.bank || t.bankName || 'Conta',
+        amount: amt
+      };
+
+      if (t.flowType === 'income') {
+        if (scope === 'pj') {
+          rendimentosPJ.push(row);
+          if (mData) mData.entradasPJ = round2(mData.entradasPJ + amt);
+        } else {
+          rendimentosPF.push(row);
+          if (mData) mData.entradasPF = round2(mData.entradasPF + amt);
+        }
+      } else {
+        if (scope === 'pj') {
+          despesasOperacionaisPJ.push(row);
+          if (mData) mData.despesasOperacionais = round2(mData.despesasOperacionais + amt);
+        } else if (scope === 'irpf') {
+          despesasDedutíveisIRPF.push(row);
+          if (mData) mData.despesasDedutíveis = round2(mData.despesasDedutíveis + amt);
+        } else {
+          despesasPessoaisPF.push(row);
+          if (mData) mData.despesasPF = round2(mData.despesasPF + amt);
+        }
+      }
+    }
+
+    const totalEntradasPF = rendimentosPF.reduce((a, b) => a + b.amount, 0);
+    const totalEntradasPJ = rendimentosPJ.reduce((a, b) => a + b.amount, 0);
+    const totalOperacionalPJ = despesasOperacionaisPJ.reduce((a, b) => a + b.amount, 0);
+    const totalDedutivelIRPF = despesasDedutíveisIRPF.reduce((a, b) => a + b.amount, 0);
+    const totalPessoalPF = despesasPessoaisPF.reduce((a, b) => a + b.amount, 0);
+
+    const bankBalances = (m.contas || []).map((acc) => ({
+      name: acc.nome || acc.name,
+      bank: acc.bankLabel || acc.bank || 'Instituição',
+      balance: round2(acc.saldo || 0),
+      isCredit: Boolean(acc.isCredit)
+    }));
+
+    const monthlySummary = Array.from(monthlyBreakdown.values()).map((mb) => ({
+      month: mb.ym,
+      incomePf: mb.entradasPF,
+      incomePj: mb.entradasPJ,
+      expensesPj: mb.despesasOperacionais,
+      deductibleIrpf: mb.despesasDedutíveis
+    }));
+
+    return {
+      year: targetYear,
+      generatedAt: new Date().toISOString(),
+      titularName: m.titular || 'Titular da Conta',
+      titularDoc: m.documento || 'Cadastro Pessoa Física / Jurídica',
+      totals: {
+        totalEntradasPF: round2(totalEntradasPF),
+        totalEntradasPJ: round2(totalEntradasPJ),
+        totalOperacionalPJ: round2(totalOperacionalPJ),
+        totalDedutivelIRPF: round2(totalDedutivelIRPF),
+        totalPessoalPF: round2(totalPessoalPF)
+      },
+      rendimentosPF,
+      rendimentosPJ,
+      despesasOperacionaisPJ,
+      despesasDedutíveisIRPF,
+      despesasPessoaisPF,
+      monthlyBreakdown: Array.from(monthlyBreakdown.values()),
+      monthlySummary,
+      bankBalances,
+      incomes: {
+        pf: rendimentosPF,
+        pj: rendimentosPJ,
+        totalPf: round2(totalEntradasPF),
+        totalPj: round2(totalEntradasPJ),
+        countPf: rendimentosPF.length,
+        countPj: rendimentosPJ.length
+      },
+      expensesPj: {
+        list: despesasOperacionaisPJ,
+        total: round2(totalOperacionalPJ),
+        count: despesasOperacionaisPJ.length
+      },
+      deductibleIrpf: {
+        list: despesasDedutíveisIRPF,
+        total: round2(totalDedutivelIRPF),
+        count: despesasDedutíveisIRPF.length
+      },
+      bankAccounts: bankBalances.map((b) => ({
+        bankName: b.bank,
+        accountName: b.name,
+        balance: b.balance,
+        type: b.isCredit ? 'Cartão de Crédito' : 'Conta Corrente'
+      }))
+    };
+  }
+
+  function resolveCategorySourceCode(tx) {
+    const raw = String(tx?.categorySource || '').trim().toLowerCase();
+    if (raw === 'manual' || raw === 'rule' || raw === 'ai' || raw === 'bank' || raw === 'auto') {
+      return raw;
+    }
+    if (tx?.userEditedCat === true) return 'manual';
+    if (tx?.ruleAppliedId) return 'rule';
+    return 'auto';
+  }
+
+  function resolveCategorySourceMeta(tx) {
+    const code = resolveCategorySourceCode(tx);
+    if (code === 'manual') {
+      return {
+        code: 'manual',
+        label: 'Manual',
+        badgeClass: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50',
+        tooltip: 'Categoria definida ou ajustada manualmente por você.'
+      };
+    }
+    if (code === 'rule') {
+      return {
+        code: 'rule',
+        label: 'Regra',
+        badgeClass: 'bg-success-50 text-success-300 dark:bg-success-300/10',
+        tooltip: 'Categoria aplicada automaticamente por uma regra sua.'
+      };
+    }
+    if (code === 'ai') {
+      return {
+        code: 'ai',
+        label: 'IA',
+        badgeClass: 'bg-purple/10 text-purple',
+        tooltip: 'Categoria sugerida ou aplicada pelo Copiloto IA.'
+      };
+    }
+    if (code === 'bank') {
+      return {
+        code: 'bank',
+        label: 'Banco',
+        badgeClass: 'bg-blue-50 text-blue-600 dark:bg-blue-900/30 dark:text-blue-300',
+        tooltip: 'Categoria importada da instituição via Open Finance.'
+      };
+    }
+    return {
+      code: 'auto',
+      label: 'Auto',
+      badgeClass: 'bg-bgray-100 text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-300',
+      tooltip: 'Classificação automática padrão do motor FiFlow.'
+    };
+  }
+
+  function selectCategorySourceStats(state, referenceDate) {
+    const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
+    const stats = { total: 0, manual: 0, rule: 0, ai: 0, bank: 0, auto: 0 };
+    for (const tx of model.lancamentos || []) {
+      if (!tx || tx.status !== 'efetivado') continue;
+      stats.total += 1;
+      const code = resolveCategorySourceCode(tx);
+      stats[code] = (stats[code] || 0) + 1;
+    }
+    return stats;
+  }
+
+  function resolveDataTrustState(opts = {}, referenceDate) {
+    const {
+      isOpenFinance = false,
+      lastSyncAt = null,
+      hasError = false,
+      isPending = false,
+      isEstimated = false,
+      isClosedOrPaid = false
+    } = opts || {};
+
+    const refMs = (referenceDate instanceof Date ? referenceDate : new Date()).getTime();
+    let hoursSinceSync = null;
+    if (lastSyncAt) {
+      const parsedMs = new Date(lastSyncAt).getTime();
+      if (!Number.isNaN(parsedMs)) {
+        hoursSinceSync = (refMs - parsedMs) / 3600000;
+      }
+    }
+
+    if (hasError || (isOpenFinance && hoursSinceSync !== null && hoursSinceSync > 48)) {
+      return {
+        state: 'desatualizado',
+        label: 'Desatualizado',
+        badgeClass: 'bg-error-50 text-error-300 dark:bg-error-500/10',
+        detail: hasError
+          ? 'Conexão com erro de sincronização.'
+          : 'Última sincronização há mais de 48h.'
+      };
+    }
+    if (isPending) {
+      return {
+        state: 'pendente',
+        label: 'Pendente',
+        badgeClass: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50',
+        detail: 'Aguardando confirmação ou conclusão da sincronização.'
+      };
+    }
+    if (isEstimated && !isClosedOrPaid) {
+      return {
+        state: 'estimado',
+        label: 'Estimado',
+        badgeClass: 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300',
+        detail: 'Valor calculado com base nos lançamentos sincronizados até o momento.'
+      };
+    }
+    return {
+      state: 'confirmado',
+      label: 'Confirmado',
+      badgeClass: 'bg-success-50 text-success-300 dark:bg-success-300/10',
+      detail: 'Dado validado e atualizado.'
+    };
+  }
+
+  function extractInstallmentInfoFromDesc(desc) {
+    const clean = String(desc || '')
+      .toUpperCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const match = clean.match(/\b(?:PARC(?:ELA)?\s*)?(\d{1,2})\s*(?:\/|DE)\s*(\d{1,2})\b/);
+    if (!match) return null;
+    const current = Number(match[1]);
+    const total = Number(match[2]);
+    if (!Number.isFinite(current) || !Number.isFinite(total)) return null;
+    if (current < 1 || total < 2 || total > 48 || current > total) return null;
+    const baseName = String(desc || '')
+      .replace(/\s*\(?(?:PARC(?:ELA)?\s*)?\d{1,2}\s*(?:\/|DE)\s*\d{1,2}\)?/gi, '')
+      .replace(/[-–—\s]+$/g, '')
+      .trim();
+    return {
+      current,
+      total,
+      baseName: baseName || String(desc || 'Compra parcelada').trim()
+    };
+  }
+
+  function selectInstallmentsOverview(state, referenceDate) {
+    const model = (state?.contas && state?.lancamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const today = model.today || getTodayParts(referenceDate);
+    const accById = new Map((model.contas || []).map((c) => [String(c.id), c]));
+
+    // Base de receita mensal média (últimos 3 meses efetivados) para calcular % de comprometimento
+    const incomeByMonth = new Map();
+    for (const l of model.lancamentos || []) {
+      if (l.status !== 'efetivado' || l.tipo !== 'receita' || !l.period) continue;
+      incomeByMonth.set(l.period, (incomeByMonth.get(l.period) || 0) + (Number(l.valor) || 0));
+    }
+    const recentIncomeMonths = Array.from(incomeByMonth.keys()).sort().slice(-3);
+    const avgMonthlyIncome = recentIncomeMonths.length > 0
+      ? round2(recentIncomeMonths.reduce((s, m) => s + (incomeByMonth.get(m) || 0), 0) / recentIncomeMonths.length)
+      : 0;
+
+    const itemsMap = new Map();
+
+    // 1. Grupos explícitos (store.installmentGroups)
+    for (const g of model.gruposParcela || []) {
+      const acc = accById.get(String(g.contaId));
+      const totalParcelas = Math.max(2, Number(g.totalParcelas) || 2);
+      const parcelas = Array.isArray(g.parcelas) ? g.parcelas : [];
+      const paidOrCurrent = parcelas.filter((p) => p.status === 'efetivado' || (p.data && p.data <= today.iso));
+      const latestPaid = paidOrCurrent[paidOrCurrent.length - 1] || parcelas[0] || null;
+      const parcelaAtual = latestPaid?.numeroParcela
+        ? Number(latestPaid.numeroParcela)
+        : Math.min(totalParcelas, paidOrCurrent.length || 1);
+      const parcelasRestantes = Math.max(0, totalParcelas - parcelaAtual);
+      const valorParcela = round2(g.valorParcela || latestPaid?.valor || 0);
+      if (valorParcela <= 0) continue;
+
+      const basePeriod = (latestPaid?.period && /^\d{4}-\d{2}$/.test(latestPaid.period))
+        ? latestPaid.period
+        : ((g.primeiraData && /^\d{4}-\d{2}/.test(g.primeiraData)) ? addMonthsToPeriod(g.primeiraData.slice(0, 7), parcelaAtual - 1) : today.period);
+      const mesConclusao = addMonthsToPeriod(basePeriod, parcelasRestantes);
+      const estClean = cleanBankDescription(g.descricao || 'Compra parcelada').cleanName || g.descricao;
+      const key = `${g.contaId}::${estClean.toLowerCase()}::${totalParcelas}`;
+
+      itemsMap.set(key, {
+        id: g.id,
+        estabelecimento: estClean,
+        cartaoId: String(g.contaId || ''),
+        cartaoNome: acc?.nome || 'Cartão',
+        bancoNome: acc?.bankLabel || 'Instituição',
+        cor: acc?.color || '#FF7A00',
+        parcelaAtual,
+        totalParcelas,
+        parcelasRestantes,
+        valorParcela,
+        valorTotal: round2(valorParcela * totalParcelas),
+        saldoRestante: round2(valorParcela * parcelasRestantes),
+        ultimoMesLancado: basePeriod,
+        mesConclusao,
+        origem: 'grupo'
+      });
+    }
+
+    // 2. Detecção automática em lançamentos de cartão de crédito
+    const detectedGroups = new Map();
+    for (const l of model.lancamentos || []) {
+      if (l.accountType !== 'credit' || l.tipo !== 'despesa' || l.isTransfer) continue;
+      if (l.grupoParcelaId) continue;
+      const info = extractInstallmentInfoFromDesc(l.descricao || l.description);
+      if (!info) continue;
+
+      const estClean = cleanBankDescription(info.baseName).cleanName || info.baseName;
+      const key = `${l.contaId}::${estClean.toLowerCase()}::${info.total}`;
+      if (!detectedGroups.has(key)) detectedGroups.set(key, []);
+      detectedGroups.get(key).push({ tx: l, info, estClean });
+    }
+
+    for (const [key, list] of detectedGroups.entries()) {
+      if (itemsMap.has(key)) continue;
+      const realizedList = list
+        .filter((e) => e.tx.status === 'efetivado' && (!e.tx.data || e.tx.data <= today.iso))
+        .sort((a, b) => (b.info.current - a.info.current) || String(b.tx.data).localeCompare(String(a.tx.data)));
+      const futureList = list
+        .filter((e) => e.tx.status === 'previsto' || (e.tx.data && e.tx.data > today.iso))
+        .sort((a, b) => (a.info.current - b.info.current) || String(a.tx.data).localeCompare(String(b.tx.data)));
+
+      const totalParcelas = Math.max(...list.map((e) => e.info.total));
+      const parcelaAtual = realizedList.length > 0
+        ? realizedList[0].info.current
+        : Math.max(0, (futureList[0]?.info.current || 1) - 1);
+      const parcelasRestantes = Math.max(futureList.length, totalParcelas - parcelaAtual);
+      if (parcelasRestantes <= 0) continue;
+
+      const refEntry = realizedList[0] || futureList[0] || list[0];
+      const tx = refEntry.tx;
+      const acc = accById.get(String(tx.contaId));
+      const valorParcela = round2(tx.valor || 0);
+      if (valorParcela <= 0) continue;
+
+      const futureByMes = {};
+      let futureSum = 0;
+      let maxFutureMes = null;
+      for (const fe of futureList) {
+        const fMes = (fe.tx.period && /^\d{4}-\d{2}$/.test(fe.tx.period))
+          ? fe.tx.period
+          : String(fe.tx.data || '').slice(0, 7);
+        const fVal = round2(fe.tx.valor || valorParcela);
+        if (/^\d{4}-\d{2}$/.test(fMes)) {
+          futureByMes[fMes] = round2((futureByMes[fMes] || 0) + fVal);
+          if (!maxFutureMes || fMes > maxFutureMes) maxFutureMes = fMes;
+        }
+        futureSum = round2(futureSum + fVal);
+      }
+
+      const missingFutureCount = Math.max(0, parcelasRestantes - futureList.length);
+      const saldoRestante = round2(futureSum + missingFutureCount * valorParcela);
+
+      let ultimoMesLancado = today.period;
+      if (realizedList.length > 0 && realizedList[0].tx.period && /^\d{4}-\d{2}$/.test(realizedList[0].tx.period)) {
+        ultimoMesLancado = realizedList[0].tx.period;
+      } else if (futureList.length > 0) {
+        const firstFutMes = (futureList[0].tx.period && /^\d{4}-\d{2}$/.test(futureList[0].tx.period))
+          ? futureList[0].tx.period
+          : today.period;
+        ultimoMesLancado = addMonthsToPeriod(firstFutMes, -1);
+      }
+
+      const calcEndMes = addMonthsToPeriod(ultimoMesLancado, parcelasRestantes);
+      const mesConclusao = (maxFutureMes && maxFutureMes > calcEndMes) ? maxFutureMes : calcEndMes;
+
+      itemsMap.set(key, {
+        id: `auto-inst-${tx.id}`,
+        estabelecimento: refEntry.estClean,
+        cartaoId: String(tx.contaId || ''),
+        cartaoNome: acc?.nome || tx.accountName || 'Cartão',
+        bancoNome: acc?.bankLabel || tx.bankName || 'Instituição',
+        cor: acc?.color || tx.bankColor || '#FF7A00',
+        parcelaAtual,
+        totalParcelas,
+        parcelasRestantes,
+        valorParcela,
+        valorTotal: round2(valorParcela * totalParcelas),
+        saldoRestante,
+        ultimoMesLancado,
+        futureByMes,
+        futureCount: futureList.length,
+        maxFutureMes,
+        mesConclusao,
+        origem: 'detectado'
+      });
+    }
+
+    // 3. Fallback para lançamentos futuros de cartão de crédito sem marcador explícito "X/Y" (faturas futuras Pluggy)
+    const futureCreditClusters = new Map();
+    const capturedTxIds = new Set();
+    for (const list of detectedGroups.values()) {
+      for (const e of list) capturedTxIds.add(String(e.tx.id));
+    }
+    for (const l of model.lancamentos || []) {
+      if (l.accountType !== 'credit' || l.tipo !== 'despesa' || l.isTransfer) continue;
+      if (l.grupoParcelaId || capturedTxIds.has(String(l.id))) continue;
+      const p = (l.period && /^\d{4}-\d{2}$/.test(l.period)) ? l.period : String(l.data || '').slice(0, 7);
+      if (!p || p <= today.period) continue;
+      const val = round2(l.valor || 0);
+      if (val <= 0) continue;
+      const estClean = cleanBankDescription(l.descricao || l.description).cleanName || String(l.descricao || l.description || 'Parcela futura').trim();
+      const cKey = `${l.contaId}::${estClean.toLowerCase()}::${Math.round(val * 100)}`;
+      if (!futureCreditClusters.has(cKey)) futureCreditClusters.set(cKey, []);
+      futureCreditClusters.get(cKey).push({ tx: l, period: p, val, estClean });
+    }
+    for (const [cKey, fList] of futureCreditClusters.entries()) {
+      fList.sort((a, b) => a.period.localeCompare(b.period));
+      const first = fList[0];
+      const acc = accById.get(String(first.tx.contaId));
+      const futureByMes = {};
+      let saldoRestante = 0;
+      let maxFutureMes = first.period;
+      for (const fe of fList) {
+        futureByMes[fe.period] = round2((futureByMes[fe.period] || 0) + fe.val);
+        saldoRestante = round2(saldoRestante + fe.val);
+        if (fe.period > maxFutureMes) maxFutureMes = fe.period;
+      }
+      const parcelasRestantes = fList.length;
+      const key = `fut-${cKey}`;
+      if (itemsMap.has(key)) continue;
+      itemsMap.set(key, {
+        id: `fut-inst-${first.tx.id}`,
+        estabelecimento: first.estClean,
+        cartaoId: String(first.tx.contaId || ''),
+        cartaoNome: acc?.nome || first.tx.accountName || 'Cartão',
+        bancoNome: acc?.bankLabel || first.tx.bankName || 'Instituição',
+        cor: acc?.color || first.tx.bankColor || '#FF7A00',
+        parcelaAtual: 1,
+        totalParcelas: Math.max(2, parcelasRestantes),
+        parcelasRestantes,
+        valorParcela: first.val,
+        valorTotal: saldoRestante,
+        saldoRestante,
+        ultimoMesLancado: today.period,
+        futureByMes,
+        futureCount: parcelasRestantes,
+        maxFutureMes,
+        mesConclusao: maxFutureMes,
+        origem: 'fatura_futura'
+      });
+    }
+
+    const itens = Array.from(itemsMap.values())
+      .filter((it) => it.parcelasRestantes > 0)
+      .sort((a, b) => b.saldoRestante - a.saldoRestante || b.valorParcela - a.valorParcela);
+
+    const saldoParceladoTotal = round2(itens.reduce((s, it) => s + it.saldoRestante, 0));
+    const saldoRestantePorCartao = {};
+    let mesQuitacaoFinal = null;
+
+    for (const it of itens) {
+      saldoRestantePorCartao[it.cartaoId] = round2((saldoRestantePorCartao[it.cartaoId] || 0) + it.saldoRestante);
+      if (!mesQuitacaoFinal || it.mesConclusao > mesQuitacaoFinal) {
+        mesQuitacaoFinal = it.mesConclusao;
+      }
+    }
+
+    // Projeção dos próximos 6 meses (a partir do próximo mês)
+    const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const projecaoMensal = [];
+    for (let offset = 1; offset <= 6; offset++) {
+      const targetMes = addMonthsToPeriod(today.period, offset);
+      const parts = targetMes.split('-');
+      const mIdx = Math.max(0, Math.min(11, Number(parts[1]) - 1));
+      const label = `${MONTH_NAMES[mIdx]}/${parts[0].slice(2)}`;
+
+      let totalMes = 0;
+      for (const it of itens) {
+        if (it.futureByMes && it.futureByMes[targetMes] !== undefined) {
+          totalMes += it.futureByMes[targetMes];
+        } else {
+          const firstFuture = addMonthsToPeriod(it.ultimoMesLancado, 1);
+          const beyondKnownFuture = !it.maxFutureMes || targetMes > it.maxFutureMes;
+          if ((it.futureCount || 0) === 0 || beyondKnownFuture) {
+            if (targetMes >= firstFuture && targetMes <= it.mesConclusao) {
+              totalMes += it.valorParcela;
+            }
+          }
+        }
+      }
+      totalMes = round2(totalMes);
+      const pctRenda = avgMonthlyIncome > 0 ? round2((totalMes / avgMonthlyIncome) * 100) : null;
+      projecaoMensal.push({ mes: targetMes, label, totalParcelas: totalMes, pctRenda });
+    }
+
+    return {
+      saldoParceladoTotal,
+      comprometimentoProximoMes: projecaoMensal[0]?.totalParcelas || 0,
+      pctRendaProximoMes: projecaoMensal[0]?.pctRenda ?? null,
+      mesQuitacaoFinal,
+      avgMonthlyIncome,
+      projecaoMensal,
+      saldoRestantePorCartao,
+      itens
+    };
+  }
+
+  function selectCreditCardsOverview(state, referenceDate) {
+    const model = (state?.contas && state?.lancamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const today = model.today || getTodayParts(referenceDate);
+    const instById = new Map((model.instituicoes || []).map((i) => [String(i.id), i]));
+    const instOverview = selectInstallmentsOverview(model, referenceDate);
+    const cards = (model.contas || []).filter((c) => c.tipo === 'cartao');
+
+    const MONTH_NAMES = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+    const months6 = [];
+    for (let off = -5; off <= 0; off++) {
+      const ym = addMonthsToPeriod(today.period, off);
+      const p = ym.split('-');
+      months6.push({ mes: ym, label: `${MONTH_NAMES[Number(p[1]) - 1]}/${p[0].slice(2)}` });
+    }
+
+    const cardItems = cards.map((acc) => {
+      const faturas = getFaturasCartao(model, acc.id, referenceDate);
+      const faturaAtual = getFaturaAtualCartao(model, acc.id, referenceDate) || faturas[0] || null;
+      const inst = instById.get(String(acc.instituicaoId)) || null;
+      const cardTxs = (model.lancamentos || []).filter((l) => String(l.contaId) === String(acc.id));
+      const ultimaTransacaoISO = cardTxs.length > 0 ? cardTxs[0].data : null;
+
+      const faturaValor = round2(faturaAtual?.total ?? acc.faturaAberta ?? 0);
+      const limiteTotal = round2(acc.limite || 0);
+      const limiteUtilizado = round2(Math.max(acc.limiteUtilizado ?? 0, faturaAtual?.limiteUsado ?? 0, faturaValor));
+      const limiteDisponivel = acc.availableCreditLimit !== undefined && acc.availableCreditLimit !== null && !Number.isNaN(Number(acc.availableCreditLimit))
+        ? round2(Math.max(0, Number(acc.availableCreditLimit)))
+        : (acc.hasUsableLimit ? round2(Math.max(0, limiteTotal - limiteUtilizado)) : 0);
+      const percentualUtilizado = acc.hasUsableLimit ? round2((limiteUtilizado / limiteTotal) * 100) : 0;
+      const saldoParceladoFuturo = round2(instOverview.saldoRestantePorCartao[acc.id] || 0);
+
+      const trustState = resolveDataTrustState({
+        isOpenFinance: acc.isOpenFinance,
+        lastSyncAt: inst?.ultimaSync || null,
+        hasError: inst?.status === 'erro',
+        isPending: inst?.status === 'pendente',
+        isEstimated: !faturaAtual || faturaAtual.status === 'aberta',
+        isClosedOrPaid: faturaAtual?.status === 'fechada' || faturaAtual?.status === 'paga'
+      }, referenceDate);
+
+      const billsByMes = new Map(faturas.map((f) => [f.mes, f.total]));
+      const evolucao6Meses = months6.map((m) => ({
+        mes: m.mes,
+        label: m.label,
+        total: round2(billsByMes.get(m.mes) || 0)
+      }));
+
+      return {
+        id: acc.id,
+        nome: acc.nome,
+        bancoNome: acc.bankLabel,
+        lastDigits: acc.lastDigits || '',
+        cor: acc.color || '#FF7A00',
+        isOpenFinance: acc.isOpenFinance,
+        originLabel: acc.originLabel,
+        faturaAtualValor: faturaValor,
+        faturaAtualMes: faturaAtual?.mes || today.period,
+        faturaAtualStatus: faturaAtual?.status || 'aberta',
+        vencimentoISO: faturaAtual?.vencimento || acc.dueInfo?.dueDateISO || null,
+        vencimentoFormatado: (faturaAtual?.vencimento || acc.dueInfo?.dueDateISO)
+          ? formatIsoDateBR(faturaAtual?.vencimento || acc.dueInfo?.dueDateISO)
+          : 'Não informado',
+        limiteTotal,
+        limiteUtilizado,
+        limiteDisponivel,
+        hasUsableLimit: acc.hasUsableLimit,
+        percentualUtilizado,
+        saldoParceladoFuturo,
+        ultimaTransacaoISO,
+        ultimaTransacaoFormatada: ultimaTransacaoISO ? formatIsoDateBR(ultimaTransacaoISO) : 'Sem lançamentos',
+        ultimaSync: inst?.ultimaSync || acc.ultimaSync || acc.updatedAt || ultimaTransacaoISO || null,
+        ultimaSyncFormatada: acc.isOpenFinance
+          ? ((inst?.ultimaSync || acc.ultimaSync || acc.updatedAt || ultimaTransacaoISO)
+            ? formatDateTimeBR(inst?.ultimaSync || acc.ultimaSync || acc.updatedAt || ultimaTransacaoISO)
+            : 'Sincronizado')
+          : 'Controle manual',
+        trustState,
+        faturas,
+        evolucao6Meses
+      };
+    });
+
+    const evolucaoMensalConsolidada = months6.map((m, idx) => ({
+      mes: m.mes,
+      label: m.label,
+      total: round2(cardItems.reduce((s, c) => s + (c.evolucao6Meses[idx]?.total || 0), 0))
+    }));
+
+    return {
+      cards: cardItems,
+      months6,
+      evolucaoMensalConsolidada,
+      totalFaturasAbertas: round2(cardItems.reduce((s, c) => s + c.faturaAtualValor, 0)),
+      totalLimiteDisponivel: round2(cardItems.reduce((s, c) => s + c.limiteDisponivel, 0)),
+      totalParceladoFuturo: instOverview.saldoParceladoTotal
+    };
+  }
+
+  function selectSubscriptionsOverview(state, referenceDate) {
+    const model = (state?.contas && state?.lancamentos) ? state : buildNormalizedModel(state, referenceDate);
+    const today = model.today || getTodayParts(referenceDate);
+    const ignoredSet = new Set((model.subscriptionPrefs?.ignoredKeys || []).map((k) => String(k).toLowerCase()));
+    const minIso = addMonthsToPeriod(today.period, -12) + '-01';
+
+    const byMerchant = new Map();
+    for (const l of model.lancamentos || []) {
+      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.isTransfer || l.isInvestment) continue;
+      if (!l.data || l.data < minIso) continue;
+      if (extractInstallmentInfoFromDesc(l.descricao || l.description)) continue;
+
+      const clean = cleanBankDescription(l.descricao || l.description);
+      const nome = String(clean.cleanName || l.descricao || '').trim();
+      if (!nome || nome.length < 2) continue;
+      const key = nome.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+      if (!key) continue;
+
+      if (!byMerchant.has(key)) byMerchant.set(key, []);
+      byMerchant.get(key).push({ tx: l, nome });
+    }
+
+    const KNOWN_SUB_RX = /NETFLIX|SPOTIFY|AMAZON\s*PRIME|PRIME\s*VIDEO|KINDLE|AWS|DISNEY|GLOBOPLAY|HBO|MAX\b|APPLE|ICLOUD|GOOGLE\s*ONE|YOUTUBE|OPENAI|CHATGPT|CLAUDE|CURSOR|ADOBE|CANVA|NOTION|MICROSOFT|OFFICE|SMART\s*FIT|GYMPASS|WELLHUB|TOTALPASS|BLUEFIT|VIVO|CLARO|TIM\b|OI\b|INTERNET|SEGURO|MELI\+|SEM\s*PARAR|VELOE|CONECTCAR|XBOX|PLAYSTATION|STEAM|ALURA|HOSTINGER/i;
+    const NON_SUBSCRIPTION_DESC_RX = /\b(?:JUROS|IOF|TARIFA|MULTA|ENCARGO|ROTATIVO|CREDITO\s*PARCELADO|REMUNERACAO\s*APLICACAO|RENDIMENTO|SALARIO|PRO\s*LABORE|DECOLAR|AMAZONMKTPLC|AMAZON\s*MARKET|MERCADOLIVRE|MERCADO\s*LIVRE|ALIEXPRESS|SHOPEE|SHEIN|TIKTOK\s*SHOP|MAGALU|MAGAZINE\s*LUIZA|MOVIDA|RENTCARS|UNIDAS|LANCHONETE|CONVENIENCIA|SUPERMERCADO|ATACAD|SHOPPING|SAMSUNG|UBER|99APP|IFOOD|PIX\s*ENVIADO|PIX\s*AGENDADO|PIX\s*RECEBIDO)|LOCALIZA(?:FAST|BR|RAC|_|\b)|^\d{6,}/i;
+    const NON_SUBSCRIPTION_CATEGORIES = new Set([
+      'Supermercado', 'Atacado / Atacarejo', 'Feira Livre / Sacolão', 'Açougue / Hortifruti', 'Padaria',
+      'Restaurante', 'Fast Food', 'Delivery de Comida', 'Café / Lanchonete', 'Conveniência / Lanches', 'Bebidas',
+      'Combustível', 'Estacionamento', 'Pedágio', 'Uber / 99 / Táxi', 'Farmácia', 'Compras Online',
+      'Roupas e Calçados', 'Salão / Barbearia', 'Cosméticos e Higiene', 'Pet / Veterinário',
+      'Presente / Doação', 'Manutenção do Veículo'
+    ]);
+
+    const items = [];
+    for (const [key, list] of byMerchant.entries()) {
+      if (ignoredSet.has(key)) continue;
+      if (list.some((e) => NON_SUBSCRIPTION_DESC_RX.test(String(e.tx.descricao || e.tx.description || '')))) continue;
+      list.sort((a, b) => String(a.tx.data).localeCompare(String(b.tx.data)));
+      const distinctMonths = Array.from(new Set(list.map((e) => String(e.tx.data).slice(0, 7))));
+      const isKnownSub = KNOWN_SUB_RX.test(key);
+      const latestCat = list[list.length - 1]?.tx?.cat || '';
+
+      if (list.length < 2) continue;
+      if (!isKnownSub && distinctMonths.length < 2) continue;
+      if (!isKnownSub) {
+        if (NON_SUBSCRIPTION_CATEGORIES.has(latestCat) && distinctMonths.length < 3) continue;
+        const vals = list.map((e) => Number(e.tx.valor) || 0).filter((v) => v > 0);
+        const meanVal = vals.reduce((s, v) => s + v, 0) / (vals.length || 1);
+        const maxDev = vals.reduce((m, v) => Math.max(m, Math.abs(v - meanVal) / (meanVal || 1)), 0);
+        if (maxDev > (NON_SUBSCRIPTION_CATEGORIES.has(latestCat) ? 0.1 : 0.25)) continue;
+      }
+
+      // Calcula intervalos em dias entre ocorrências em datas distintas
+      const intervals = [];
+      for (let i = 1; i < list.length; i++) {
+        const dDiff = diffIsoDays(list[i].tx.data, list[i - 1].tx.data);
+        if (dDiff !== null && dDiff >= 1) intervals.push(dDiff);
+      }
+
+      const avgInterval = intervals.length > 0 ? intervals.reduce((s, d) => s + d, 0) / intervals.length : 30;
+      const isAnnual = avgInterval >= 330 && avgInterval <= 395;
+      const isMonthly = distinctMonths.length >= 2 && avgInterval >= 18 && avgInterval <= 45;
+      if (!isAnnual && !isMonthly && !isKnownSub) continue;
+
+      const periodicidade = isAnnual ? 'anual' : 'mensal';
+      const latestEntry = list[list.length - 1];
+      const latestTx = latestEntry.tx;
+      const daysSinceLast = diffIsoDays(today.iso, latestTx.data);
+      if (daysSinceLast !== null && daysSinceLast > (periodicidade === 'anual' ? 400 : 65)) continue;
+      const ultimoValor = round2(latestTx.valor || 0);
+      if (ultimoValor <= 0) continue;
+
+      const prevList = list.slice(0, -1);
+      const avgPrev = prevList.length > 0
+        ? round2(prevList.reduce((s, e) => s + (Number(e.tx.valor) || 0), 0) / prevList.length)
+        : ultimoValor;
+      const variacaoPct = avgPrev > 0 ? round2(((ultimoValor - avgPrev) / avgPrev) * 100) : 0;
+      const houveReajuste = variacaoPct >= 5 && Math.abs(ultimoValor - avgPrev) >= 1;
+
+      // Possível duplicidade: 2+ cobranças no mesmo mês com valor semelhante ou em contas diferentes
+      const countByMonth = new Map();
+      const accountsSet = new Set();
+      for (const e of list) {
+        const m = String(e.tx.data).slice(0, 7);
+        countByMonth.set(m, (countByMonth.get(m) || 0) + 1);
+        if (e.tx.contaId) accountsSet.add(String(e.tx.contaId));
+      }
+      const sameMonthMulti = Array.from(countByMonth.values()).some((cnt) => cnt >= 2);
+      const possivelDuplicidade = sameMonthMulti || accountsSet.size > 1;
+
+      const custoMensal = periodicidade === 'anual' ? round2(ultimoValor / 12) : ultimoValor;
+      const custoAnual = periodicidade === 'anual' ? ultimoValor : round2(ultimoValor * 12);
+      const proximaCobrancaISO = periodicidade === 'anual'
+        ? addYearsClamped(latestTx.data, 1)
+        : addMonthsClamped(latestTx.data, 1);
+
+      items.push({
+        key,
+        nome: latestEntry.nome,
+        categoria: latestTx.cat || 'Assinaturas Digitais',
+        contaId: String(latestTx.contaId || ''),
+        contaNome: latestTx.accountName || 'Conta',
+        bancoNome: latestTx.bankName || 'Instituição',
+        periodicidade,
+        ultimoValor,
+        valorAnterior: avgPrev,
+        variacaoPct,
+        houveReajuste,
+        custoMensal,
+        custoAnual,
+        ultimaCobrancaISO: latestTx.data,
+        proximaCobrancaISO,
+        ocorrencias: list.length,
+        possivelDuplicidade
+      });
+    }
+
+    items.sort((a, b) => b.custoMensal - a.custoMensal);
+    const totalAnual = round2(items.reduce((s, it) => s + it.custoAnual, 0));
+    const totalMensal = round2(totalAnual / 12);
+    const priceIncreaseCount = items.filter((it) => it.houveReajuste).length;
+    const duplicateCount = items.filter((it) => it.possivelDuplicidade).length;
+
+    return {
+      totalMensal,
+      totalAnual,
+      count: items.length,
+      priceIncreaseCount,
+      duplicateCount,
+      items
+    };
+  }
+
+  const api = {
+    autoSuggestTxScope,
+    getTxEffectiveScope,
+    computeLeakRadar90Days,
+    computeProLaboreCalculation,
+    buildAccountantPackageData,
+    cleanBankDescription,
+    detectFinancialLeak,
+    cleanMerchantDescription,
+    detectRecurringBillsForecast,
+    calculateSmartBudgetsSuggestion,
+    buildNormalizedModel,
+    getSaldoContas,
+    getFaturasAbertas,
+    getPatrimonioLiquido,
+    getReceitaMes,
+    getDespesaMes,
+    getEconomiaMes,
+    getContagemInstituicoes,
+    selectWalletSummary,
+    selectWalletAccountItems,
+    selectWalletCarouselAccounts,
+    selectUpcomingBills30Days,
+    selectOpenFinanceInstitutions,
+    selectHeaderSubtitle,
+    getNotificacoes,
+    getNotificacoesUnreadCount,
+    DEFAULT_NOTIFICATION_PREFS,
+    normalizeNotificationPrefs,
+    getContasPagarOcorrencias,
+    selectContasPagarKPIs,
+    getFaturasCartao,
+    getFaturaAtualCartao,
+    getTodasFaturas,
+    getEventosCalendario,
+    getResumoCalendario,
+    getGastoCategoriaMes,
+    selectOrcamentosMes,
+    selectOrcamentosKPIs,
+    selectMetasEconomia,
+    evaluateMetaGastoEvents,
+    buildTransactionDisplayRows,
+    resolveNextDueDateInfo,
+    isYieldCategoryOrDescription,
+    isTransferTransaction,
+    formatIsoDateBR,
+    formatDateTimeBR,
+    getTodayParts,
+    formatCPF,
+    isValidCPF,
+    getUserInitials,
+    computeProfileCompleteness,
+    filterUserDocuments,
+    buildIrpfAnnualSummaryRows,
+    resolveCategorySourceMeta,
+    selectCategorySourceStats,
+    resolveDataTrustState,
+    selectInstallmentsOverview,
+    selectCreditCardsOverview,
+    selectSubscriptionsOverview
+  };
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  if (global) {
+    global.FiFlowSelectors = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

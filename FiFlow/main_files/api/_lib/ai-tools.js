@@ -1,0 +1,1545 @@
+// api/_lib/ai-tools.js
+// Camada de ferramentas financeiras analíticas e operacionais do Copiloto IA FiFlow.
+// Segurança & RLS: nenhuma ferramenta aceita userId do cliente ou do modelo; o usuário autenticado
+// é injetado exclusivamente pelo servidor e todas as queries/escritas são isoladas por usuário.
+
+import {
+  SUPABASE_URL,
+  ANON_KEY,
+  DEFAULT_USER_ID,
+  getUserStore,
+  stripSensitiveSystemFields
+} from './supabase.js';
+import {
+  persistFullUserDataToSupabase,
+  syncUserCategories
+} from './db-persistence.js';
+import {
+  VALID_CATEGORIES,
+  DEFAULT_USER_RULES,
+  deduplicateTransactions,
+  reconcileInterAccountTransfers
+} from './categorizer.js';
+import {
+  upsertRule,
+  deleteRule,
+  sortRulesByPriority
+} from './rules-engine.js';
+
+const EXPENSE_GROUP_FIXAS = new Set([
+  'Aluguel',
+  'Água e Esgoto',
+  'Energia Elétrica',
+  'Internet / TV a Cabo',
+  'Telefone Celular',
+  'Escola / Mensalidade',
+  'Curso Livre / EAD',
+  'Plano de Saúde',
+  'Empréstimo / Financiamento',
+  'IPVA',
+  'DAS / MEI / Simples Nacional',
+  'IR / Imposto de Renda',
+  'Seguro',
+  'Seguros',
+  'Condomínio'
+]);
+
+const EXPENSE_GROUP_LAZER = new Set([
+  'Clube e Lazer',
+  'Viagem e Turismo',
+  'Hospedagem',
+  'Restaurante',
+  'Delivery de Comida',
+  'Conveniência / Lanches',
+  'Cafeteria / Lanche',
+  'Entretenimento',
+  'Cinema / Teatro / Shows',
+  'Jogos e Hobbies',
+  'Fast Food',
+  'Café / Lanchonete',
+  'Bebidas'
+]);
+
+const CATEGORY_SYNONYMS = {
+  assinatura: 'Assinaturas Digitais',
+  assinaturas: 'Assinaturas Digitais',
+  'assinaturas digitais': 'Assinaturas Digitais',
+  saas: 'Tech / IA / Software',
+  software: 'Tech / IA / Software',
+  tecnologia: 'Tech / IA / Software',
+  ia: 'Tech / IA / Software',
+  'inteligencia artificial': 'Tech / IA / Software',
+  hostinger: 'Tech / IA / Software',
+  hospedagem: 'Hospedagem',
+  streaming: 'Streaming (Vídeo)',
+  netflix: 'Streaming (Vídeo)',
+  youtube: 'Streaming (Vídeo)',
+  musica: 'Streaming (Música)',
+  spotify: 'Streaming (Música)',
+  mercado: 'Supermercado',
+  supermercado: 'Supermercado',
+  supermercados: 'Supermercado',
+  atacado: 'Atacado / Atacarejo',
+  atacadao: 'Atacado / Atacarejo',
+  feira: 'Feira Livre / Sacolão',
+  hortifruti: 'Açougue / Hortifruti',
+  acougue: 'Açougue / Hortifruti',
+  padaria: 'Padaria',
+  restaurante: 'Restaurante',
+  almoco: 'Restaurante',
+  jantar: 'Restaurante',
+  comida: 'Delivery de Comida',
+  delivery: 'Delivery de Comida',
+  ifood: 'Delivery de Comida',
+  lanche: 'Conveniência / Lanches',
+  lanches: 'Conveniência / Lanches',
+  cafe: 'Café / Lanchonete',
+  fastfood: 'Fast Food',
+  'fast food': 'Fast Food',
+  combustivel: 'Combustível',
+  gasolina: 'Combustível',
+  etanol: 'Combustível',
+  posto: 'Combustível',
+  uber: 'Uber / 99 / Táxi',
+  '99': 'Uber / 99 / Táxi',
+  taxi: 'Uber / 99 / Táxi',
+  transporte: 'Uber / 99 / Táxi',
+  onibus: 'Ônibus / Metrô',
+  metro: 'Ônibus / Metrô',
+  estacionamento: 'Estacionamento',
+  pedagio: 'Pedágio',
+  ipva: 'IPVA',
+  aluguel: 'Aluguel',
+  moradia: 'Aluguel',
+  condominio: 'Condomínio',
+  iptu: 'IPTU',
+  luz: 'Energia Elétrica',
+  energia: 'Energia Elétrica',
+  eletrica: 'Energia Elétrica',
+  agua: 'Água e Esgoto',
+  esgoto: 'Água e Esgoto',
+  gas: 'Gás',
+  internet: 'Internet / TV a Cabo',
+  wifi: 'Internet / TV a Cabo',
+  tv: 'Internet / TV a Cabo',
+  celular: 'Plano de Celular',
+  telefone: 'Plano de Celular',
+  saude: 'Plano de Saúde',
+  'plano de saude': 'Plano de Saúde',
+  farmacia: 'Farmácia',
+  remedio: 'Farmácia',
+  remedios: 'Farmácia',
+  medico: 'Consulta Médica',
+  consulta: 'Consulta Médica',
+  exames: 'Exames e Laboratório',
+  dentista: 'Dentista',
+  psicologo: 'Psicólogo',
+  academia: 'Academia / Esporte',
+  esporte: 'Academia / Esporte',
+  escola: 'Escola / Mensalidade',
+  mensalidade: 'Escola / Mensalidade',
+  colegio: 'Escola / Mensalidade',
+  faculdade: 'Faculdade / Curso Superior',
+  curso: 'Curso Livre / EAD',
+  cursos: 'Curso Livre / EAD',
+  livros: 'Livros',
+  roupa: 'Roupas e Calçados',
+  roupas: 'Roupas e Calçados',
+  calcados: 'Roupas e Calçados',
+  salao: 'Salão / Barbearia',
+  barbearia: 'Salão / Barbearia',
+  lazer: 'Clube e Lazer',
+  clube: 'Clube e Lazer',
+  viagem: 'Viagem e Turismo',
+  cinema: 'Cinema / Teatro / Shows',
+  shows: 'Cinema / Teatro / Shows',
+  jogos: 'Jogos e Hobbies',
+  compras: 'Compras Online',
+  'compras online': 'Compras Online',
+  eletronicos: 'Eletrônicos',
+  moveis: 'Móveis e Decoração',
+  imposto: 'DAS / MEI / Simples Nacional',
+  das: 'DAS / MEI / Simples Nacional',
+  mei: 'DAS / MEI / Simples Nacional',
+  inss: 'INSS / Previdência Social',
+  irpf: 'IR / Imposto de Renda',
+  iof: 'IOF',
+  tarifa: 'Tarifa Bancária',
+  multa: 'Multa',
+  fatura: 'Pagamento de Fatura',
+  'pagamento de fatura': 'Pagamento de Fatura',
+  emprestimo: 'Empréstimo / Financiamento',
+  financiamento: 'Empréstimo / Financiamento',
+  investimento: 'Investimento / Aplicação',
+  aplicacao: 'Investimento / Aplicação',
+  pet: 'Pet / Veterinário',
+  veterinario: 'Pet / Veterinário',
+  presente: 'Presente / Doação',
+  salario: 'Salário',
+  rendimento: 'Rendimento Financeiro',
+  dividendos: 'Dividendos',
+  reembolso: 'Reembolso',
+  cashback: 'Cashback',
+  pix: 'PIX Recebido',
+  transferencia: 'Transferência Enviada',
+  filhos: 'Filhos e Dependentes',
+  filho: 'Filhos e Dependentes',
+  filhoes: 'Filhos e Dependentes',
+  dependentes: 'Filhos e Dependentes',
+  outros: 'Outros'
+};
+
+export function normalizeText(s = '') {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function round2(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+export function formatBRL(val) {
+  return fmtBRL.format(Number(val) || 0);
+}
+
+export function extractBearerToken(req) {
+  const auth = req?.headers?.authorization || req?.headers?.Authorization || '';
+  if (typeof auth === 'string' && auth.startsWith('Bearer ')) {
+    return auth.slice(7).trim() || null;
+  }
+  return null;
+}
+
+/**
+ * Executa leitura no Supabase sob o contexto JWT do usuário quando há token Bearer real,
+ * ativando integralmente as políticas de Row Level Security (RLS) no PostgreSQL.
+ */
+export async function supabaseUserRequest(path, jwt, options = {}) {
+  if (!jwt) return null;
+  const url = `${SUPABASE_URL}/rest/v1${path.startsWith('/') ? path : '/' + path}`;
+  return fetch(url, {
+    ...options,
+    headers: {
+      apikey: ANON_KEY,
+      Authorization: `Bearer ${jwt}`,
+      'Content-Type': 'application/json',
+      ...(options.headers || {})
+    }
+  });
+}
+
+export function resolveCanonicalCategory(rawInput) {
+  const raw = String(rawInput || '').trim();
+  if (!raw) return 'Outros';
+
+  const normInput = normalizeText(raw);
+  const validList = Array.from(VALID_CATEGORIES);
+
+  // 1. Match exato (ignorando acentos e caixa)
+  const exact = validList.find((c) => normalizeText(c) === normInput);
+  if (exact) return exact;
+
+  // 2. Sinônimo direto
+  if (CATEGORY_SYNONYMS[normInput]) {
+    return CATEGORY_SYNONYMS[normInput];
+  }
+
+  // 3. Match parcial nos sinônimos
+  for (const [synKey, canonical] of Object.entries(CATEGORY_SYNONYMS)) {
+    if (synKey.length >= 4 && (normInput === synKey || normInput.includes(synKey))) {
+      return canonical;
+    }
+  }
+
+  // 4. Match parcial nas categorias oficiais
+  const partial = validList.find((c) => {
+    const nc = normalizeText(c);
+    return nc.includes(normInput) || normInput.includes(nc);
+  });
+  if (partial) return partial;
+
+  // 5. Correção leve de erro de digitação (ex.: "Filhoes e Dependentes" -> "Filhos e Dependentes")
+  const normChars = normInput.length;
+  if (normChars >= 5) {
+    let bestCat = null;
+    let bestDist = 3;
+    for (const c of validList) {
+      const nc = normalizeText(c);
+      if (Math.abs(nc.length - normChars) > 2) continue;
+      const m = nc.length;
+      const n = normChars;
+      const dp = Array.from({ length: n + 1 }, (_, i) => i);
+      for (let i = 1; i <= m; i++) {
+        let prev = dp[0];
+        dp[0] = i;
+        for (let j = 1; j <= n; j++) {
+          const tmp = dp[j];
+          dp[j] = nc[i - 1] === normInput[j - 1] ? prev : 1 + Math.min(prev, dp[j], dp[j - 1]);
+          prev = tmp;
+        }
+      }
+      if (dp[n] < bestDist) {
+        bestDist = dp[n];
+        bestCat = c;
+      }
+    }
+    if (bestCat) return bestCat;
+  }
+
+  // 6. Preserva nome limpo se explícito (>= 3 caracteres)
+  return raw.length >= 3 ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Outros';
+}
+
+function buildWritableStoreShape(rawStore, userId) {
+  const store = stripSensitiveSystemFields(rawStore && typeof rawStore === 'object' ? { ...rawStore } : {});
+  store.accounts = Array.isArray(store.accounts) ? store.accounts.filter((a) => a && !a.isDemo) : [];
+  store.transactions = Array.isArray(store.transactions) ? store.transactions.filter((t) => t && !t.isDemo) : [];
+  store.installmentGroups = Array.isArray(store.installmentGroups) ? store.installmentGroups.map((g) => ({ ...g })) : [];
+  store.savingsGoals = Array.isArray(store.savingsGoals) ? store.savingsGoals : [];
+  store.budgets = (store.budgets && typeof store.budgets === 'object' && !Array.isArray(store.budgets))
+    ? { ...store.budgets }
+    : {};
+  store.hashes = [];
+  store.meta = store.meta && typeof store.meta === 'object' ? { ...store.meta } : {};
+  if (!Array.isArray(store.userRules)) {
+    store.userRules = [];
+  } else {
+    store.userRules = store.userRules.map((r) => ({ ...r }));
+  }
+  return store;
+}
+
+export async function getUserAiContextStats(user, reqJwt = null) {
+  const ctx = await loadUserFinancialContext(user, reqJwt);
+  const fullName = String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim();
+  const userFirstName = fullName ? fullName.split(/\s+/)[0] : 'Titular';
+  return {
+    userFirstName,
+    transactionsCount: ctx.transactions.length,
+    rulesCount: Array.isArray(ctx.store.userRules) ? ctx.store.userRules.length : 0,
+    accountsCount: ctx.accounts.length
+  };
+}
+
+/**
+ * Carrega e computa os dados financeiros isolados exclusivamente para user.id.
+ * Espelha exatamente as regras contábeis do frontend (fiflow-data.js).
+ */
+export async function loadUserFinancialContext(user, reqJwt = null) {
+  if (!user || !user.id) {
+    throw new Error('Usuário não autenticado para consulta financeira');
+  }
+
+  let rawStore = null;
+  // Quando houver JWT real do usuário, tenta carregar o store primeiro pelo endpoint RLS do usuário
+  if (reqJwt) {
+    try {
+      const rlsRes = await supabaseUserRequest('/fiflow_stores?select=data&limit=1', reqJwt);
+      if (rlsRes && rlsRes.ok) {
+        const rows = await rlsRes.json();
+        if (Array.isArray(rows) && rows.length > 0 && rows[0].data) {
+          rawStore = stripSensitiveSystemFields(rows[0].data);
+        }
+      }
+    } catch { }
+  }
+
+  if (!rawStore) {
+    rawStore = await getUserStore(user.id);
+  }
+
+  const store = buildWritableStoreShape(rawStore, user.id);
+  const dedup = deduplicateTransactions(store.transactions);
+  const transactions = dedup.deduplicated;
+
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const accountMap = new Map();
+  const txSumByAccount = new Map();
+  for (const t of transactions) {
+    if (!t || t.excludeFromBalance) continue;
+    const dStr = String(t.date || t.period || '').slice(0, 10);
+    if (t.status === 'previsto' || (dStr && dStr > todayISO)) continue;
+    const aid = t.accountId || 'unassigned';
+    txSumByAccount.set(aid, (txSumByAccount.get(aid) || 0) + (Number(t.amount) || 0));
+  }
+
+  let consolidatedBalance = 0;
+  let totalCreditBills = 0;
+  const enrichedAccounts = store.accounts.map((acc) => {
+    const isCredit = acc.type === 'credit' || acc.type === 'CREDIT';
+    let balance = 0;
+    if (acc.openFinance && acc.pluggyBalance !== undefined && acc.pluggyBalance !== null && !Number.isNaN(Number(acc.pluggyBalance))) {
+      balance = Number(acc.pluggyBalance);
+    } else {
+      const init = Number(acc.initialBalance || 0);
+      const sum = txSumByAccount.get(acc.id) || 0;
+      balance = isCredit ? init - sum : init + sum;
+    }
+    if (isCredit) {
+      totalCreditBills += acc.openFinance ? Math.max(0, balance) : (balance < 0 ? Math.abs(balance) : Math.max(0, balance));
+    } else {
+      consolidatedBalance += balance;
+    }
+    const enriched = {
+      ...acc,
+      isCredit,
+      computedBalance: round2(balance),
+      bankLabel: acc.bank || acc.institution || 'Instituição'
+    };
+    accountMap.set(acc.id, enriched);
+    return enriched;
+  });
+
+  const monthlyMap = new Map();
+  const periodsSet = new Set();
+
+  const normalizedTx = transactions.map((t) => {
+    const acc = accountMap.get(t.accountId);
+    const isCredit = Boolean(acc?.isCredit);
+    const rawAmount = Number(t.amount) || 0;
+    const dateStr = String(t.date || t.period || '').slice(0, 10);
+    const period = String(t.period || dateStr.slice(0, 7) || '');
+    const isPrevisto = t.status === 'previsto' || (Boolean(dateStr) && dateStr > todayISO);
+    const catLower = normalizeText(t.cat || '');
+    const isYield = catLower.includes('rendimento') || catLower.includes('dividendo') || catLower.includes('juros') || normalizeText(t.description || '').includes('remuneracao aplicacao');
+    const excluded = isPrevisto || Boolean(t.excludedFromAnalytics || t.isTransfer || (t.isInvestment && !isYield));
+
+    let flowType = 'neutral';
+    let flowValue = Math.abs(rawAmount);
+    if (!excluded) {
+      if (isCredit) {
+        if (rawAmount > 0) {
+          flowType = 'expense';
+          flowValue = rawAmount;
+        } else if (rawAmount < 0) {
+          flowType = 'income';
+          flowValue = Math.abs(rawAmount);
+        }
+      } else {
+        if (rawAmount > 0) {
+          flowType = 'income';
+          flowValue = rawAmount;
+        } else if (rawAmount < 0) {
+          flowType = 'expense';
+          flowValue = Math.abs(rawAmount);
+        }
+      }
+    }
+
+    if (period && /^\d{4}-\d{2}$/.test(period) && !isPrevisto) {
+      periodsSet.add(period);
+      if (!monthlyMap.has(period)) {
+        monthlyMap.set(period, {
+          period,
+          income: 0,
+          expense: 0,
+          net: 0,
+          count: 0,
+          fixas: 0,
+          variaveis: 0,
+          lazer: 0
+        });
+      }
+      const m = monthlyMap.get(period);
+      m.count += 1;
+      if (flowType === 'income') {
+        m.income += flowValue;
+      } else if (flowType === 'expense') {
+        m.expense += flowValue;
+        const catName = t.cat || 'Outros';
+        if (EXPENSE_GROUP_FIXAS.has(catName)) m.fixas += flowValue;
+        else if (EXPENSE_GROUP_LAZER.has(catName)) m.lazer += flowValue;
+        else m.variaveis += flowValue;
+      }
+      m.net = m.income - m.expense;
+    }
+
+    return {
+      ...t,
+      status: isPrevisto ? 'previsto' : 'efetivado',
+      cat: t.cat || 'Outros',
+      dateStr,
+      period,
+      normDesc: normalizeText(t.description || ''),
+      accountName: acc?.name || acc?.bankLabel || 'Conta',
+      bankName: acc?.bankLabel || 'Instituição',
+      accountType: acc?.type || 'checking',
+      flowType,
+      flowValue: round2(flowValue),
+      signedDisplayAmount: round2(isCredit ? -rawAmount : rawAmount)
+    };
+  });
+
+  normalizedTx.sort((a, b) => String(b.dateStr).localeCompare(String(a.dateStr)));
+
+  const sortedPeriods = Array.from(periodsSet).sort();
+  const nowPeriod = new Date().toISOString().slice(0, 7);
+  const historicalPeriods = sortedPeriods.filter((p) => p <= nowPeriod);
+  const effectiveHistory = historicalPeriods.length >= 1 ? historicalPeriods : sortedPeriods;
+  const currentPeriod = effectiveHistory[effectiveHistory.length - 1] || nowPeriod;
+  const previousPeriod = effectiveHistory.length >= 2 ? effectiveHistory[effectiveHistory.length - 2] : null;
+
+  return {
+    user,
+    rawStore,
+    store,
+    accounts: enrichedAccounts,
+    consolidatedBalance: round2(consolidatedBalance),
+    totalCreditBills: round2(totalCreditBills),
+    transactions: normalizedTx,
+    monthlyMap,
+    sortedPeriods,
+    historicalPeriods: effectiveHistory,
+    currentPeriod,
+    previousPeriod
+  };
+}
+
+// ============================================================================
+// SCHEMAS DAS TOOLS EXPOSTAS AO LLM (OpenAI / Gemini / Anthropic)
+// Nenhuma tool declara userId; o servidor injeta o usuário autenticado.
+// ============================================================================
+export const AI_TOOL_DEFINITIONS = [
+  {
+    name: 'get_financial_overview',
+    description: 'Retorna visão geral financeira do usuário autenticado: receitas, despesas, economia líquida, taxa de poupança, comprometimento da renda e saldo das contas/faturas.',
+    parameters: {
+      type: 'object',
+      properties: {
+        period: { type: 'string', description: 'Período YYYY-MM opcional (padrão: mês atual consolidado)' }
+      }
+    }
+  },
+  {
+    name: 'get_monthly_comparison',
+    description: 'Compara receitas, despesas, lucro/economia líquida e margem líquida dos últimos meses (padrão: 6 meses) com delta frente à janela anterior.',
+    parameters: {
+      type: 'object',
+      properties: {
+        months: { type: 'number', description: 'Quantidade de meses recentes (3 a 12, padrão: 6)' },
+        period: { type: 'string', description: 'Período final YYYY-MM opcional' }
+      }
+    }
+  },
+  {
+    name: 'analyze_spending_by_category',
+    description: 'Analisa e ranqueia despesas por categoria do usuário, incluindo participação percentual, quantidade de lançamentos e comparação com mês anterior.',
+    parameters: {
+      type: 'object',
+      properties: {
+        period: { type: 'string', description: 'Período YYYY-MM opcional (padrão: mês atual)' },
+        months: { type: 'number', description: 'Quantidade de meses recentes caso queira análise acumulada (1 a 12)' },
+        topN: { type: 'number', description: 'Quantidade máxima de categorias no ranking (padrão: 8)' }
+      }
+    }
+  },
+  {
+    name: 'search_transactions',
+    description: 'Busca transações do usuário por texto na descrição, categoria, período, tipo (income/expense) ou faixa de valor.',
+    parameters: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: 'Termo de busca na descrição ou banco (ex: Hostinger, Uber, PicPay)' },
+        category: { type: 'string', description: 'Nome da categoria' },
+        period: { type: 'string', description: 'Período YYYY-MM opcional' },
+        type: { type: 'string', enum: ['all', 'income', 'expense'], description: 'Filtro de entrada ou saída' },
+        minAmount: { type: 'number', description: 'Valor mínimo absoluto' },
+        maxAmount: { type: 'number', description: 'Valor máximo absoluto' },
+        limit: { type: 'number', description: 'Limite de amostras retornadas (padrão: 12)' }
+      }
+    }
+  },
+  {
+    name: 'detect_recurring_and_subscriptions',
+    description: 'Detecta assinaturas digitais, contas fixas recorrentes e parcelamentos ativos com custo mensal e projeção anual.',
+    parameters: {
+      type: 'object',
+      properties: {}
+    }
+  },
+  {
+    name: 'get_cashflow_forecast_and_alerts',
+    description: 'Analisa série histórica de fluxo de caixa (déficits, picos, fixas vs variáveis vs lazer, orçamentos e concentração em Outros) e gera alertas de economia.',
+    parameters: {
+      type: 'object',
+      properties: {}
+    }
+  },
+  {
+    name: 'list_categorization_rules',
+    description: 'Lista as regras automáticas de categorização configuradas para futuras transações do usuário.',
+    parameters: {
+      type: 'object',
+      properties: {}
+    }
+  },
+  {
+    name: 'list_budgets_and_goals',
+    description: 'Lista todos os orçamentos mensais por categoria (com % utilizado no mês atual) e as metas financeiras cadastradas pelo usuário.',
+    parameters: {
+      type: 'object',
+      properties: {}
+    }
+  },
+  {
+    name: 'recategorize_transactions_and_create_rule',
+    description: 'Recategoriza em lote transações que contenham um termo/padrão na descrição, grava no banco de dados Supabase e cria automaticamente a regra de categorização para futuras entradas semelhantes.',
+    parameters: {
+      type: 'object',
+      properties: {
+        pattern: { type: 'string', description: 'Trecho da descrição das transações (ex: hostingercomb, Uber, Netflix)' },
+        category: { type: 'string', description: 'Categoria de destino (ex: Assinaturas Digitais, Tech / IA / Software, Supermercado)' },
+        createRule: { type: 'boolean', description: 'Se true (padrão), salva regra permanente para futuras importações/Open Finance' },
+        period: { type: 'string', description: 'Período YYYY-MM opcional caso o usuário restrinja a um mês' }
+      },
+      required: ['pattern', 'category']
+    }
+  },
+  {
+    name: 'manage_categorization_rule',
+    description: 'Cria, atualiza ou remove uma regra automática de categorização para futuras transações.',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'delete'] },
+        pattern: { type: 'string', description: 'Texto-chave correspondente na descrição da transação' },
+        category: { type: 'string', description: 'Categoria alvo (obrigatório quando action=create)' }
+      },
+      required: ['action', 'pattern']
+    }
+  },
+  {
+    name: 'set_category_budget',
+    description: 'Define ou atualiza o teto mensal de orçamento (limite de gastos) para uma categoria no Supabase.',
+    parameters: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: 'Nome da categoria' },
+        monthlyLimit: { type: 'number', description: 'Valor limite mensal em BRL' }
+      },
+      required: ['category', 'monthlyLimit']
+    }
+  },
+  {
+    name: 'manage_financial_goal',
+    description: 'Cria, atualiza ou remove uma meta financeira do usuário no Supabase (tabela financial_goals).',
+    parameters: {
+      type: 'object',
+      properties: {
+        action: { type: 'string', enum: ['create', 'update', 'delete'] },
+        name: { type: 'string', description: 'Nome da meta (ex: Reserva de Emergência, Viagem)' },
+        targetAmount: { type: 'number', description: 'Valor alvo da meta em BRL' },
+        currentAmount: { type: 'number', description: 'Valor já acumulado em BRL' }
+      },
+      required: ['action', 'name']
+    }
+  },
+  {
+    name: 'create_manual_transaction',
+    description: 'Registra um novo lançamento financeiro manual (despesa ou receita) na conta do usuário e salva no Supabase.',
+    parameters: {
+      type: 'object',
+      properties: {
+        description: { type: 'string', description: 'Descrição do lançamento' },
+        amount: { type: 'number', description: 'Valor positivo em BRL' },
+        type: { type: 'string', enum: ['expense', 'income'], description: 'Tipo do lançamento' },
+        category: { type: 'string', description: 'Categoria da transação' },
+        date: { type: 'string', description: 'Data YYYY-MM-DD (padrão: hoje)' },
+        accountName: { type: 'string', description: 'Nome opcional do banco/conta' }
+      },
+      required: ['description', 'amount', 'type']
+    }
+  },
+  {
+    name: 'apply_dashboard_filter',
+    description: 'Aplica ou limpa filtros visuais no painel do usuário (categoria, período YYYY-MM, tipo ou busca).',
+    parameters: {
+      type: 'object',
+      properties: {
+        category: { type: 'string', description: 'Categoria para filtrar ou null' },
+        period: { type: 'string', description: 'Período YYYY-MM para filtrar ou null' },
+        type: { type: 'string', enum: ['all', 'income', 'expense', 'pix', 'credit'] },
+        searchQuery: { type: 'string' },
+        reset: { type: 'boolean', description: 'Se true, limpa todos os filtros do painel' }
+      }
+    }
+  }
+];
+
+function buildMerchantRoot(desc = '') {
+  const cleaned = normalizeText(desc)
+    .replace(/\s*\(parcela\s*\d+\s*de\s*\d+\)/gi, '')
+    .replace(/\b\d{2}\/\d{2}\b/g, '')
+    .replace(/\s+\d{4,}$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const tokens = cleaned.split(' ').filter((w) => w.length >= 2 && !/^\d+$/.test(w));
+  return tokens.slice(0, 3).join(' ') || cleaned.slice(0, 30);
+}
+
+const MONTH_ABBR_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+const MONTH_FULL_PT = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+function formatPeriodShort(period, withYear = false) {
+  if (!period || !/^\d{4}-\d{2}$/.test(period)) return period || '';
+  const [y, m] = period.split('-');
+  const idx = Math.max(0, Math.min(11, Number(m) - 1));
+  return withYear ? `${MONTH_ABBR_PT[idx]}/${y}` : MONTH_ABBR_PT[idx];
+}
+
+function formatPeriodFull(period) {
+  if (!period || !/^\d{4}-\d{2}$/.test(period)) return period || '';
+  const [y, m] = period.split('-');
+  const idx = Math.max(0, Math.min(11, Number(m) - 1));
+  return `${MONTH_FULL_PT[idx]}/${y}`;
+}
+
+function addMonthsToPeriod(period, offset) {
+  if (!period || !/^\d{4}-\d{2}$/.test(period)) return period;
+  const [yStr, mStr] = period.split('-');
+  const d = new Date(Date.UTC(Number(yStr), Number(mStr) - 1 + offset, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function buildMonthlySeries(ctx, endPeriod = null, monthsCount = 6) {
+  const n = Math.max(1, Math.min(12, Number(monthsCount) || 6));
+  const periods = ctx.historicalPeriods;
+  let endIdx = periods.length - 1;
+  if (endPeriod && /^\d{4}-\d{2}$/.test(endPeriod)) {
+    const found = periods.indexOf(endPeriod);
+    if (found >= 0) endIdx = found;
+  }
+  const startIdx = Math.max(0, endIdx - n + 1);
+  const windowPeriods = endIdx >= 0 ? periods.slice(startIdx, endIdx + 1) : [];
+
+  const series = windowPeriods.map((p) => {
+    const m = ctx.monthlyMap.get(p) || { income: 0, expense: 0, net: 0, fixas: 0, variaveis: 0, lazer: 0, count: 0 };
+    const inc = round2(m.income);
+    const exp = round2(m.expense);
+    const net = round2(inc - exp);
+    const marginPct = inc > 0 ? round2((net / inc) * 100) : 0;
+    return {
+      period: p,
+      label: formatPeriodShort(p, false),
+      fullLabel: formatPeriodFull(p),
+      income: inc,
+      expense: exp,
+      net,
+      fixas: round2(m.fixas),
+      variaveis: round2(m.variaveis),
+      lazer: round2(m.lazer),
+      marginPct
+    };
+  });
+
+  const totIncome = round2(series.reduce((s, d) => s + d.income, 0));
+  const totExpense = round2(series.reduce((s, d) => s + d.expense, 0));
+  const totNet = round2(totIncome - totExpense);
+  const avgMarginPct = totIncome > 0 ? round2((totNet / totIncome) * 100) : 0;
+
+  // Compara contra a janela anterior de mesma duração quando disponível
+  const prevEndIdx = startIdx - 1;
+  let incomeDeltaPct = null;
+  let expenseDeltaPct = null;
+  let marginDeltaPp = null;
+  if (prevEndIdx >= 0) {
+    const prevStartIdx = Math.max(0, prevEndIdx - n + 1);
+    const prevSlice = periods.slice(prevStartIdx, prevEndIdx + 1).map((p) => ctx.monthlyMap.get(p)).filter(Boolean);
+    const prevIncome = round2(prevSlice.reduce((s, m) => s + m.income, 0));
+    const prevExpense = round2(prevSlice.reduce((s, m) => s + m.expense, 0));
+    const prevMarginPct = prevIncome > 0 ? round2(((prevIncome - prevExpense) / prevIncome) * 100) : null;
+    if (prevIncome > 0) incomeDeltaPct = round2(((totIncome - prevIncome) / prevIncome) * 100);
+    if (prevExpense > 0) expenseDeltaPct = round2(((totExpense - prevExpense) / prevExpense) * 100);
+    if (prevMarginPct !== null) marginDeltaPp = round2(avgMarginPct - prevMarginPct);
+  }
+
+  let peakMarginMonth = null;
+  let peakIdx = -1;
+  series.forEach((item, idx) => {
+    if (item.income > 0 && (peakMarginMonth === null || item.marginPct > peakMarginMonth.marginPct)) {
+      peakMarginMonth = item;
+      peakIdx = idx;
+    }
+  });
+
+  return {
+    series,
+    highlightIndex: peakIdx >= 0 ? peakIdx : Math.max(0, series.length - 1),
+    peakMarginMonth,
+    totals: {
+      monthsCount: series.length,
+      income: totIncome,
+      expense: totExpense,
+      net: totNet,
+      avgMarginPct,
+      incomeDeltaPct,
+      expenseDeltaPct,
+      marginDeltaPp
+    }
+  };
+}
+
+// ============================================================================
+// EXECUTOR CENTRAL DE TOOLS ISOLADAS POR USUÁRIO
+// ============================================================================
+export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = null) {
+  if (!user || !user.id) {
+    throw new Error('Sessão inválida ou expirada');
+  }
+
+  const safeArgs = args && typeof args === 'object' ? args : {};
+  // Segurança: remove explicitamente qualquer userId injetado por engano
+  delete safeArgs.userId;
+  delete safeArgs.user_id;
+
+  const ctx = await loadUserFinancialContext(user, reqJwt);
+
+  switch (toolName) {
+    case 'get_financial_overview': {
+      const targetPeriod = safeArgs.period && /^\d{4}-\d{2}$/.test(safeArgs.period)
+        ? safeArgs.period
+        : ctx.currentPeriod;
+      const cur = ctx.monthlyMap.get(targetPeriod) || { income: 0, expense: 0, net: 0, fixas: 0, variaveis: 0, lazer: 0, count: 0 };
+      const prevIdx = ctx.historicalPeriods.indexOf(targetPeriod) - 1;
+      const prevPeriod = prevIdx >= 0 ? ctx.historicalPeriods[prevIdx] : ctx.previousPeriod;
+      const prev = prevPeriod ? (ctx.monthlyMap.get(prevPeriod) || { income: 0, expense: 0, net: 0 }) : null;
+
+      const committedPct = cur.income > 0 ? round2((cur.expense / cur.income) * 100) : (cur.expense > 0 ? 100 : 0);
+      const savingsRatePct = cur.income > 0 ? round2(((cur.income - cur.expense) / cur.income) * 100) : 0;
+
+      const incomeDeltaPct = prev && prev.income > 0 ? round2(((cur.income - prev.income) / prev.income) * 100) : null;
+      const expenseDeltaPct = prev && prev.expense > 0 ? round2(((cur.expense - prev.expense) / prev.expense) * 100) : null;
+      const monthly6m = buildMonthlySeries(ctx, targetPeriod, 6);
+
+      return {
+        period: targetPeriod,
+        previousPeriod: prevPeriod,
+        income: round2(cur.income),
+        expense: round2(cur.expense),
+        netSavings: round2(cur.net),
+        committedPct,
+        savingsRatePct,
+        incomeDeltaPct,
+        expenseDeltaPct,
+        composition: {
+          fixas: round2(cur.fixas),
+          variaveis: round2(cur.variaveis),
+          lazer: round2(cur.lazer)
+        },
+        last6Months: monthly6m.series,
+        totals6m: monthly6m.totals,
+        peakMarginMonth6m: monthly6m.peakMarginMonth,
+        highlightIndex6m: monthly6m.highlightIndex,
+        consolidatedBankBalance: ctx.consolidatedBalance,
+        totalCreditBills: ctx.totalCreditBills,
+        accountsCount: ctx.accounts.length,
+        accounts: ctx.accounts.map((a) => ({
+          name: a.name,
+          bank: a.bankLabel,
+          type: a.isCredit ? 'credit' : 'bank',
+          balance: a.computedBalance
+        })),
+        totalTransactionsInBase: ctx.transactions.length,
+        activeRulesCount: (ctx.store.userRules || []).length
+      };
+    }
+
+    case 'get_monthly_comparison': {
+      const targetPeriod = safeArgs.period && /^\d{4}-\d{2}$/.test(safeArgs.period)
+        ? safeArgs.period
+        : ctx.currentPeriod;
+      const months = Math.max(3, Math.min(12, Number(safeArgs.months) || 6));
+      return buildMonthlySeries(ctx, targetPeriod, months);
+    }
+
+    case 'analyze_spending_by_category': {
+      const monthsBack = Math.max(1, Math.min(12, Number(safeArgs.months) || 1));
+      const topN = Math.max(1, Math.min(20, Number(safeArgs.topN) || 8));
+      let targetPeriods = [];
+
+      if (safeArgs.period && /^\d{4}-\d{2}$/.test(safeArgs.period)) {
+        targetPeriods = [safeArgs.period];
+      } else {
+        targetPeriods = ctx.historicalPeriods.slice(-monthsBack);
+      }
+
+      const periodSet = new Set(targetPeriods);
+      const catTotals = new Map();
+      let totalExpense = 0;
+
+      for (const tx of ctx.transactions) {
+        if (tx.flowType !== 'expense' || !periodSet.has(tx.period)) continue;
+        const cat = tx.cat || 'Outros';
+        if (!catTotals.has(cat)) {
+          catTotals.set(cat, { category: cat, amount: 0, count: 0 });
+        }
+        const entry = catTotals.get(cat);
+        entry.amount += tx.flowValue;
+        entry.count += 1;
+        totalExpense += tx.flowValue;
+      }
+
+      // Compara contra período imediatamente anterior quando analisando 1 mês
+      const prevCatMap = new Map();
+      let prevPeriod = null;
+      if (targetPeriods.length === 1) {
+        const idx = ctx.historicalPeriods.indexOf(targetPeriods[0]);
+        if (idx > 0) {
+          prevPeriod = ctx.historicalPeriods[idx - 1];
+          for (const tx of ctx.transactions) {
+            if (tx.flowType !== 'expense' || tx.period !== prevPeriod) continue;
+            const cat = tx.cat || 'Outros';
+            prevCatMap.set(cat, (prevCatMap.get(cat) || 0) + tx.flowValue);
+          }
+        }
+      }
+
+      const ranking = Array.from(catTotals.values())
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, topN)
+        .map((c) => {
+          const prevAmt = prevCatMap.get(c.category) || 0;
+          const deltaPct = prevPeriod && prevAmt > 0 ? round2(((c.amount - prevAmt) / prevAmt) * 100) : null;
+          return {
+            category: c.category,
+            amount: round2(c.amount),
+            sharePct: totalExpense > 0 ? round2((c.amount / totalExpense) * 100) : 0,
+            count: c.count,
+            avgTicket: round2(c.amount / Math.max(1, c.count)),
+            deltaVsPrevPct: deltaPct
+          };
+        });
+
+      return {
+        periods: targetPeriods,
+        previousPeriod: prevPeriod,
+        totalExpense: round2(totalExpense),
+        categoriesCount: catTotals.size,
+        ranking
+      };
+    }
+
+    case 'search_transactions': {
+      const q = normalizeText(safeArgs.query || '');
+      const catTarget = safeArgs.category ? resolveCanonicalCategory(safeArgs.category) : null;
+      const catNorm = catTarget ? normalizeText(catTarget) : null;
+      const period = safeArgs.period && /^\d{4}-\d{2}$/.test(safeArgs.period) ? safeArgs.period : null;
+      const type = safeArgs.type || 'all';
+      const minAmt = safeArgs.minAmount !== undefined && safeArgs.minAmount !== null ? Number(safeArgs.minAmount) : null;
+      const maxAmt = safeArgs.maxAmount !== undefined && safeArgs.maxAmount !== null ? Number(safeArgs.maxAmount) : null;
+      const limit = Math.max(1, Math.min(200, Number(safeArgs.limit) || 12));
+
+      const matches = ctx.transactions.filter((tx) => {
+        if (q) {
+          const hay = normalizeText(`${tx.description} ${tx.cat} ${tx.bankName} ${tx.operationType || ''}`);
+          if (!hay.includes(q)) return false;
+        }
+        if (catNorm && normalizeText(tx.cat) !== catNorm) return false;
+        if (period && tx.period !== period) return false;
+        if (type === 'income' && tx.flowType !== 'income') return false;
+        if (type === 'expense' && tx.flowType !== 'expense') return false;
+        const absVal = Math.abs(tx.signedDisplayAmount);
+        if (minAmt !== null && !Number.isNaN(minAmt) && absVal < minAmt) return false;
+        if (maxAmt !== null && !Number.isNaN(maxAmt) && absVal > maxAmt) return false;
+        return true;
+      });
+
+      const totalIncome = round2(matches.filter((t) => t.flowType === 'income').reduce((s, t) => s + t.flowValue, 0));
+      const totalExpense = round2(matches.filter((t) => t.flowType === 'expense').reduce((s, t) => s + t.flowValue, 0));
+
+      const catBreakdownMap = new Map();
+      for (const m of matches) {
+        const c = m.cat || 'Outros';
+        const cur = catBreakdownMap.get(c) || { category: c, count: 0, totalAmount: 0 };
+        cur.count += 1;
+        cur.totalAmount += m.flowValue;
+        catBreakdownMap.set(c, cur);
+      }
+      const categoryBreakdown = Array.from(catBreakdownMap.values())
+        .map((c) => ({ ...c, totalAmount: round2(c.totalAmount) }))
+        .sort((a, b) => b.count - a.count);
+
+      return {
+        totalMatches: matches.length,
+        totalIncome,
+        totalExpense,
+        categoryBreakdown,
+        items: matches.slice(0, limit).map((t) => ({
+          id: t.id,
+          date: t.dateStr,
+          description: t.description,
+          category: t.cat,
+          bank: t.bankName,
+          account: t.accountName,
+          type: t.flowType,
+          amount: t.signedDisplayAmount
+        }))
+      };
+    }
+
+    case 'detect_recurring_and_subscriptions': {
+      const recentSet = new Set(ctx.historicalPeriods.slice(-6));
+      const groups = new Map();
+      const installments = new Map();
+
+      for (const tx of ctx.transactions) {
+        if (tx.flowType !== 'expense') continue;
+        const parcelaMatch = String(tx.description || '').match(/\(Parcela\s*(\d+)\s*de\s*(\d+)\)/i);
+        const root = buildMerchantRoot(tx.description);
+        if (!root) continue;
+
+        if (parcelaMatch) {
+          const curP = Number(parcelaMatch[1]);
+          const totP = Number(parcelaMatch[2]);
+          const prev = installments.get(root);
+          if (!prev || tx.dateStr > prev.latestDate) {
+            installments.set(root, {
+              merchant: root,
+              sampleDescription: tx.description,
+              category: tx.cat,
+              amount: tx.flowValue,
+              currentInstallment: curP,
+              totalInstallments: totP,
+              remainingInstallments: Math.max(0, totP - curP),
+              latestDate: tx.dateStr
+            });
+          }
+          continue;
+        }
+
+        if (!recentSet.has(tx.period)) continue;
+        if (!groups.has(root)) {
+          groups.set(root, {
+            merchant: root,
+            sampleDescription: tx.description,
+            category: tx.cat,
+            months: new Set(),
+            amounts: [],
+            latestDate: tx.dateStr
+          });
+        }
+        const g = groups.get(root);
+        g.months.add(tx.period);
+        g.amounts.push(tx.flowValue);
+        if (tx.dateStr > g.latestDate) {
+          g.latestDate = tx.dateStr;
+          g.sampleDescription = tx.description;
+          g.category = tx.cat;
+        }
+      }
+
+      const recurring = Array.from(groups.values())
+        .filter((g) => g.months.size >= 2)
+        .map((g) => {
+          const avg = round2(g.amounts.reduce((s, v) => s + v, 0) / g.amounts.length);
+          const min = Math.min(...g.amounts);
+          const max = Math.max(...g.amounts);
+          const isFixedValue = max > 0 ? ((max - min) / max) <= 0.2 : true;
+          return {
+            merchant: g.merchant,
+            sampleDescription: g.sampleDescription,
+            category: g.category,
+            monthsCount: g.months.size,
+            avgMonthlyAmount: avg,
+            isFixedValue,
+            latestDate: g.latestDate
+          };
+        })
+        .sort((a, b) => (b.isFixedValue - a.isFixedValue) || (b.monthsCount - a.monthsCount) || (b.avgMonthlyAmount - a.avgMonthlyAmount))
+        .slice(0, 10);
+
+      const installmentList = Array.from(installments.values())
+        .sort((a, b) => b.amount - a.amount)
+        .slice(0, 8);
+
+      const monthlyFixedRecurring = round2(
+        recurring.filter((r) => r.isFixedValue).reduce((s, r) => s + r.avgMonthlyAmount, 0)
+      );
+      const monthlyInstallments = round2(
+        installmentList.reduce((s, i) => s + i.amount, 0)
+      );
+
+      return {
+        recurringCount: recurring.length,
+        installmentsCount: installmentList.length,
+        estimatedMonthlyFixedRecurring: monthlyFixedRecurring,
+        estimatedAnnualFixedRecurring: round2(monthlyFixedRecurring * 12),
+        estimatedMonthlyInstallments: monthlyInstallments,
+        recurring,
+        installments: installmentList
+      };
+    }
+
+    case 'get_cashflow_forecast_and_alerts': {
+      const recent6 = ctx.historicalPeriods.slice(-6).map((p) => ctx.monthlyMap.get(p)).filter(Boolean);
+      const avgIncome6 = recent6.length ? round2(recent6.reduce((s, m) => s + m.income, 0) / recent6.length) : 0;
+      const avgExpense6 = recent6.length ? round2(recent6.reduce((s, m) => s + m.expense, 0) / recent6.length) : 0;
+      const avgNet6 = round2(avgIncome6 - avgExpense6);
+
+      const cur = ctx.monthlyMap.get(ctx.currentPeriod) || { income: 0, expense: 0, net: 0, fixas: 0, variaveis: 0, lazer: 0 };
+      const deficitMonths = ctx.historicalPeriods
+        .slice(-12)
+        .map((p) => ctx.monthlyMap.get(p))
+        .filter((m) => m && m.net < 0)
+        .sort((a, b) => a.net - b.net);
+
+      // Verifica "Outros" e orçamentos estourados
+      let outrosCur = 0;
+      const curExpenseByCat = new Map();
+      for (const tx of ctx.transactions) {
+        if (tx.flowType !== 'expense' || tx.period !== ctx.currentPeriod) continue;
+        const cat = tx.cat || 'Outros';
+        curExpenseByCat.set(cat, (curExpenseByCat.get(cat) || 0) + tx.flowValue);
+        if (cat === 'Outros') outrosCur += tx.flowValue;
+      }
+
+      const exceededBudgets = [];
+      for (const [cat, limit] of Object.entries(ctx.store.budgets || {})) {
+        const limNum = Number(limit) || 0;
+        if (limNum <= 0) continue;
+        const spent = round2(curExpenseByCat.get(cat) || 0);
+        if (spent > limNum) {
+          exceededBudgets.push({ category: cat, limit: limNum, spent, exceededBy: round2(spent - limNum) });
+        }
+      }
+
+      const alerts = [];
+      if (cur.income > 0 && cur.expense > cur.income) {
+        alerts.push(`Déficit no mês (${ctx.currentPeriod}): despesas excedem receitas em ${formatBRL(cur.expense - cur.income)}.`);
+      } else if (cur.income > 0 && (cur.expense / cur.income) > 0.8) {
+        alerts.push(`Comprometimento elevado em ${ctx.currentPeriod}: ${round2((cur.expense / cur.income) * 100)}% da receita já consumida.`);
+      }
+      if (exceededBudgets.length > 0) {
+        alerts.push(`${exceededBudgets.length} orçamento(s) acima do teto definido neste mês.`);
+      }
+      if (outrosCur > 0 && cur.expense > 0 && (outrosCur / cur.expense) >= 0.08) {
+        alerts.push(`${formatBRL(outrosCur)} (${round2((outrosCur / cur.expense) * 100)}%) dos gastos de ${ctx.currentPeriod} estão em "Outros" e podem ser recategorizados com regra automática.`);
+      }
+      if (deficitMonths.length > 0) {
+        const worst = deficitMonths[0];
+        alerts.push(`Maior déficit dos últimos 12 meses ocorreu em ${worst.period} (${formatBRL(worst.net)}).`);
+      }
+
+      // Projeção dos próximos 3 meses usando médias reais recentes (tendência limitada para evitar distorção por outliers)
+      const recent3 = recent6.slice(-3);
+      const prev3 = recent6.slice(0, Math.max(0, recent6.length - recent3.length));
+      const avgInc3 = recent3.length ? (recent3.reduce((s, m) => s + m.income, 0) / recent3.length) : avgIncome6;
+      const avgExp3 = recent3.length ? (recent3.reduce((s, m) => s + m.expense, 0) / recent3.length) : avgExpense6;
+      const prevInc3 = prev3.length ? (prev3.reduce((s, m) => s + m.income, 0) / prev3.length) : avgInc3;
+      const prevExp3 = prev3.length ? (prev3.reduce((s, m) => s + m.expense, 0) / prev3.length) : avgExp3;
+
+      const rawIncStep = prevInc3 > 0 ? ((avgInc3 - prevInc3) / prevInc3) / 3 : 0;
+      const rawExpStep = prevExp3 > 0 ? ((avgExp3 - prevExp3) / prevExp3) / 3 : 0;
+      const incStep = Math.max(-0.04, Math.min(0.04, rawIncStep));
+      const expStep = Math.max(-0.04, Math.min(0.04, rawExpStep));
+
+      const baseInc = avgInc3 > 0 ? avgInc3 : avgIncome6;
+      const baseExp = avgExp3 > 0 ? avgExp3 : avgExpense6;
+      const projectedNext3Months = [1, 2, 3].map((step) => {
+        const p = addMonthsToPeriod(ctx.currentPeriod, step);
+        const pInc = round2(baseInc * Math.pow(1 + incStep, step));
+        const pExp = round2(baseExp * Math.pow(1 + expStep, step));
+        const pNet = round2(pInc - pExp);
+        const pMargin = pInc > 0 ? round2((pNet / pInc) * 100) : 0;
+        return {
+          period: p,
+          label: formatPeriodFull(p),
+          shortLabel: formatPeriodShort(p, true),
+          projectedIncome: pInc,
+          projectedExpense: pExp,
+          projectedNet: pNet,
+          projectedMarginPct: pMargin
+        };
+      });
+
+      return {
+        currentPeriod: ctx.currentPeriod,
+        avgMonthlyIncome6m: avgIncome6,
+        avgMonthlyExpense6m: avgExpense6,
+        projectedMonthlySavings: avgNet6,
+        projectedNext3Months,
+        currentMonthBreakdown: {
+          fixas: round2(cur.fixas),
+          variaveis: round2(cur.variaveis),
+          lazer: round2(cur.lazer)
+        },
+        exceededBudgets,
+        deficitMonthsCount12m: deficitMonths.length,
+        alerts
+      };
+    }
+
+    case 'list_categorization_rules': {
+      const rules = (ctx.store.userRules || []).map((r) => ({
+        id: r.id,
+        pattern: r.pattern,
+        category: r.cat,
+        isRegex: Boolean(r.isRegex)
+      }));
+      return {
+        totalRules: rules.length,
+        rules
+      };
+    }
+
+    case 'list_budgets_and_goals': {
+      const curSpentByCat = new Map();
+      for (const tx of ctx.transactions) {
+        if (tx.flowType === 'expense' && tx.period === ctx.currentPeriod) {
+          curSpentByCat.set(tx.cat, (curSpentByCat.get(tx.cat) || 0) + tx.flowValue);
+        }
+      }
+      const budgets = Object.entries(ctx.store.budgets || {}).map(([cat, limit]) => {
+        const lim = round2(limit);
+        const spent = round2(curSpentByCat.get(cat) || 0);
+        return {
+          category: cat,
+          monthlyLimit: lim,
+          spentCurrentMonth: spent,
+          usedPct: lim > 0 ? round2((spent / lim) * 100) : 0
+        };
+      });
+      const goals = (ctx.store.savingsGoals || []).map((g) => {
+        const target = round2(g.target);
+        const current = round2(g.current);
+        return {
+          id: g.id,
+          name: g.name,
+          targetAmount: target,
+          currentAmount: current,
+          progressPct: target > 0 ? round2((current / target) * 100) : 0
+        };
+      });
+      return { currentPeriod: ctx.currentPeriod, budgets, goals };
+    }
+
+    case 'recategorize_transactions_and_create_rule': {
+      const rawPattern = String(safeArgs.pattern || '').trim().replace(/^["'“”]+|["'“”]+$/g, '');
+      const cleanPattern = rawPattern
+        .replace(/\s*\(Parcela\s*\d+\s*de\s*\d+\)/gi, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      if (cleanPattern.length < 2) {
+        return { success: false, error: 'Informe um termo com pelo menos 2 caracteres para identificar as transações.' };
+      }
+
+      const targetCategory = resolveCanonicalCategory(safeArgs.category);
+      const createRule = safeArgs.createRule !== false;
+      const periodFilter = safeArgs.period && /^\d{4}-\d{2}$/.test(safeArgs.period) ? safeArgs.period : null;
+
+      const normPattern = normalizeText(cleanPattern);
+      const txs = ctx.store.transactions;
+      const nowIso = new Date().toISOString();
+
+      const matched = [];
+      const prevCatsSet = new Set();
+      let totalVolume = 0;
+
+      for (let i = 0; i < txs.length; i++) {
+        const t = txs[i];
+        if (!t) continue;
+        if (t.userEditedCat === true) continue; // lançamento editado à mão nunca é sobrescrito por regra
+        if (periodFilter) {
+          const p = String(t.period || String(t.date || '').slice(0, 7));
+          if (p !== periodFilter) continue;
+        }
+        const dNorm = normalizeText(t.description || '');
+        if (!dNorm.includes(normPattern)) continue;
+
+        if (t.cat) prevCatsSet.add(t.cat);
+        t.cat = targetCategory;
+        t.categorySource = 'ai';
+        t.isTransfer = targetCategory.toLowerCase().includes('transferência') || targetCategory === 'Pagamento de Fatura';
+        t.isInvestment = targetCategory === 'Investimento / Aplicação' || targetCategory === 'Rendimento Financeiro';
+        t.excludedFromAnalytics = Boolean(t.isTransfer || t.isInvestment);
+        t.updatedAt = nowIso;
+
+        matched.push({
+          id: t.id,
+          description: t.description,
+          date: String(t.date || t.period || '').slice(0, 10),
+          amount: Number(t.amount) || 0
+        });
+        totalVolume += Math.abs(Number(t.amount) || 0);
+      }
+
+      if (
+        matched.length === 0 &&
+        (
+          cleanPattern.split(/\s+/).length > 5 ||
+          /\b(verifique|confira|cheque|transacoes|classificadas|categorizadas)\b/.test(normPattern)
+        )
+      ) {
+        return {
+          success: false,
+          affectedCount: 0,
+          pattern: cleanPattern,
+          category: targetCategory,
+          message: 'Não identifiquei um estabelecimento válido para criar regra automática. Informe o nome curto entre aspas, ex.: Recategorize "Hostinger" para "Assinaturas Digitais".'
+        };
+      }
+
+      let ruleCreated = false;
+      let ruleUpdated = false;
+      if (createRule) {
+        const ruleRes = upsertRule(ctx.store, {
+          pattern: cleanPattern,
+          cat: targetCategory,
+          isRegex: false
+        }, { applyRetroactive: false });
+        ruleCreated = ruleRes.ruleCreated;
+        ruleUpdated = ruleRes.ruleUpdated;
+      }
+
+      if (matched.length === 0 && !createRule) {
+        return {
+          success: false,
+          affectedCount: 0,
+          pattern: cleanPattern,
+          category: targetCategory,
+          message: `Nenhuma transação encontrada contendo "${cleanPattern}".`
+        };
+      }
+
+      const persistRes = await persistFullUserDataToSupabase(user, ctx.store);
+      if (!persistRes.ok) {
+        throw new Error('Falha ao gravar recategorização no Supabase');
+      }
+
+      return {
+        success: true,
+        actionType: 'recategorize_and_rule',
+        pattern: cleanPattern,
+        category: targetCategory,
+        affectedCount: matched.length,
+        totalVolume: round2(totalVolume),
+        previousCategories: Array.from(prevCatsSet),
+        ruleCreated,
+        ruleUpdated,
+        sampleDescriptions: matched.slice(0, 5),
+        refreshRequired: true
+      };
+    }
+
+    case 'manage_categorization_rule': {
+      const action = safeArgs.action;
+      const cleanPattern = String(safeArgs.pattern || '').trim().replace(/^["'“”]+|["'“”]+$/g, '');
+      if (!cleanPattern) {
+        return { success: false, error: 'Padrão de texto da regra é obrigatório.' };
+      }
+      const normPattern = normalizeText(cleanPattern);
+      const nowIso = new Date().toISOString();
+
+      if (action === 'delete') {
+        const delRes = deleteRule(ctx.store, cleanPattern);
+        if (delRes.removedCount === 0) {
+          return { success: false, removedCount: 0, pattern: cleanPattern, message: `Nenhuma regra encontrada para "${cleanPattern}".` };
+        }
+        await persistFullUserDataToSupabase(user, ctx.store);
+        return {
+          success: true,
+          actionType: 'delete_rule',
+          pattern: cleanPattern,
+          removedCount: delRes.removedCount,
+          refreshRequired: true
+        };
+      }
+
+      const targetCategory = resolveCanonicalCategory(safeArgs.category);
+      upsertRule(ctx.store, { pattern: cleanPattern, cat: targetCategory, isRegex: false }, { applyRetroactive: false });
+      await persistFullUserDataToSupabase(user, ctx.store);
+      return {
+        success: true,
+        actionType: 'create_rule',
+        pattern: cleanPattern,
+        category: targetCategory,
+        refreshRequired: true
+      };
+    }
+
+    case 'set_category_budget': {
+      const targetCategory = resolveCanonicalCategory(safeArgs.category);
+      const monthlyLimit = round2(safeArgs.monthlyLimit);
+      if (!(monthlyLimit >= 0)) {
+        return { success: false, error: 'Informe um limite mensal válido em BRL.' };
+      }
+
+      if (monthlyLimit === 0) {
+        delete ctx.store.budgets[targetCategory];
+      } else {
+        ctx.store.budgets[targetCategory] = monthlyLimit;
+      }
+
+      await persistFullUserDataToSupabase(user, ctx.store);
+
+      const spentCurrentMonth = round2(
+        ctx.transactions
+          .filter((t) => t.flowType === 'expense' && t.period === ctx.currentPeriod && t.cat === targetCategory)
+          .reduce((s, t) => s + t.flowValue, 0)
+      );
+
+      return {
+        success: true,
+        actionType: 'set_budget',
+        category: targetCategory,
+        monthlyLimit,
+        spentCurrentMonth,
+        currentPeriod: ctx.currentPeriod,
+        refreshRequired: true
+      };
+    }
+
+    case 'manage_financial_goal': {
+      const action = safeArgs.action || 'create';
+      const name = String(safeArgs.name || '').trim();
+      if (!name) {
+        return { success: false, error: 'Nome da meta financeira é obrigatório.' };
+      }
+      const normName = normalizeText(name);
+      const existingIdx = ctx.store.savingsGoals.findIndex((g) => normalizeText(g.name) === normName);
+
+      if (action === 'delete') {
+        if (existingIdx === -1) {
+          return { success: false, error: `Meta "${name}" não encontrada.` };
+        }
+        ctx.store.savingsGoals.splice(existingIdx, 1);
+        await persistFullUserDataToSupabase(user, ctx.store);
+        return {
+          success: true,
+          actionType: 'delete_goal',
+          name,
+          refreshRequired: true
+        };
+      }
+
+      const targetAmount = round2(safeArgs.targetAmount);
+      const currentAmount = round2(safeArgs.currentAmount || 0);
+
+      if (existingIdx >= 0) {
+        if (targetAmount > 0) ctx.store.savingsGoals[existingIdx].target = targetAmount;
+        if (safeArgs.currentAmount !== undefined) ctx.store.savingsGoals[existingIdx].current = currentAmount;
+      } else {
+        ctx.store.savingsGoals.push({
+          id: `goal-${Date.now()}`,
+          name,
+          target: targetAmount > 0 ? targetAmount : 1000,
+          current: currentAmount,
+          icon: '🎯',
+          color: '#22C55E'
+        });
+      }
+
+      await persistFullUserDataToSupabase(user, ctx.store);
+      const saved = ctx.store.savingsGoals.find((g) => normalizeText(g.name) === normName);
+      return {
+        success: true,
+        actionType: existingIdx >= 0 ? 'update_goal' : 'create_goal',
+        goal: saved,
+        refreshRequired: true
+      };
+    }
+
+    case 'create_manual_transaction': {
+      const desc = String(safeArgs.description || '').trim();
+      const rawAmt = Math.abs(Number(safeArgs.amount) || 0);
+      const type = safeArgs.type === 'income' ? 'income' : 'expense';
+      if (!desc || rawAmt <= 0) {
+        return { success: false, error: 'Informe descrição e valor maior que zero para registrar o lançamento.' };
+      }
+
+      const category = safeArgs.category ? resolveCanonicalCategory(safeArgs.category) : (type === 'income' ? 'Outros Recebimentos' : 'Outros');
+      const dateStr = safeArgs.date && /^\d{4}-\d{2}-\d{2}$/.test(safeArgs.date)
+        ? safeArgs.date
+        : new Date().toISOString().slice(0, 10);
+
+      let targetAcc = ctx.accounts[0];
+      if (safeArgs.accountName) {
+        const accNorm = normalizeText(safeArgs.accountName);
+        targetAcc = ctx.accounts.find((a) => normalizeText(`${a.name} ${a.bankLabel}`).includes(accNorm)) || targetAcc;
+      }
+
+      if (!targetAcc) {
+        targetAcc = {
+          id: `acc-manual-${Date.now()}`,
+          name: 'Carteira Manual FiFlow',
+          bank: 'FiFlow Manual',
+          type: 'checking',
+          color: '#22C55E',
+          initialBalance: 0
+        };
+        ctx.store.accounts.push(targetAcc);
+      }
+
+      const isCredit = targetAcc.type === 'credit' || targetAcc.type === 'CREDIT';
+      const signedStoredAmount = isCredit
+        ? (type === 'expense' ? rawAmt : -rawAmt)
+        : (type === 'income' ? rawAmt : -rawAmt);
+
+      const newId = `tx-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const newTx = {
+        id: newId,
+        hash: newId,
+        dedupeKey: newId,
+        description: desc,
+        cat: category,
+        date: dateStr,
+        period: dateStr.slice(0, 7),
+        amount: round2(signedStoredAmount),
+        status: 'Liquidado',
+        accountId: targetAcc.id,
+        operationType: isCredit ? 'CARTAO' : 'MANUAL',
+        openFinance: false,
+        userEditedCat: true,
+        categorySource: 'ai',
+        isTransfer: category.toLowerCase().includes('transferência') || category === 'Pagamento de Fatura',
+        isInvestment: category === 'Investimento / Aplicação' || category === 'Rendimento Financeiro',
+        excludedFromAnalytics: false,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+
+      ctx.store.transactions.unshift(newTx);
+      await persistFullUserDataToSupabase(user, ctx.store);
+      await syncUserCategories(user.id, [category]);
+
+      return {
+        success: true,
+        actionType: 'create_transaction',
+        transaction: {
+          id: newTx.id,
+          description: desc,
+          amount: rawAmt,
+          type,
+          category,
+          date: dateStr,
+          account: targetAcc.name
+        },
+        refreshRequired: true
+      };
+    }
+
+    case 'apply_dashboard_filter': {
+      const filters = {
+        reset: Boolean(safeArgs.reset),
+        category: safeArgs.category ? resolveCanonicalCategory(safeArgs.category) : null,
+        period: safeArgs.period && /^\d{4}-\d{2}$/.test(safeArgs.period) ? safeArgs.period : null,
+        type: safeArgs.type || null,
+        searchQuery: safeArgs.searchQuery || null
+      };
+      return {
+        success: true,
+        actionType: 'apply_filter',
+        uiAction: { type: 'apply_filter', filters },
+        refreshRequired: false
+      };
+    }
+
+    default:
+      throw new Error(`Ferramenta não suportada: ${toolName}`);
+  }
+}

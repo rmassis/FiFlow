@@ -1,0 +1,11 @@
+<svg width="44" height="38" viewBox="0 0 44 38" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g opacity="0.3">
+<ellipse cx="21.087" cy="16.9598" rx="16.087" ry="16.0908" fill="#EF4444"/>
+<ellipse cx="2.41304" cy="3.28263" rx="2.41304" ry="2.41361" fill="#EF4444"/>
+</g>
+<!-- Ícone de Cartão / Pagamento de Despesa -->
+<rect x="17" y="16" width="22" height="15" rx="3" stroke="#EF4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M17 21H39" stroke="#EF4444" stroke-width="2" stroke-linecap="round"/>
+<rect x="21" y="25" width="4" height="2" rx="0.5" fill="#EF4444"/>
+<circle cx="34" cy="26" r="1.5" fill="#EF4444"/>
+</svg>

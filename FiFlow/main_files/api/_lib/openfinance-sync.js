@@ -1,0 +1,738 @@
+// api/lib/openfinance-sync.js
+// Orquestrador centralizado de ingestão, conciliação e persistência Open Finance (Pluggy + Supabase)
+
+import { DEFAULT_USER_ID, supabaseRequest, getUserStore } from './supabase.js';
+import { getItem, syncItem, deleteItem, getAccounts, getItemIdentity, getAllTransactions, getCreditCardBills } from './pluggy.js';
+import {
+  DEFAULT_USER_RULES,
+  inferInstitutionBrand,
+  normalizeHexColor,
+  normalizePluggyTransaction,
+  reconcileInterAccountTransfers,
+  deduplicateTransactions
+} from './categorizer.js';
+import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } from './db-persistence.js';
+import {
+  assertNoCrossUserOpenFinanceConflict,
+  assertNoSameUserManualAccountConflict,
+  AccountOwnershipConflictError,
+  ManualOpenFinanceConflictError
+} from './account-ownership-guard.js';
+
+function round2(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+function getTodayBrazilIso() {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
+function normalizePluggyBills(rawBills = [], todayIso = getTodayBrazilIso()) {
+  if (!Array.isArray(rawBills) || rawBills.length === 0) return [];
+  const normalized = [];
+  for (const b of rawBills) {
+    if (!b || typeof b !== 'object') continue;
+    const dueDate = b.dueDate ? String(b.dueDate).slice(0, 10) : null;
+    const closeDateRaw = b.billClosingDate || b.closeDate;
+    const closeDate = closeDateRaw ? String(closeDateRaw).slice(0, 10) : null;
+    const mes = (dueDate || closeDate || '').slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(mes)) continue;
+
+    const totalAmount = round2(Math.max(0, Number(b.totalAmount) || 0));
+    const minimumPaymentAmount = round2(Math.max(0, Number(b.minimumPaymentAmount) || 0));
+    const payments = Array.isArray(b.payments) ? b.payments : [];
+    const paidAmount = round2(payments.reduce((s, p) => s + Math.abs(Number(p?.amount) || 0), 0));
+    const hasFullPayment = payments.some((p) => String(p?.valueType || '').toUpperCase() === 'FULL_PAYMENT');
+
+    let status = 'aberta';
+    if (hasFullPayment || (totalAmount > 0 && paidAmount >= totalAmount - 0.05) || (paidAmount > 0 && dueDate && dueDate <= todayIso)) {
+      status = 'paga';
+    } else if (closeDate && todayIso > closeDate) {
+      status = 'fechada';
+    }
+
+    normalized.push({
+      id: b.id ? String(b.id) : null,
+      mes,
+      dueDate,
+      closeDate,
+      totalAmount,
+      minimumPaymentAmount,
+      paidAmount,
+      status
+    });
+  }
+
+  return normalized.sort((a, b) => String(b.mes).localeCompare(String(a.mes)));
+}
+
+/**
+ * Converte o status nativo da Pluggy para os valores aceitos pela constraint
+ * bank_connections_connection_status_check ('connected' | 'pending' | 'error' | 'disconnected')
+ */
+export function mapPluggyStatusToDb(pluggyStatus) {
+  const s = String(pluggyStatus || 'UPDATED').toUpperCase();
+  if (s === 'UPDATED') return 'connected';
+  if (s === 'UPDATING' || s === 'WAITING_USER_INPUT' || s === 'CREATED') return 'pending';
+  if (s === 'DISCONNECTED' || s === 'DELETED') return 'disconnected';
+  if (s === 'LOGIN_ERROR' || s === 'ERROR' || s === 'OUTDATED') return 'error';
+  return 'connected';
+}
+
+/**
+ * Normaliza a estrutura do store do usuário garantindo compatibilidade com o motor v3
+ */
+export function normalizeStoreShape(rawStore, userId) {
+  const store = rawStore && typeof rawStore === 'object' ? { ...rawStore } : {};
+  store.accounts = Array.isArray(store.accounts) ? store.accounts : [];
+  store.transactions = Array.isArray(store.transactions) ? store.transactions : [];
+  store.savingsGoals = Array.isArray(store.savingsGoals) ? store.savingsGoals : [];
+  store.installmentGroups = Array.isArray(store.installmentGroups) ? store.installmentGroups : [];
+  store.contasPagar = Array.isArray(store.contasPagar) ? store.contasPagar : [];
+  store.orcamentos = Array.isArray(store.orcamentos) ? store.orcamentos : [];
+  store.userCategories = Array.isArray(store.userCategories) ? store.userCategories : [];
+  store.savingsVault = Array.isArray(store.savingsVault) ? store.savingsVault : [];
+  store.financialXraySnapshots = Array.isArray(store.financialXraySnapshots) ? store.financialXraySnapshots : [];
+  store.proactiveInsights = Array.isArray(store.proactiveInsights) ? store.proactiveInsights : [];
+  store.recurringBills = Array.isArray(store.recurringBills) ? store.recurringBills : [];
+  const rawSubPrefs = store.subscriptionPrefs && typeof store.subscriptionPrefs === 'object' ? store.subscriptionPrefs : {};
+  store.subscriptionPrefs = {
+    ignoredKeys: Array.isArray(rawSubPrefs.ignoredKeys)
+      ? Array.from(new Set(rawSubPrefs.ignoredKeys.map((k) => String(k).trim()).filter(Boolean)))
+      : []
+  };
+  store.budgets = (store.budgets && typeof store.budgets === 'object' && !Array.isArray(store.budgets))
+    ? store.budgets
+    : {};
+
+  const rawPrefs = store.notificationPrefs && typeof store.notificationPrefs === 'object' ? store.notificationPrefs : {};
+  const normChan = (v) => (v === 'email' ? 'email' : 'app');
+  const clampInt = (v, min, max, fallback) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  const consentLead = clampInt(rawPrefs.consentimento_expirando?.leadDays ?? rawPrefs.conta_vencer?.consentLeadDays, 1, 60, 7);
+  const billLead = clampInt(rawPrefs.conta_vencer?.leadDays, 1, 60, 3);
+  store.notificationPrefs = {
+    lancamento_novo: {
+      enabled: rawPrefs.lancamento_novo?.enabled !== false,
+      channel: normChan(rawPrefs.lancamento_novo?.channel)
+    },
+    meta_gasto: {
+      enabled: rawPrefs.meta_gasto?.enabled !== false,
+      channel: normChan(rawPrefs.meta_gasto?.channel),
+      thresholdPct: clampInt(rawPrefs.meta_gasto?.thresholdPct, 50, 100, 80)
+    },
+    conta_vencer: {
+      enabled: rawPrefs.conta_vencer?.enabled !== false,
+      channel: normChan(rawPrefs.conta_vencer?.channel),
+      leadDays: billLead,
+      consentLeadDays: consentLead
+    },
+    fatura_fechando: {
+      enabled: rawPrefs.fatura_fechando?.enabled !== false,
+      channel: normChan(rawPrefs.fatura_fechando?.channel || rawPrefs.conta_vencer?.channel),
+      leadDays: clampInt(rawPrefs.fatura_fechando?.leadDays ?? billLead, 1, 60, billLead)
+    },
+    consentimento_expirando: {
+      enabled: rawPrefs.consentimento_expirando?.enabled !== false,
+      channel: normChan(rawPrefs.consentimento_expirando?.channel || rawPrefs.conta_vencer?.channel),
+      leadDays: consentLead
+    },
+    sincronizacao_erro: {
+      enabled: rawPrefs.sincronizacao_erro?.enabled !== false,
+      channel: normChan(rawPrefs.sincronizacao_erro?.channel)
+    },
+    relatorio_semanal: {
+      enabled: rawPrefs.relatorio_semanal?.enabled !== false,
+      channel: normChan(rawPrefs.relatorio_semanal?.channel)
+    }
+  };
+
+  const rawReadIds = Array.isArray(store.notificationState?.readIds) ? store.notificationState.readIds : [];
+  store.notificationState = {
+    readIds: Array.from(new Set(rawReadIds.map((x) => String(x)).filter(Boolean))).slice(-500)
+  };
+
+  const rawProfile = store.userProfile && typeof store.userProfile === 'object' ? store.userProfile : {};
+  const parsedDay = Math.round(Number(rawProfile.financialMonthStartDay));
+  const cleanCurrency = ['BRL', 'USD', 'EUR'].includes(rawProfile.currency) ? rawProfile.currency : 'BRL';
+  const cleanLang = ['pt-BR', 'en-US'].includes(rawProfile.language) ? rawProfile.language : 'pt-BR';
+  store.userProfile = {
+    fname: String(rawProfile.fname || '').trim(),
+    lname: String(rawProfile.lname || '').trim(),
+    email: String(rawProfile.email || '').trim(),
+    phone: String(rawProfile.phone || '').trim(),
+    cpf: String(rawProfile.cpf || '').trim(),
+    country: String(rawProfile.country || '').trim(),
+    city: String(rawProfile.city || '').trim(),
+    address: String(rawProfile.address || '').trim(),
+    postcode: String(rawProfile.postcode || '').trim(),
+    currency: cleanCurrency,
+    timezone: String(rawProfile.timezone || 'America/Sao_Paulo').trim() || 'America/Sao_Paulo',
+    language: cleanLang,
+    financialMonthStartDay: Number.isFinite(parsedDay) ? Math.min(28, Math.max(1, parsedDay)) : 1,
+    privacyHidden: Boolean(rawProfile.privacyHidden),
+    proLaboreTaxRate: Number(rawProfile.proLaboreTaxRate) || 6.0,
+    avatarUrl: rawProfile.avatarUrl === null ? null : (typeof rawProfile.avatarUrl === 'string' && rawProfile.avatarUrl.trim() ? rawProfile.avatarUrl.trim() : null)
+  };
+
+  store.userDocuments = (Array.isArray(store.userDocuments) ? store.userDocuments : [])
+    .filter((d) => d && typeof d === 'object' && d.id && d.name)
+    .slice(0, 100);
+
+  const rawSec = store.securitySettings && typeof store.securitySettings === 'object' ? store.securitySettings : {};
+  store.securitySettings = {
+    twoFactorEnabled: Boolean(rawSec.twoFactorEnabled),
+    twoFactorSecret: rawSec.twoFactorSecret ? String(rawSec.twoFactorSecret) : null,
+    pendingSecret: rawSec.pendingSecret ? String(rawSec.pendingSecret) : null,
+    twoFactorEnabledAt: rawSec.twoFactorEnabledAt ? String(rawSec.twoFactorEnabledAt) : null,
+    backupCodesCount: Number(rawSec.backupCodesCount) || 0
+  };
+
+  store.activeSessions = (Array.isArray(store.activeSessions) ? store.activeSessions : [])
+    .filter((s) => s && typeof s === 'object' && s.id)
+    .slice(0, 20);
+
+  store.accessHistory = (Array.isArray(store.accessHistory) ? store.accessHistory : [])
+    .filter((h) => h && typeof h === 'object' && h.id && h.event)
+    .slice(0, 100);
+
+  const rawTerms = store.termsAcceptance && typeof store.termsAcceptance === 'object' ? store.termsAcceptance : {};
+  store.termsAcceptance = {
+    version: String(rawTerms.version || '1.0'),
+    acceptedAt: rawTerms.acceptedAt ? String(rawTerms.acceptedAt) : null
+  };
+
+  store.hashes = [];
+  store.meta = store.meta && typeof store.meta === 'object' ? store.meta : {};
+
+  // Segurança: remove quaisquer chaves de API, configurações MCP ou credenciais de sistema do store do usuário
+  delete store.aiConfig;
+  delete store.credentials;
+
+  if (!Array.isArray(store.userRules)) {
+    store.userRules = userId === DEFAULT_USER_ID ? [...DEFAULT_USER_RULES] : [];
+  } else if (userId === DEFAULT_USER_ID && store.userRules.length === 0 && !store.meta.userRulesCustomized) {
+    store.userRules = [...DEFAULT_USER_RULES];
+  }
+
+  // Deduplicação Bancária Inteligente defensiva
+  const dedup = deduplicateTransactions(store.transactions);
+  store.transactions = dedup.deduplicated;
+
+  return store;
+}
+
+/**
+ * Descobre todos os itemIds conectados do usuário (incluindo auto-recuperação de itens
+ * presentes em accounts ou fiflow_stores caso bank_connections esteja desatualizada)
+ */
+export async function discoverActiveItemIds(userId, currentStore = null) {
+  const connRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,is_active`);
+  const connRows = connRes.ok ? await connRes.json() : [];
+
+  const disconnectedSet = new Set(
+    (connRows || [])
+      .filter(r => r.is_active === false && r.item_id)
+      .map(r => r.item_id)
+  );
+
+  const activeSet = new Set(
+    (connRows || [])
+      .filter(r => r.is_active !== false && r.item_id)
+      .map(r => r.item_id)
+  );
+
+  // Auto-recuperação a partir da tabela relacional accounts
+  const accRes = await supabaseRequest(`/accounts?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=item_id`);
+  const accRows = accRes.ok ? await accRes.json() : [];
+  for (const row of accRows || []) {
+    if (row.item_id && !disconnectedSet.has(row.item_id)) {
+      activeSet.add(row.item_id);
+    }
+  }
+
+  // Auto-recuperação a partir do JSON store
+  const store = currentStore || await getUserStore(userId);
+  if (store && Array.isArray(store.accounts)) {
+    for (const acc of store.accounts) {
+      if (acc.itemId && !disconnectedSet.has(acc.itemId)) {
+        activeSet.add(acc.itemId);
+      }
+    }
+  }
+
+  return [...activeSet];
+}
+
+/**
+ * Sincroniza um conjunto de conexões Pluggy (ou todas as ativas) para o usuário:
+ * - Atualiza bank_connections respeitando CHECK constraints
+ * - Mescla contas e transações no store preservando customizações do usuário
+ * - Calibra initialBalance a partir do saldo real reportado pelo banco (evitando dupla contagem)
+ * - Persiste store + todas as tabelas relacionais (accounts, categories, transactions, synced_transactions, goals, budgets, rules)
+ */
+export async function syncPluggyItemsForUser(userId, options = {}) {
+  const syncStartMs = Date.now();
+  const {
+    itemIds: requestedItemIds = null,
+    triggerPluggyRefresh = false,
+    preferredBank = null,
+    holderDocs = [],
+    incremental = true,
+    fastPersist = true,
+    incrementalOverlapDays = 14
+  } = options;
+  const now = new Date().toISOString();
+  const todayIso = getTodayBrazilIso();
+
+  let currentStore = normalizeStoreShape(await getUserStore(userId), userId);
+
+  // Remover contas/transações de demonstração caso existissem
+  currentStore.accounts = currentStore.accounts.filter(a => !a?.isDemo);
+  currentStore.transactions = currentStore.transactions.filter(t => !t?.isDemo);
+
+  const targetItemIds = Array.isArray(requestedItemIds) && requestedItemIds.length > 0
+    ? requestedItemIds
+    : await discoverActiveItemIds(userId, currentStore);
+
+  if (targetItemIds.length === 0) {
+    return {
+      syncedItemsCount: 0,
+      accountsCount: 0,
+      transactionsCount: 0,
+      newTransactionsCount: 0,
+      bankNames: [],
+      mode: incremental ? 'incremental' : 'full',
+      durationMs: Date.now() - syncStartMs,
+      store: currentStore
+    };
+  }
+
+  const connListRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,connector_id,bank_name,metadata`);
+  const existingConnRows = (connListRes.ok ? await connListRes.json() : []) || [];
+  const existingConnByItem = new Map(existingConnRows.map(c => [c.item_id, c.id]));
+  const existingConnectorIdByItem = new Map(existingConnRows.map(c => [c.item_id, Number(c.connector_id) || null]));
+  const existingBrandByItem = new Map(
+    existingConnRows
+      .filter(c => c.item_id && c.bank_name && !/MEU\s*PLUGGY/i.test(c.bank_name))
+      .map(c => [c.item_id, { name: c.bank_name, color: c.metadata?.connector?.primaryColor || null }])
+  );
+
+  // Pré-calcula a data mais recente (<= hoje) por conta para paginação incremental (early-exit)
+  const latestDateByAccountId = new Map();
+  const txCountByAccountId = new Map();
+  const storeTxByKey = new Map();
+  for (let i = 0; i < currentStore.transactions.length; i++) {
+    const t = currentStore.transactions[i];
+    for (const key of [t.pluggyTransactionId, t.hash, t.id].filter(Boolean)) {
+      if (!storeTxByKey.has(key)) storeTxByKey.set(key, i);
+    }
+    if (t.accountId && t.openFinance) {
+      txCountByAccountId.set(t.accountId, (txCountByAccountId.get(t.accountId) || 0) + 1);
+      const d = String(t.date || '').slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(d) && d <= todayIso) {
+        const prevD = latestDateByAccountId.get(t.accountId);
+        if (!prevD || d > prevD) latestDateByAccountId.set(t.accountId, d);
+      }
+    }
+  }
+
+  function computeStopBeforeDate(accountId) {
+    if (!incremental) return null;
+    if ((txCountByAccountId.get(accountId) || 0) === 0) return null;
+    const latest = latestDateByAccountId.get(accountId);
+    if (!latest) return null;
+    const dt = new Date(`${latest}T12:00:00Z`);
+    if (Number.isNaN(dt.getTime())) return null;
+    dt.setUTCDate(dt.getUTCDate() - Math.max(7, Number(incrementalOverlapDays) || 14));
+    return dt.toISOString().slice(0, 10);
+  }
+
+  // Fase A: Trigger paralelo de refresh na Pluggy + polling conjunto rápido (máx ~3.2s total)
+  if (triggerPluggyRefresh) {
+    const directItemIds = targetItemIds.filter((id) => {
+      const connTypeId = existingConnectorIdByItem.get(id);
+      return connTypeId && connTypeId !== 200;
+    });
+    if (directItemIds.length > 0) {
+      const refreshResults = await Promise.allSettled(directItemIds.map((id) => syncItem(id)));
+      let updatingIds = directItemIds.filter((_, idx) => {
+        const r = refreshResults[idx];
+        return r.status === 'fulfilled' && r.value?.status === 'UPDATING';
+      });
+      const backoffMs = [700, 1100, 1400];
+      for (const waitMs of backoffMs) {
+        if (updatingIds.length === 0) break;
+        await new Promise((r) => setTimeout(r, waitMs));
+        const polls = await Promise.allSettled(updatingIds.map((id) => getItem(id)));
+        updatingIds = updatingIds.filter((_, idx) => {
+          const p = polls[idx];
+          return p.status === 'fulfilled' && p.value?.status === 'UPDATING';
+        });
+      }
+    }
+  }
+
+  // Fase B: Busca paralela de metadados, contas, faturas e transações em todos os bancos
+  const fetchedBundles = await Promise.all(
+    targetItemIds.map(async (itemId) => {
+      const isAlreadyConnectedItem =
+        existingConnByItem.has(itemId) ||
+        currentStore.accounts.some((a) => a && String(a.itemId) === String(itemId));
+      try {
+        const [item, pluggyAccounts, identity] = await Promise.all([
+          getItem(itemId),
+          getAccounts(itemId),
+          isAlreadyConnectedItem ? Promise.resolve(null) : getItemIdentity(itemId)
+        ]);
+        const accountPayloads = await Promise.all(
+          (pluggyAccounts || []).map(async (pa) => {
+            const isCard = pa.type === 'CREDIT';
+            const prevAcc = currentStore.accounts.find(
+              a => a.id === `acc-of-${pa.id.slice(0, 8)}` || a.pluggyAccountId === pa.id
+            );
+            const accKey = prevAcc?.id || `acc-of-${pa.id.slice(0, 8)}`;
+            const stopBeforeDate = computeStopBeforeDate(accKey);
+            const [rawBills, rawTxs] = await Promise.all([
+              isCard ? getCreditCardBills(pa.id) : Promise.resolve([]),
+              getAllTransactions(pa.id, stopBeforeDate ? { stopBeforeDate } : {})
+            ]);
+            return { pa, rawBills, rawTxs };
+          })
+        );
+        return { itemId, item, pluggyAccounts, identity, accountPayloads, error: null };
+      } catch (err) {
+        return { itemId, item: null, pluggyAccounts: [], identity: null, accountPayloads: [], error: err };
+      }
+    })
+  );
+
+  let totalAccountsSynced = 0;
+  let totalTransactionsFetched = 0;
+  let newTransactionsCount = 0;
+  const touchedTransactions = [];
+  const syncedBankNames = [];
+  const ownershipConflicts = [];
+
+  for (const bundle of fetchedBundles) {
+    const { itemId, item, pluggyAccounts, identity, accountPayloads, error: fetchError } = bundle;
+    let loadedItem = item;
+    try {
+      if (fetchError) throw fetchError;
+
+      const fallbackBrand = (targetItemIds.length === 1 && preferredBank)
+        ? preferredBank
+        : (existingBrandByItem.get(itemId) || null);
+      const brand = inferInstitutionBrand(item, pluggyAccounts, fallbackBrand);
+
+      // Trava anti-duplicidade: impede conectar via Open Finance instituição que já possua conta manual do mesmo usuário
+      const isAlreadyConnectedItem =
+        existingConnByItem.has(itemId) ||
+        currentStore.accounts.some((a) => a && String(a.itemId) === String(itemId));
+      if (!isAlreadyConnectedItem) {
+        assertNoSameUserManualAccountConflict(currentStore, {
+          bankCode: brand.bankCode,
+          connectorId: item?.connector?.id,
+          bankName: brand.bankName,
+          pluggyAccounts
+        });
+      }
+
+      // Camada 2: Trava Canônica Anti-Duplicidade de Contas entre Cadastros Diferentes
+      const existingMeta = existingConnRows.find(c => c.item_id === itemId)?.metadata || {};
+      const identityDoc = identity?.document || identity?.taxNumber || null;
+      const ownershipProfile = await assertNoCrossUserOpenFinanceConflict(userId, {
+        item,
+        pluggyAccounts,
+        brand,
+        identityDoc,
+        extraDocs: Array.isArray(holderDocs) ? holderDocs : []
+      });
+
+      const mergedHolderDocHashes = [
+        ...new Set([
+          ...(Array.isArray(existingMeta.holderDocHashes) ? existingMeta.holderDocHashes : []),
+          ...ownershipProfile.holderDocHashes
+        ])
+      ];
+      const mergedAccountFingerprints = [
+        ...new Set([
+          ...(Array.isArray(existingMeta.accountFingerprints) ? existingMeta.accountFingerprints : []),
+          ...ownershipProfile.accountFingerprints
+        ])
+      ];
+
+      syncedBankNames.push(brand.bankName);
+
+      const hasChecking = pluggyAccounts.some(pa => pa.type === 'BANK' && pa.subtype !== 'SAVINGS_ACCOUNT');
+      const hasSavings = pluggyAccounts.some(pa => pa.type === 'BANK' && pa.subtype === 'SAVINGS_ACCOUNT');
+      const primaryAccountType = hasChecking ? 'checking' : hasSavings ? 'savings' : 'credit';
+      const dbConnStatus = mapPluggyStatusToDb(item.status);
+
+      // 1. Upsert em bank_connections (com fingerprints canônicos + hash LGPD do CPF/CNPJ do titular)
+      const connectionError = item.error?.message || item.statusDetail?.description || null;
+      const consentExpiresAt = item.consentExpiresAt || null;
+      const connectionPayload = {
+        user_id: String(userId),
+        item_id: itemId,
+        bank_name: brand.bankName,
+        bank_code: brand.bankCode,
+        account_type: primaryAccountType,
+        connector_id: item.connector?.id || null,
+        connector_name: item.connector?.name || brand.bankName,
+        connection_status: dbConnStatus,
+        expires_at: consentExpiresAt,
+        error_message: connectionError,
+        last_sync_at: now,
+        updated_at: now,
+        is_active: true,
+        metadata: {
+          connector: {
+            ...(item.connector || {}),
+            name: brand.bankName,
+            rawConnectorName: item.connector?.name || null,
+            primaryColor: brand.color
+          },
+          pluggyStatus: item.status || 'UPDATED',
+          lastUpdatedAt: item.lastUpdatedAt || now,
+          consentExpiresAt,
+          errorMessage: connectionError,
+          holderDocHashes: mergedHolderDocHashes,
+          accountFingerprints: mergedAccountFingerprints
+        }
+      };
+
+      if (existingConnByItem.has(itemId)) {
+        const connId = existingConnByItem.get(itemId);
+        const patchRes = await supabaseRequest(`/bank_connections?id=eq.${connId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(connectionPayload)
+        });
+        if (!patchRes.ok) {
+          console.warn(`[OpenFinance Sync] Erro PATCH bank_connections (${itemId}):`, await patchRes.text());
+        }
+      } else {
+        const postRes = await supabaseRequest('/bank_connections', {
+          method: 'POST',
+          headers: { Prefer: 'return=representation' },
+          body: JSON.stringify(connectionPayload)
+        });
+        if (postRes.ok) {
+          const inserted = await postRes.json().catch(() => []);
+          if (inserted?.[0]?.id) existingConnByItem.set(itemId, inserted[0].id);
+        } else {
+          console.warn(`[OpenFinance Sync] Erro POST bank_connections (${itemId}):`, await postRes.text());
+        }
+      }
+
+      // 2. Processar cada conta bancária / cartão de crédito já buscada em paralelo
+      for (const { pa, rawBills, rawTxs } of accountPayloads) {
+        totalAccountsSynced++;
+        const isCard = pa.type === 'CREDIT';
+        const isSavings = pa.type === 'BANK' && pa.subtype === 'SAVINGS_ACCOUNT';
+        const accountType = isCard ? 'credit' : isSavings ? 'savings' : 'checking';
+        const accId = `acc-of-${pa.id.slice(0, 8)}`;
+        const liveBalance = round2(Number(pa.balance) || 0);
+        const creditLimit = round2(Number(pa.creditData?.creditLimit) || 0);
+
+        const prevAccIdx = currentStore.accounts.findIndex(
+          a => a.id === accId || a.pluggyAccountId === pa.id
+        );
+        const prevAcc = prevAccIdx > -1 ? currentStore.accounts[prevAccIdx] : null;
+
+        const rawAvailableCredit = pa.creditData?.availableCreditLimit;
+        const availableCreditLimit = isCard && rawAvailableCredit !== undefined && rawAvailableCredit !== null && !Number.isNaN(Number(rawAvailableCredit))
+          ? round2(Math.max(0, Number(rawAvailableCredit)))
+          : (prevAcc?.availableCreditLimit ?? null);
+        const rawUsedCredit = pa.creditData?.disaggregatedCreditLimits?.[0]?.usedAmount;
+        const usedCreditLimit = isCard
+          ? round2(Math.max(0, Number(rawUsedCredit !== undefined && rawUsedCredit !== null ? rawUsedCredit : liveBalance) || 0))
+          : null;
+        const normalizedBills = isCard ? normalizePluggyBills(rawBills) : [];
+
+        const cleanAcc = {
+          ...(prevAcc || {}),
+          id: prevAcc?.id || accId,
+          name: (pa.name && String(pa.name).trim()) || `${brand.bankName} ${isCard ? 'Cartão' : 'Conta'}`,
+          bank: brand.bankName,
+          type: accountType,
+          initialBalance: liveBalance, // calibrado após mesclar transações
+          pluggyBalance: liveBalance,
+          color: normalizeHexColor(brand.color, '#0C4F41'),
+          creditLimit: creditLimit,
+          availableCreditLimit: isCard ? availableCreditLimit : null,
+          usedCreditLimit: isCard ? usedCreditLimit : null,
+          bills: isCard ? (normalizedBills.length > 0 ? normalizedBills : (prevAcc?.bills || [])) : undefined,
+          balanceDueDate: isCard ? (pa.creditData?.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
+          balanceCloseDate: isCard ? (pa.creditData?.balanceCloseDate || normalizedBills[0]?.closeDate || prevAcc?.balanceCloseDate || null) : null,
+          lastDigits: isCard && pa.number ? String(pa.number).replace(/\D/g, '').slice(-4) : (prevAcc?.lastDigits || ''),
+          itemId: itemId,
+          pluggyAccountId: pa.id,
+          accountNumber: pa.number || '',
+          agency: pa.branchNumber || pa.bankData?.transferNumber || '',
+          accountFingerprints: ownershipProfile.fingerprintsByAccountId.get(pa.id) || [],
+          openFinance: true,
+          isDemo: false
+        };
+
+        if (prevAccIdx > -1) currentStore.accounts[prevAccIdx] = cleanAcc;
+        else currentStore.accounts.push(cleanAcc);
+
+        // 3. Mesclar transações buscadas (incremental ou completo) preservando edições manuais
+        totalTransactionsFetched += rawTxs.length;
+
+        for (const rawTx of rawTxs) {
+          const normTx = normalizePluggyTransaction(rawTx, cleanAcc, currentStore.userRules || []);
+          const lookupKeys = [normTx.pluggyTransactionId, normTx.hash, normTx.id].filter(Boolean);
+          let existingIdx = -1;
+          for (const k of lookupKeys) {
+            if (storeTxByKey.has(k)) {
+              existingIdx = storeTxByKey.get(k);
+              break;
+            }
+          }
+
+          if (existingIdx > -1) {
+            const existingTx = currentStore.transactions[existingIdx];
+            const nextCat = existingTx.userEditedCat ? existingTx.cat : normTx.cat;
+            const changed =
+              existingTx.date !== normTx.date ||
+              Number(existingTx.amount) !== Number(normTx.amount) ||
+              existingTx.description !== normTx.description ||
+              existingTx.status !== normTx.status ||
+              existingTx.cat !== nextCat ||
+              existingTx.billId !== (normTx.billId || existingTx.billId || null);
+
+            const updatedTx = {
+              ...existingTx,
+              accountId: cleanAcc.id,
+              date: normTx.date,
+              period: normTx.period,
+              amount: normTx.amount,
+              description: normTx.description,
+              status: normTx.status,
+              openFinance: true,
+              pluggyTransactionId: normTx.pluggyTransactionId,
+              operationType: normTx.operationType,
+              billId: normTx.billId || existingTx.billId || null,
+              billForecastDate: normTx.billForecastDate || existingTx.billForecastDate || null,
+              installmentNumber: normTx.installmentNumber ?? existingTx.installmentNumber ?? null,
+              totalInstallments: normTx.totalInstallments ?? existingTx.totalInstallments ?? null,
+              cat: nextCat,
+              isTransfer: existingTx.userEditedCat ? Boolean(existingTx.isTransfer) : normTx.isTransfer,
+              isInvestment: existingTx.userEditedCat ? Boolean(existingTx.isInvestment) : normTx.isInvestment
+            };
+            currentStore.transactions[existingIdx] = updatedTx;
+            if (changed) touchedTransactions.push(updatedTx);
+          } else {
+            const newIdx = currentStore.transactions.length;
+            currentStore.transactions.push(normTx);
+            for (const k of lookupKeys) storeTxByKey.set(k, newIdx);
+            newTransactionsCount++;
+            touchedTransactions.push(normTx);
+          }
+        }
+
+        // 4. Calibrar initialBalance para que calcAccountBalance(acc.id) reproduza o saldo exato do banco
+        const accTxs = currentStore.transactions.filter(
+          t => t.accountId === cleanAcc.id && !t.excludeFromBalance
+        );
+        if (isCard) {
+          const creditMovement = accTxs.reduce((s, t) => s - (Number(t.amount) || 0), 0);
+          cleanAcc.initialBalance = round2(Math.max(0, liveBalance) - creditMovement);
+        } else {
+          const debitMovement = accTxs.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+          cleanAcc.initialBalance = round2(liveBalance - debitMovement);
+        }
+      }
+    } catch (err) {
+      if (err instanceof ManualOpenFinanceConflictError || err?.code === 'MANUAL_ACCOUNT_OPENFINANCE_CONFLICT') {
+        console.warn(`[OpenFinance Sync] Bloqueio conta manual vs Open Finance para item ${itemId}:`, err.message);
+        const connTypeId = Number(loadedItem?.connector?.id) || null;
+        if (connTypeId && connTypeId !== 200 && !existingConnByItem.has(itemId)) {
+          await deleteItem(itemId).catch(() => {});
+        }
+        if (targetItemIds.length === 1) {
+          throw err;
+        }
+        continue;
+      }
+      if (err instanceof AccountOwnershipConflictError || err?.code === 'ACCOUNT_ALREADY_LINKED_OTHER_USER') {
+        console.warn(`[OpenFinance Sync] Bloqueio de propriedade cruzada para item ${itemId}:`, err.message);
+        // Se for um conector direto (não MeuPluggy Hub 200) e não pertencer a outro usuário ativo, remove o item órfão na Pluggy
+        const connTypeId = Number(loadedItem?.connector?.id) || null;
+        if (connTypeId && connTypeId !== 200 && !err.otherActiveItemIds?.has(itemId) && !existingConnByItem.has(itemId)) {
+          await deleteItem(itemId).catch(() => {});
+        }
+        if (existingConnByItem.has(itemId)) {
+          const dupConnId = existingConnByItem.get(itemId);
+          await supabaseRequest(`/bank_connections?id=eq.${dupConnId}`, {
+            method: 'PATCH',
+            body: JSON.stringify({
+              is_active: false,
+              connection_status: 'disconnected',
+              error_message: err.message,
+              updated_at: now
+            })
+          }).catch(() => {});
+        }
+        if (targetItemIds.length === 1) {
+          throw err;
+        }
+        ownershipConflicts.push({ itemId, message: err.message, maskedOwnerEmail: err.maskedOwnerEmail });
+        continue;
+      }
+      console.error(`[OpenFinance Sync] Erro ao processar item ${itemId}:`, err);
+    }
+  }
+
+  // Ordenar transações por data decrescente
+  currentStore.transactions.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+  currentStore.meta = {
+    ...(currentStore.meta || {}),
+    lastSyncedAt: now,
+    source: 'Pluggy Open Finance Brasil',
+    migrationVersion: 2
+  };
+
+  // Encontro de Contas automático: neutraliza faturas e transferências entre contas próprias
+  reconcileInterAccountTransfers(currentStore);
+
+  // Persistência Fast-Path (incremental) ou Completa
+  if (fastPersist) {
+    await persistFastOpenFinanceDeltaToSupabase(
+      { id: userId },
+      currentStore,
+      { connIdByItemId: existingConnByItem, newTransactionsCount, touchedTransactions }
+    );
+  } else {
+    await persistFullUserDataToSupabase(
+      { id: userId },
+      currentStore,
+      { connIdByItemId: existingConnByItem }
+    );
+  }
+
+  return {
+    syncedItemsCount: targetItemIds.length,
+    accountsCount: totalAccountsSynced,
+    transactionsCount: totalTransactionsFetched,
+    newTransactionsCount,
+    bankNames: syncedBankNames,
+    mode: incremental ? 'incremental' : 'full',
+    durationMs: Date.now() - syncStartMs,
+    store: currentStore
+  };
+}

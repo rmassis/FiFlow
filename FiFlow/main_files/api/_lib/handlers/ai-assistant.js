@@ -1,0 +1,1580 @@
+// api/ai/assistant.js
+// Endpoint backend do Copiloto IA FiFlow (Análises Avançadas + Agente de Tarefas sob RLS por Usuário).
+
+import { getAuthenticatedUser, getSystemConfig, getUserStore, saveUserStore } from '..//supabase.js';
+import {
+  checkAiRequestAllowance,
+  hasActiveByok,
+  hydrateStoreEntitlementsFromDb,
+  recordUsageIncrement,
+  resolveEffectiveSubscription
+} from '..//plans-entitlements.js';
+import {
+  AI_TOOL_DEFINITIONS,
+  executeUserScopedTool,
+  extractBearerToken,
+  formatBRL,
+  getUserAiContextStats,
+  normalizeText,
+  resolveCanonicalCategory,
+  round2
+} from '..//ai-tools.js';
+
+const PROVIDER_ENDPOINTS = {
+  openai: 'https://api.openai.com/v1/chat/completions',
+  groq: 'https://api.groq.com/openai/v1/chat/completions',
+  deepseek: 'https://api.deepseek.com/chat/completions',
+  anthropic: 'https://api.anthropic.com/v1/messages'
+};
+
+const DEFAULT_MODELS = {
+  openai: 'gpt-4o-mini',
+  groq: 'llama-3.3-70b-versatile',
+  deepseek: 'deepseek-chat',
+  gemini: 'gemini-2.5-flash',
+  anthropic: 'claude-3-5-sonnet-latest'
+};
+
+function buildTracePayload({ engineLabel, latencyMs, toolsUsed = [], queryPreview = '' }) {
+  const uniqueTools = Array.from(new Set(toolsUsed.filter(Boolean)));
+  const cleanQuery = queryPreview || (
+    uniqueTools.length > 0
+      ? `-- Consulta autenticada na base Supabase do titular\nSELECT * FROM ${uniqueTools.join(', ')};`
+      : '-- Consulta autenticada na base Supabase do titular'
+  );
+  return {
+    engineLabel: engineLabel || 'FiFlow Analítico',
+    latencyMs: Math.max(1, Number(latencyMs) || 1),
+    toolsUsed: uniqueTools,
+    queryPreview: cleanQuery
+  };
+}
+
+function deriveUiBlocksFromToolSnapshots(snapshots = {}, mode = 'analytical', queryPreview = '') {
+  const blocks = [];
+
+  if (snapshots.get_monthly_comparison?.series?.length) {
+    const mc = snapshots.get_monthly_comparison;
+    const t = mc.totals || {};
+    blocks.push({
+      type: 'kpi_grid',
+      items: [
+        {
+          label: `Receita (${t.monthsCount || mc.series.length}M)`,
+          value: t.income || 0,
+          format: 'currency',
+          deltaText: t.incomeDeltaPct !== null ? `${t.incomeDeltaPct >= 0 ? '↑ +' : '↓ '}${t.incomeDeltaPct}% vs. janela ant.` : 'Período consolidado',
+          tone: t.incomeDeltaPct === null ? 'neutral' : (t.incomeDeltaPct >= 0 ? 'positive' : 'negative')
+        },
+        {
+          label: `Despesas (${t.monthsCount || mc.series.length}M)`,
+          value: t.expense || 0,
+          format: 'currency',
+          deltaText: t.expenseDeltaPct !== null ? `${t.expenseDeltaPct <= 0 ? '↓ ' : '↑ +'}${t.expenseDeltaPct}% vs. janela ant.` : 'Controle mensal',
+          tone: t.expenseDeltaPct === null ? 'neutral' : (t.expenseDeltaPct <= 0 ? 'positive' : 'warning')
+        },
+        {
+          label: 'Margem Líquida Média',
+          value: t.avgMarginPct || 0,
+          format: 'percent',
+          deltaText: t.marginDeltaPp !== null ? `${t.marginDeltaPp >= 0 ? '+' : ''}${t.marginDeltaPp} p.p. no período` : `Saldo ${formatBRL(t.net || 0)}`,
+          tone: (t.avgMarginPct || 0) >= 15 ? 'positive' : ((t.avgMarginPct || 0) >= 0 ? 'info' : 'negative')
+        }
+      ]
+    });
+    blocks.push({
+      type: 'monthly_chart',
+      title: `Evolução Mensal (${mc.series.length}M): Receita vs. Despesas & Margem`,
+      subtitle: 'Passe o cursor ou toque nas barras para inspecionar cada mês',
+      series: mc.series,
+      highlightIndex: mc.highlightIndex ?? Math.max(0, mc.series.length - 1),
+      csvFilename: 'fiflow_receita_despesas_6m.csv'
+    });
+  } else if (snapshots.get_financial_overview && !snapshots.detect_recurring_and_subscriptions && !snapshots.analyze_spending_by_category && !snapshots.list_budgets_and_goals) {
+    const ov = snapshots.get_financial_overview;
+    blocks.push({
+      type: 'kpi_grid',
+      items: [
+        { label: 'Saldo em Contas', value: ov.consolidatedBankBalance || 0, format: 'currency', deltaText: `${ov.accountsCount || 0} conta(s)`, tone: 'positive' },
+        { label: 'Faturas de Cartão', value: ov.totalCreditBills || 0, format: 'currency', deltaText: 'Cartões conectados', tone: 'warning' },
+        { label: 'Economia no Mês', value: ov.netSavings || 0, format: 'currency', deltaText: `${ov.savingsRatePct || 0}% da renda`, tone: (ov.netSavings || 0) >= 0 ? 'positive' : 'negative' }
+      ]
+    });
+  }
+
+  if (snapshots.analyze_spending_by_category?.ranking?.length) {
+    const cat = snapshots.analyze_spending_by_category;
+    const periodLabel = cat.periods?.length === 1 ? formatMonthLabel(cat.periods[0]) : 'Período';
+    blocks.push({
+      type: 'category_bars',
+      title: `Despesas por Categoria (${periodLabel})`,
+      subtitle: `Total: ${formatBRL(cat.totalExpense)}`,
+      totalAmount: cat.totalExpense,
+      items: cat.ranking.slice(0, 6).map((c) => ({
+        category: c.category,
+        amount: c.amount,
+        sharePct: c.sharePct,
+        count: c.count,
+        deltaVsPrevPct: c.deltaVsPrevPct
+      }))
+    });
+  }
+
+  if (snapshots.get_cashflow_forecast_and_alerts?.projectedNext3Months?.length) {
+    const fc = snapshots.get_cashflow_forecast_and_alerts;
+    if (!snapshots.get_financial_overview && !snapshots.get_monthly_comparison) {
+      blocks.push({
+        type: 'projection_cards',
+        title: 'Projeção dos Próximos 3 Meses',
+        items: fc.projectedNext3Months
+      });
+    }
+  }
+
+  if (snapshots.search_transactions?.items?.length && !blocks.some((b) => b.type === 'data_table')) {
+    const sr = snapshots.search_transactions;
+    blocks.push({
+      type: 'data_table',
+      title: `Lançamentos Encontrados (${sr.totalMatches})`,
+      columns: ['Data', 'Descrição', 'Categoria', 'Valor'],
+      rows: sr.items.slice(0, 8).map((it) => ({
+        cells: [it.date, it.description, it.category, formatBRL(Math.abs(it.amount))],
+        tone: it.type === 'income' ? 'positive' : 'neutral'
+      }))
+    });
+  }
+
+  if (mode === 'agent' && queryPreview && !blocks.some((b) => b.type === 'code_block')) {
+    blocks.push({
+      type: 'code_block',
+      title: 'Consulta Executada na Base do Titular',
+      language: 'sql',
+      code: queryPreview
+    });
+  }
+
+  return blocks;
+}
+
+const MONTH_NAME_TO_NUM = {
+  janeiro: '01', jan: '01',
+  fevereiro: '02', fev: '02',
+  marco: '03', mar: '03',
+  abril: '04', abr: '04',
+  maio: '05', mai: '05',
+  junho: '06', jun: '06',
+  julho: '07', jul: '07',
+  agosto: '08', ago: '08',
+  setembro: '09', set: '09',
+  outubro: '10', out: '10',
+  novembro: '11', nov: '11',
+  dezembro: '12', dez: '12'
+};
+
+function parseBRLNumber(raw) {
+  if (typeof raw === 'number') return raw;
+  const cleaned = String(raw || '').replace(/[^\d.,]/g, '').trim();
+  if (!cleaned) return NaN;
+  if (cleaned.includes(',') && cleaned.includes('.')) {
+    return Number(cleaned.replace(/\./g, '').replace(',', '.'));
+  }
+  if (cleaned.includes(',')) {
+    return Number(cleaned.replace(',', '.'));
+  }
+  if (/^\d{1,3}(\.\d{3})+$/.test(cleaned)) {
+    return Number(cleaned.replace(/\./g, ''));
+  }
+  return Number(cleaned);
+}
+
+function buildSystemPrompt(user, activeFilters = {}) {
+  const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Titular';
+  const filterInfo = [];
+  if (activeFilters?.period && activeFilters.period !== 'all') filterInfo.push(`período ${activeFilters.period}`);
+  if (activeFilters?.category && activeFilters.category !== 'all') filterInfo.push(`categoria ${activeFilters.category}`);
+  if (activeFilters?.type && activeFilters.type !== 'all') filterInfo.push(`tipo ${activeFilters.type}`);
+
+  return [
+    `Você é o FiFlow Copiloto IA, analista financeiro pessoal e agente operacional exclusivo do titular "${userName}".`,
+    'Responda sempre em Português Brasileiro (pt-BR), de forma clara, objetiva, estruturada com tópicos curtos e valores em R$ (ex.: R$ 1.250,00).',
+    'SEGURANÇA: Você só tem acesso aos dados deste usuário autenticado via ferramentas do servidor. Nunca invente números, transações ou saldos — chame as ferramentas antes de responder, e não mencione termos técnicos internos de banco de dados como "RLS" nas respostas.',
+    'MODO AGENTE: Quando o usuário pedir para alterar algo na plataforma (recategorizar transações, criar regras automáticas, definir orçamento, criar meta, registrar lançamento ou filtrar o painel), execute diretamente a ferramenta correspondente.',
+    'Na recategorização de transações, por padrão habilite createRule=true para que próximas entradas semelhantes sejam classificadas automaticamente.',
+    filterInfo.length > 0 ? `Filtros ativos no painel agora: ${filterInfo.join(', ')}.` : ''
+  ].filter(Boolean).join('\n');
+}
+
+function formatMonthLabel(period) {
+  if (!period || !/^\d{4}-\d{2}$/.test(period)) return period || 'Mês Atual';
+  const names = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+  const [y, m] = period.split('-');
+  const idx = Math.max(0, Math.min(11, Number(m) - 1));
+  return `${names[idx]}/${y}`;
+}
+
+function buildActionSummaryCard(toolName, result) {
+  if (!result || !result.success) return null;
+  switch (toolName) {
+    case 'recategorize_transactions_and_create_rule':
+      return {
+        type: 'recategorize_and_rule',
+        title: `${result.affectedCount} ${result.affectedCount === 1 ? 'transação recategorizada' : 'transações recategorizadas'} → ${result.category}`,
+        subtitle: result.ruleCreated
+          ? `Regra criada para "${result.pattern}" (futuras entradas automáticas)`
+          : result.ruleUpdated
+            ? `Regra "${result.pattern}" atualizada para ${result.category}`
+            : `Padrão "${result.pattern}"`,
+        volume: result.totalVolume || 0
+      };
+    case 'manage_categorization_rule':
+      return {
+        type: result.actionType,
+        title: result.actionType === 'delete_rule'
+          ? `Regra removida (${result.removedCount || 1})`
+          : `Regra salva → ${result.category}`,
+        subtitle: `Padrão: "${result.pattern}"`
+      };
+    case 'set_category_budget':
+      return {
+        type: 'set_budget',
+        title: result.monthlyLimit > 0
+          ? `Orçamento definido: ${formatBRL(result.monthlyLimit)}/mês`
+          : `Orçamento removido`,
+        subtitle: `Categoria: ${result.category}`
+      };
+    case 'manage_financial_goal':
+      return {
+        type: result.actionType,
+        title: result.actionType === 'delete_goal'
+          ? `Meta removida: ${result.name}`
+          : `Meta salva: ${result.goal?.name || ''}`,
+        subtitle: result.goal ? `Alvo de ${formatBRL(result.goal.target)}` : ''
+      };
+    case 'create_manual_transaction':
+      return {
+        type: 'create_transaction',
+        title: `Lançamento registrado: ${formatBRL(result.transaction?.amount || 0)}`,
+        subtitle: `${result.transaction?.description || ''} • ${result.transaction?.category || ''}`
+      };
+    case 'apply_dashboard_filter':
+      return {
+        type: 'apply_filter',
+        title: result.uiAction?.filters?.reset ? 'Filtros do painel limpos' : 'Filtros aplicados ao painel',
+        subtitle: result.uiAction?.filters?.reset
+          ? 'Exibindo base completa'
+          : [result.uiAction?.filters?.category, result.uiAction?.filters?.period, result.uiAction?.filters?.type]
+            .filter(Boolean)
+            .join(' • ') || 'Painel atualizado'
+      };
+    default:
+      return null;
+  }
+}
+
+// ============================================================================
+// MOTOR AGÊNTICO INTEGRADO (100% FUNCIONAL MESMO SEM CHAVE LLM EXTERNA)
+// ============================================================================
+async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJwt = null, options = {}) {
+  const startedAt = Date.now();
+  const mode = options.mode === 'agent' ? 'agent' : 'analytical';
+  const engineLabel = options.engineLabel || 'FiFlow Analítico';
+  const rawMsg = String(message || '').trim();
+  const normMsg = normalizeText(rawMsg);
+  const actionsExecuted = [];
+  const toolsUsed = [];
+  const toolSnapshots = {};
+  let uiAction = null;
+  let refreshRequired = false;
+
+  const execTool = async (name, args = {}) => {
+    toolsUsed.push(name);
+    const res = await executeUserScopedTool(user, name, args, reqJwt);
+    toolSnapshots[name] = res;
+    const card = buildActionSummaryCard(name, res);
+    if (card) actionsExecuted.push(card);
+    if (res?.uiAction) uiAction = res.uiAction;
+    if (res?.refreshRequired) refreshRequired = true;
+    return res;
+  };
+
+  const finish = (payload) => {
+    const latencyMs = Math.max(1, Date.now() - startedAt);
+    const blocks = Array.isArray(payload.uiBlocks) ? [...payload.uiBlocks] : [];
+    const queryPreview = payload.queryPreview || '';
+    if (mode === 'agent' && queryPreview && !blocks.some((b) => b.type === 'code_block')) {
+      blocks.push({
+        type: 'code_block',
+        title: 'Consulta Executada na Base do Titular',
+        language: 'sql',
+        code: queryPreview
+      });
+    }
+    return {
+      reply: payload.reply,
+      actionsExecuted,
+      uiAction,
+      refreshRequired,
+      suggestions: payload.suggestions || ['Receita vs. Despesas (6M)', 'Gastos por Categoria', 'Saúde & Metas'],
+      uiBlocks: blocks,
+      latencyMs,
+      trace: buildTracePayload({
+        engineLabel,
+        latencyMs,
+        toolsUsed,
+        queryPreview
+      })
+    };
+  };
+
+  // 0.5. AUDITORIA: Verificar classificação de transações existentes (sem mutação acidental)
+  const isVerifyClassIntent = (
+    (/\b(verifiqu\w*|confir\w*|chequ\w*|audit\w*|valid\w*)\b/.test(normMsg) &&
+      /\b(classific\w*|categor\w*|transac\w*|lancament\w*)\b/.test(normMsg)) ||
+    /\b(estao|esta|foram|ja\s+estao)\s+(classificad\w*|categorizad\w*)\b/.test(normMsg)
+  );
+
+  if (isVerifyClassIntent) {
+    const quotedAudit = Array.from(rawMsg.matchAll(/["'“”]([^"'“”]+)["'“”]/g)).map((m) => m[1].trim());
+    let term = '';
+
+    if (quotedAudit.length >= 1) {
+      const qIdx = rawMsg.indexOf(quotedAudit[0]);
+      const statusIdx = rawMsg.search(/\b(?:est[aã]o|est[aá]|foram|j[aá]\s+est[aã]o)\s+(?:classificad|categorizad)/i);
+      if (statusIdx < 0 || qIdx < statusIdx) {
+        term = quotedAudit[0];
+      }
+    }
+
+    if (!term) {
+      const mNome = rawMsg.match(/(?:com|que\s+tenha[m]?|contendo|possu[ai]m?)\s+(?:o\s+)?nome\s+(?:de|da|do)?\s*["'“”]?([^"'“”,.!?]+?)["'“”]?(?=\s+(?:est[aã]o|est[aá]|foram|j[aá]\s+est[aã]o|tem|t[eê]m|como|para|na\s+categoria|com\s+a\s+categoria)|[?!.]|$)/i);
+      const mTx = rawMsg.match(/(?:transa[cç][oõ]es|lan[cç]amentos|compras|gastos|pagamentos|pix)\s+(?:que\s+cont[eê]m|com\s+a\s+descri[cç][aã]o\s+(?:de|da|do)?|contendo|chamadas?|de|da|do|com)\s+["'“”]?([^"'“”,.!?]+?)["'“”]?(?=\s+(?:est[aã]o|est[aá]|foram|j[aá]\s+est[aã]o|tem|t[eê]m|como|para|na\s+categoria|com\s+a\s+categoria)|[?!.]|$)/i);
+      term = ((mNome && mNome[1]) || (mTx && mTx[1]) || '').trim();
+    }
+    term = term.replace(/^["'“”]+|["'“”]+$/g, '').replace(/[?!.,;]+$/, '').trim();
+
+    const expCatMatch =
+      rawMsg.match(/(?:classificad[ao]s?|categorizad[ao]s?)\s+(?:como|em|na\s+categoria|para)\s+["'“”]?([^"'“”,.!?]+)["'“”]?/i) ||
+      rawMsg.match(/(?:na\s+categoria|com\s+a\s+categoria)\s+["'“”]?([^"'“”,.!?]+)["'“”]?/i);
+    let expectedCatRaw = expCatMatch ? expCatMatch[1] : '';
+    expectedCatRaw = expectedCatRaw
+      .replace(/\s+(?:e\s+)?(?:se\s+n[aã]o|caso\s+n[aã]o|e\s+corrij|e\s+recategoriz).*$/i, '')
+      .replace(/^["'“”]+|["'“”]+$/g, '')
+      .replace(/[?!.,;]+$/, '')
+      .trim();
+    const expectedCat = expectedCatRaw ? resolveCanonicalCategory(expectedCatRaw) : null;
+    const shouldAutoFix = /\b(corrij\w*|recategoriz\w*|reclassif\w*|ajust\w*|arrum\w*|alter\w*|mud\w*|atualiz\w*)\b/.test(normMsg);
+
+    if (term.length >= 2) {
+      const [searchRes, rulesRes] = await Promise.all([
+        execTool('search_transactions', { query: term, limit: 50 }),
+        execTool('list_categorization_rules')
+      ]);
+
+      const normTerm = normalizeText(term);
+      const activeRulesForTerm = (rulesRes.rules || []).filter((r) => normalizeText(r.pattern).includes(normTerm));
+      const rulesSummary = activeRulesForTerm.length > 0
+        ? `\n- **Regras ativas para "${term}" (${activeRulesForTerm.length}):** ` +
+          activeRulesForTerm.slice(0, 4).map((r) => `\`${r.pattern}\` → **${r.category}**`).join('; ')
+        : `\n- Nenhuma regra automática específica cadastrada ainda para **"${term}"**.`;
+
+      if (searchRes.totalMatches === 0) {
+        return finish({
+          reply: `Não encontrei transações contendo **"${term}"** na sua base para auditar.`,
+          suggestions: ['Receita vs. Despesas (6M)', 'Listar minhas regras']
+        });
+      }
+
+      const auditQueryPreview = `-- Auditoria de categorização na base do usuário\nSELECT date, description, category, amount\nFROM transactions\nWHERE description ILIKE '%${term}%'\nORDER BY date DESC;`;
+      const breakdown = searchRes.categoryBreakdown || [];
+      if (expectedCat) {
+        const expNorm = normalizeText(expectedCat);
+        const matchedBucket = breakdown.find((b) => normalizeText(b.category) === expNorm);
+        const matchedCount = matchedBucket ? matchedBucket.count : 0;
+        const divergentBuckets = breakdown.filter((b) => normalizeText(b.category) !== expNorm);
+        const divergentCount = divergentBuckets.reduce((s, b) => s + b.count, 0);
+
+        if (divergentCount === 0) {
+          return finish({
+            reply: [
+              `Auditoria concluída para **"${term}"**:`,
+              `- Todas as **${matchedCount}/${searchRes.totalMatches} transações** encontradas já estão classificadas em **${expectedCat}** (100% conformidade).${rulesSummary}`
+            ].join('\n'),
+            queryPreview: auditQueryPreview,
+            uiBlocks: [{
+              type: 'data_table',
+              title: `Auditoria "${term}" (${searchRes.totalMatches} em conformidade)`,
+              columns: ['Categoria', 'Qtd', 'Total', 'Status'],
+              rows: breakdown.map((b) => ({
+                cells: [b.category, String(b.count), formatBRL(b.totalAmount), 'Conforme'],
+                tone: 'positive'
+              }))
+            }],
+            suggestions: ['Receita vs. Despesas (6M)', 'Listar minhas regras']
+          });
+        }
+
+        if (shouldAutoFix) {
+          const recatRes = await execTool('recategorize_transactions_and_create_rule', {
+            pattern: term,
+            category: expectedCat,
+            createRule: true
+          });
+          if (recatRes.success) {
+            return finish({
+              reply: [
+                `Auditoria e correção executadas para **"${term}"**:`,
+                `- Antes havia **${matchedCount}** em **${expectedCat}** e **${divergentCount}** em outra(s) categoria(s).`,
+                `- Agora todas as **${recatRes.affectedCount} transações** foram atualizadas para **${recatRes.category}** e a regra automática foi gravada.`
+              ].join('\n'),
+              queryPreview: auditQueryPreview,
+              suggestions: ['Listar minhas regras', 'Receita vs. Despesas (6M)']
+            });
+          }
+        }
+
+        const divergentRaw = searchRes.items.filter((it) => normalizeText(it.category) !== expNorm);
+        const divergentItems = divergentRaw
+          .slice(0, 6)
+          .map((it) => `- **${it.date}** — ${it.description} (**${formatBRL(Math.abs(it.amount))}**, _${it.category}_)`)
+          .join('\n');
+        const divergentSummary = divergentBuckets
+          .map((b) => `**${b.category}** (${b.count})`)
+          .join(', ');
+
+        return finish({
+          reply: [
+            `Auditoria concluída para **"${term}"** (${searchRes.totalMatches} lançamento(s) encontrados):`,
+            `- **${matchedCount} transações** já estão em **${expectedCat}**.`,
+            `- **${divergentCount} transação(ões)** estão em outra(s) categoria(s): ${divergentSummary}.${rulesSummary}`,
+            divergentItems ? `\n**Lançamentos fora de ${expectedCat}:**\n${divergentItems}` : '',
+            `\nSe quiser mover todas para **${expectedCat}** e garantir a regra automática, clique na sugestão abaixo.`
+          ].filter(Boolean).join('\n'),
+          queryPreview: auditQueryPreview,
+          uiBlocks: [{
+            type: 'data_table',
+            title: `Divergências em "${term}" (${divergentCount} de ${searchRes.totalMatches})`,
+            columns: ['Data', 'Descrição', 'Categoria Atual', 'Valor'],
+            rows: divergentRaw.slice(0, 8).map((it) => ({
+              cells: [it.date, it.description, it.category, formatBRL(Math.abs(it.amount))],
+              tone: 'warning'
+            }))
+          }],
+          suggestions: [`Recategorize "${term}" para "${expectedCat}" e crie uma regra`, 'Receita vs. Despesas (6M)']
+        });
+      }
+
+      const bLines = breakdown
+        .map((b) => `- **${b.category}**: **${b.count}** lançamento(s) (${formatBRL(b.totalAmount)})`)
+        .join('\n');
+      return finish({
+        reply: [
+          `Auditoria concluída para **"${term}"** (${searchRes.totalMatches} lançamento(s)):`,
+          bLines + rulesSummary
+        ].join('\n'),
+        queryPreview: auditQueryPreview,
+        uiBlocks: [{
+          type: 'data_table',
+          title: `Distribuição de "${term}" (${searchRes.totalMatches})`,
+          columns: ['Categoria', 'Qtd', 'Total'],
+          rows: breakdown.map((b) => ({
+            cells: [b.category, String(b.count), formatBRL(b.totalAmount)],
+            tone: 'neutral'
+          }))
+        }],
+        suggestions: ['Listar minhas regras', 'Receita vs. Despesas (6M)']
+      });
+    }
+  }
+
+  // 1. TAREFA: Recategorizar transações + criar regra para entradas futuras
+  const isRecatIntent = /\b(recategoriz\w*|reclassific\w*|classifiqu\w*|classificar|alter\w*|mud\w*|pass\w*|mov\w*|troc\w*)\b/.test(normMsg) &&
+    !/^\s*(verifiqu\w*|confir\w*|chequ\w*|audit\w*|qual|quais|como\s+est)/.test(normMsg) &&
+    !normMsg.includes('orcamento') &&
+    !normMsg.includes('meta');
+
+  if (isRecatIntent) {
+    let pattern = '';
+    let category = '';
+    const createRule = !/(sem regra|nao crie regra|apenas desta vez|so desta vez)/.test(normMsg);
+
+    const quoted = Array.from(rawMsg.matchAll(/["'“”]([^"'“”]+)["'“”]/g)).map((m) => m[1].trim());
+    if (quoted.length >= 2) {
+      pattern = quoted[0];
+      category = quoted[1];
+    } else {
+      const stripped = rawMsg
+        .replace(/^(?:por favor[, ]*|pode |queria que |me ajuda a |preciso que )*/i, '')
+        .replace(/^(?:recategoriz\w*|reclassif\w*|classifiqu\w*|classificar|alter\w*|mud\w*|pass\w*|mov\w*|troc\w*)\s+/i, '')
+        .replace(/^(?:a\s+categoria\s+(?:de|das?|dos?)|(?:(?:a|uma)\s+(?:determinada\s+)?)?s[eé]rie\s+de\s+transa[cç][oõ]es\s*(?:com\s+o\s+nome\s+(?:de|da|do)?|com\s+a\s+descri[cç][aã]o\s+(?:de|da|do)?|de|da|do|das|dos|com|no|na|em|contendo)?|todas?\s+as?\s+(?:transa[cç][oõ]es|compras|despesas|sa[ií]das|entradas|receitas)\s*(?:com\s+o\s+nome\s+(?:de|da|do)?|com\s+a\s+descri[cç][aã]o\s+(?:de|da|do)?|de|da|do|das|dos|com|no|na|em|contendo)?|todos?\s+os?\s+(?:lan[cç]amentos|gastos)\s*(?:com\s+o\s+nome\s+(?:de|da|do)?|com\s+a\s+descri[cç][aã]o\s+(?:de|da|do)?|de|da|do|das|dos|com|no|na|em|contendo)?|(?:as\s+)?(?:transa[cç][oõ]es|compras|despesas|sa[ií]das|entradas|receitas)\s*(?:com\s+o\s+nome\s+(?:de|da|do)?|com\s+a\s+descri[cç][aã]o\s+(?:de|da|do)?|de|da|do|das|dos|com|no|na|em|contendo)?|(?:os\s+)?(?:lan[cç]amentos|gastos)\s*(?:com\s+o\s+nome\s+(?:de|da|do)?|com\s+a\s+descri[cç][aã]o\s+(?:de|da|do)?|de|da|do|das|dos|com|no|na|em|contendo)?)\s*/i, '')
+        .replace(/\s+(?:e\s+(?:j[aá]\s+)?cri\w*|e\s+salv\w*|criando\s+uma?\s+regra|para\s+as\s+pr[oó]ximas|sem\s+regra|n[aã]o\s+crie\s+regra|apenas\s+desta\s+vez|s[oó]\s+desta\s+vez).*$/i, '')
+        .trim();
+
+      const splitMatch = stripped.match(/^(.+?)\s+(?:para\s+(?:a\s+categoria\s+)?|como\s+(?:a\s+)?categoria\s+|como\s+|em\s+(?:a\s+)?categoria\s+|com\s+(?:a\s+)?categoria\s+|->\s*)(.+)$/i);
+      if (splitMatch) {
+        pattern = splitMatch[1].replace(/^["'“”]+|["'“”]+$/g, '').trim();
+        category = splitMatch[2].replace(/^["'“”]+|["'“”]+$/g, '').replace(/[.!?,;]+$/, '').trim();
+      }
+    }
+
+    if (pattern && category) {
+      const result = await execTool('recategorize_transactions_and_create_rule', {
+        pattern,
+        category,
+        createRule
+      });
+
+      if (!result.success) {
+        return finish({
+          reply: result.message || result.error || `Não foi possível recategorizar "${pattern}".`,
+          suggestions: ['Listar minhas regras', 'Buscar transações', 'Receita vs. Despesas (6M)']
+        });
+      }
+
+      const prevText = result.previousCategories.length > 0
+        ? `Antes: ${result.previousCategories.join(', ')}.`
+        : '';
+      const ruleText = createRule
+        ? `Regra automática **gravada no Supabase** para **"${result.pattern}"** → **${result.category}** (novas entradas já entrarão classificadas corretamente).`
+        : 'Nenhuma regra permanente foi criada desta vez.';
+
+      return finish({
+        reply: [
+          `Pronto! Executei a atualização no seu banco de dados:`,
+          `- **${result.affectedCount} ${result.affectedCount === 1 ? 'transação atualizada' : 'transações atualizadas'}** para **${result.category}** (volume de **${formatBRL(result.totalVolume)}**). ${prevText}`,
+          `- ${ruleText}`,
+          `Os gráficos e a tabela do painel já estão sincronizados.`
+        ].join('\n'),
+        queryPreview: `-- Recategorização em lote + persistência de regra\nUPDATE transactions SET cat = '${result.category}', user_edited_cat = true WHERE description ILIKE '%${result.pattern}%';`,
+        suggestions: ['Listar minhas regras', 'Gastos por Categoria', 'Receita vs. Despesas (6M)']
+      });
+    }
+
+    return finish({
+      reply: 'Para recategorizar em lote e criar a regra automática, informe o nome da transação e a categoria de destino.\nExemplo: `Recategorize todas as transações de "Hostinger" para "Assinaturas Digitais" e crie uma regra`',
+      suggestions: ['Recategorize "Hostinger" para "Assinaturas Digitais" e crie uma regra', 'Listar minhas regras']
+    });
+  }
+
+  // 2. TAREFA: Excluir regra automática
+  const delRuleMatch = rawMsg.match(/(?:exclu\w*|remov\w*|apag\w*|delet\w*)\s+(?:a\s+)?regra\s+(?:de\s+|para\s+)?["'“”]?([^"'“”\n.!?]+)["'“”]?/i);
+  if (delRuleMatch) {
+    const pattern = delRuleMatch[1].trim();
+    const res = await execTool('manage_categorization_rule', { action: 'delete', pattern });
+    return finish({
+      reply: res.success
+        ? `Regra para **"${res.pattern}"** removida com sucesso do banco de dados (${res.removedCount} regra(s) excluída(s)).`
+        : (res.message || `Não encontrei nenhuma regra contendo "${pattern}".`),
+      queryPreview: `DELETE FROM categorization_rules WHERE pattern ILIKE '%${pattern}%';`,
+      suggestions: ['Listar minhas regras', 'Receita vs. Despesas (6M)']
+    });
+  }
+
+  // 3. TAREFA: Criar regra automática explícita
+  const addRuleMatch = rawMsg.match(/(?:cri\w*|adicion\w*|cadastr\w*)\s+(?:uma?\s+)?regra\s+(?:para\s+)?["'“”]?(.+?)["'“”]?\s+(?:como|para|em|->)\s+["'“”]?([^"'“”.!?]+)["'“”]?/i);
+  if (addRuleMatch) {
+    const res = await execTool('manage_categorization_rule', {
+      action: 'create',
+      pattern: addRuleMatch[1].trim(),
+      category: addRuleMatch[2].trim()
+    });
+    return finish({
+      reply: res.success
+        ? `Regra automática salva: toda nova transação contendo **"${res.pattern}"** será classificada como **${res.category}**.`
+        : (res.error || 'Não foi possível criar a regra.'),
+      queryPreview: `INSERT INTO categorization_rules (pattern, category) VALUES ('${res.pattern || ''}', '${res.category || ''}');`,
+      suggestions: ['Listar minhas regras', 'Receita vs. Despesas (6M)']
+    });
+  }
+
+  // 4. TAREFA: Listar regras existentes
+  if (/\bregras?\b/.test(normMsg) && /\b(list|mostr|ver|quais|minhas|todas|atuais)\b/.test(normMsg)) {
+    const res = await execTool('list_categorization_rules');
+    const preview = res.rules.slice(0, 6).map((r) => `- \`${r.pattern}\` → **${r.category}**`).join('\n');
+    const rulesQuery = `-- Regras automáticas ativas na conta do titular\nSELECT pattern, category, is_regex FROM categorization_rules ORDER BY created_at DESC;`;
+    return finish({
+      reply: res.totalRules > 0
+        ? `Você possui **${res.totalRules} regras** automáticas ativas para classificação contínua:\n${preview}${res.totalRules > 6 ? `\n... e mais ${res.totalRules - 6} regra(s) na tabela abaixo.` : ''}`
+        : 'Você ainda não tem regras personalizadas salvas. Peça para eu recategorizar alguma despesa que já crio a regra automaticamente.',
+      queryPreview: rulesQuery,
+      uiBlocks: res.totalRules > 0
+        ? [{
+            type: 'data_table',
+            title: `Regras Automáticas (${res.totalRules})`,
+            columns: ['Padrão na Descrição', 'Categoria Destino', 'Tipo'],
+            rows: res.rules.slice(0, 10).map((r) => ({
+              cells: [r.pattern, r.category, r.isRegex ? 'Regex' : 'Texto'],
+              tone: 'info'
+            }))
+          }]
+        : [],
+      suggestions: ['Recategorize "Hostinger" para "Assinaturas Digitais" e crie uma regra', 'Receita vs. Despesas (6M)']
+    });
+  }
+
+  // 5. TAREFA: Definir orçamento por categoria
+  if (/\b(orcamento|limite|teto)\b/.test(normMsg) && /\b(defin|cri|ajust|coloc|alter|mud|estabelec|salva)\b/.test(normMsg)) {
+    const valMatch = rawMsg.match(/R\$\s*([\d.,]+)|(?:de|em)\s+([\d.,]+)/i);
+    const catMatch = rawMsg.match(/(?:para(?:\s+a\s+categoria)?|em|na\s+categoria)\s+["'“”]?([^"'“”.!?]+)["'“”]?$/i);
+    const monthlyLimit = valMatch ? parseBRLNumber(valMatch[1] || valMatch[2]) : NaN;
+    const category = catMatch ? catMatch[1].trim() : '';
+
+    if (monthlyLimit > 0 && category) {
+      const res = await execTool('set_category_budget', { category, monthlyLimit });
+      if (res.success) {
+        const pct = round2((res.spentCurrentMonth / res.monthlyLimit) * 100);
+        return finish({
+          reply: `Orçamento de **${res.category}** gravado no banco em **${formatBRL(res.monthlyLimit)}/mês**.\nNo mês atual (${formatMonthLabel(res.currentPeriod)}), você já utilizou **${formatBRL(res.spentCurrentMonth)}** (**${pct}%** do limite).`,
+          queryPreview: `INSERT INTO budgets (category, monthly_limit) VALUES ('${res.category}', ${res.monthlyLimit});`,
+          suggestions: ['Saúde & Metas', 'Alertas de economia']
+        });
+      }
+    }
+    return finish({
+      reply: 'Para definir um orçamento, informe valor e categoria. Exemplo: `Defina orçamento de R$ 1.200 para Supermercado`.',
+      suggestions: ['Saúde & Metas', 'Gastos por Categoria']
+    });
+  }
+
+  // 6. TAREFA: Gerenciar metas financeiras
+  if (/\bmetas?\b/.test(normMsg) && /\b(cri|adicion|defin|novo|nova|atualiz|exclu|remov|apag)\b/.test(normMsg)) {
+    const isDelete = /\b(exclu|remov|apag|delet)\b/.test(normMsg);
+    if (isDelete) {
+      const delMeta = rawMsg.match(/meta\s+(?:de\s+|chamada\s+)?["'“”]?([^"'“”.!?]+)["'“”]?/i);
+      const res = await execTool('manage_financial_goal', { action: 'delete', name: delMeta ? delMeta[1].trim() : '' });
+      return finish({
+        reply: res.success ? `Meta **${res.name}** excluída com sucesso.` : (res.error || 'Meta não encontrada.'),
+        suggestions: ['Saúde & Metas']
+      });
+    }
+
+    const valMatch = rawMsg.match(/R\$\s*([\d.,]+)/i) || rawMsg.match(/(?:de|em|para)\s+([\d]+(?:[.,]\d+)?)/i);
+    const targetAmount = valMatch ? parseBRLNumber(valMatch[1]) : 0;
+    const nameMatch = rawMsg
+      .replace(/R\$\s*[\d.,]+/gi, '')
+      .match(/meta\s+(?:para\s+|de\s+)?["'“”]?(.+?)["'“”]?(?:\s+(?:de|no valor|com alvo|para)\s*[\d.,]*\s*)?$/i);
+    const goalName = nameMatch ? nameMatch[1].replace(/\s+(de|em|para)\s*$/i, '').trim() : '';
+
+    if (goalName && targetAmount > 0) {
+      const res = await execTool('manage_financial_goal', {
+        action: 'create',
+        name: goalName,
+        targetAmount
+      });
+      return finish({
+        reply: res.success
+          ? `Meta **"${res.goal.name}"** com alvo de **${formatBRL(res.goal.target)}** salva na sua conta!`
+          : (res.error || 'Não foi possível salvar a meta.'),
+        suggestions: ['Saúde & Metas', 'Receita vs. Despesas (6M)']
+      });
+    }
+  }
+
+  // 7. TAREFA: Registrar lançamento manual (despesa ou receita)
+  if (/\b(lanc\w*|registr\w*|adicion\w*|anot\w*|inclu\w*)\b/.test(normMsg) &&
+      /\b(despesa|gasto|compra|saida|receita|entrada|ganho|salario)\b/.test(normMsg) &&
+      /\d/.test(normMsg)) {
+    const isIncome = /\b(receita|entrada|ganho|salario|reembolso)\b/.test(normMsg);
+    let cleanMsg = rawMsg;
+
+    const catMatch = cleanMsg.match(/(?:(?:na|em|como|para\s+a?)\s+)?categoria\s+["'“”]?([^"'“”,.!?]+)["'“”]?/i);
+    const extractedCategory = catMatch ? catMatch[1].trim() : undefined;
+    if (catMatch) {
+      cleanMsg = cleanMsg.replace(catMatch[0], ' ');
+    }
+
+    const amtMatch = cleanMsg.match(/(?:de\s+|no\s+valor\s+de\s+|por\s+)?R\$\s*([\d.,]+)|(?:de|por)\s+([\d]+(?:[.,]\d{1,2})?)/i);
+    const amount = amtMatch ? parseBRLNumber(amtMatch[1] || amtMatch[2]) : NaN;
+    if (amtMatch) {
+      cleanMsg = cleanMsg.replace(amtMatch[0], ' ');
+    }
+
+    cleanMsg = cleanMsg.replace(/\s+/g, ' ').trim();
+    const quotedDesc = cleanMsg.match(/["'“”]([^"'“”]+)["'“”]/);
+    let description = quotedDesc
+      ? quotedDesc[1].trim()
+      : cleanMsg
+        .replace(/^(?:por favor[, ]*|pode |queria que |me ajuda a |preciso que )*/i, '')
+        .replace(/^(?:lan[cç]\w*|registr\w*|adicion\w*|anot\w*|inclu\w*)\s+/i, '')
+        .replace(/^(?:uma?|a|o|nov[ao]s?)?\s*(?:despesa|gasto|compra|sa[ií]da|receita|entrada|ganho|sal[aá]rio|lan[cç]amento)\s*/i, '')
+        .replace(/^(?:em|no|na|nas|nos|para|com|de|da|do|das|dos|sobre|referente\s+a|descri[cç][aã]o:?|chamada?:?)\s+/i, '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .replace(/[.!?,;]+$/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    if (amount > 0 && description) {
+      const res = await execTool('create_manual_transaction', {
+        description,
+        amount,
+        type: isIncome ? 'income' : 'expense',
+        category: extractedCategory
+      });
+      if (res.success) {
+        return finish({
+          reply: `Lançamento **${isIncome ? 'de receita' : 'de despesa'}** gravado no banco: **${res.transaction.description}** (${formatBRL(res.transaction.amount)}) em **${res.transaction.category}** (${res.transaction.account}).`,
+          queryPreview: `INSERT INTO transactions (description, amount, category) VALUES ('${res.transaction.description}', ${res.transaction.amount}, '${res.transaction.category}');`,
+          suggestions: ['Receita vs. Despesas (6M)', 'Buscar transações']
+        });
+      }
+    }
+  }
+
+  // 8. TAREFA: Aplicar ou limpar filtros no painel
+  if (/\b(filtr\w*|limp\w*\s+os?\s+filtros|zer\w*\s+os?\s+filtros|mostr\w*\s+tudo)\b/.test(normMsg)) {
+    if (/\b(limp|zer|remov|tirar|todos)\b/.test(normMsg) && normMsg.includes('filtro')) {
+      await execTool('apply_dashboard_filter', { reset: true });
+      return finish({
+        reply: 'Filtros do painel limpos! Agora você está visualizando toda a base consolidada.',
+        suggestions: ['Receita vs. Despesas (6M)', 'Gastos por Categoria']
+      });
+    }
+
+    let matchedPeriod = null;
+    const isoMatch = rawMsg.match(/\b(20\d{2}-\d{2})\b/);
+    if (isoMatch) {
+      matchedPeriod = isoMatch[1];
+    } else {
+      for (const [mWord, mNum] of Object.entries(MONTH_NAME_TO_NUM)) {
+        if (new RegExp(`\\b${mWord}\\b`).test(normMsg)) {
+          const yearMatch = rawMsg.match(/\b(20\d{2})\b/);
+          const yr = yearMatch ? yearMatch[1] : String(new Date().getFullYear());
+          matchedPeriod = `${yr}-${mNum}`;
+          break;
+        }
+      }
+    }
+
+    const catExtract = rawMsg.match(/(?:categoria|por)\s+["'“”]?([^"'“”.!?]+)["'“”]?$/i);
+    const maybeCat = catExtract && !matchedPeriod ? resolveCanonicalCategory(catExtract[1].trim()) : null;
+
+    await execTool('apply_dashboard_filter', {
+      period: matchedPeriod,
+      category: maybeCat
+    });
+
+    return finish({
+      reply: `Filtro aplicado no painel${matchedPeriod ? ` para **${formatMonthLabel(matchedPeriod)}**` : ''}${maybeCat ? ` na categoria **${maybeCat}**` : ''}. Os cards e gráficos foram atualizados.`,
+      suggestions: ['Limpar filtros do painel', 'Receita vs. Despesas (6M)']
+    });
+  }
+
+  // 8.5. ANÁLISE VISUAL (Generative UI): Comparativo Receita vs. Despesas & Margem Líquida
+  if (
+    (/\b(compar\w*|evoluc\w*|desempenho|margem|historico)\b/.test(normMsg) && /\b(receita|despesa|mes|meses|fluxo|liquida)\b/.test(normMsg)) ||
+    /\breceita\s*(?:vs\.?|x|versus)\s*despesa/i.test(normMsg) ||
+    /\bultim\w*\s+\d+\s+mes/i.test(normMsg)
+  ) {
+    const mMatch = normMsg.match(/(\d+)\s*m\b|(\d+)\s*mes(?:es)?/);
+    const monthsReq = mMatch ? Math.max(3, Math.min(12, Number(mMatch[1] || mMatch[2]))) : 6;
+    const mc = await execTool('get_monthly_comparison', { months: monthsReq, period: activeFilters?.period });
+    const t = mc.totals || {};
+    const peak = mc.peakMarginMonth;
+    const deltaText = t.marginDeltaPp !== null
+      ? ` (${t.marginDeltaPp >= 0 ? '+' : ''}${t.marginDeltaPp} p.p. frente à janela anterior)`
+      : '';
+
+    return finish({
+      reply: [
+        `Analisei o desempenho consolidado dos últimos **${mc.series.length} meses**:`,
+        `- **Receita total:** **${formatBRL(t.income)}** | **Despesas:** **${formatBRL(t.expense)}** | **Saldo líquido:** **${formatBRL(t.net)}**.`,
+        `- **Margem líquida média:** **${t.avgMarginPct}%**${deltaText}.`,
+        peak ? `- **Melhor eficiência:** **${peak.fullLabel}** com margem de **${peak.marginPct}%** (${formatBRL(peak.net)} de economia).` : ''
+      ].filter(Boolean).join('\n'),
+      queryPreview: `-- Série histórica mensal na base do usuário (${mc.series.length}M)\nSELECT period, SUM(income) AS receita, SUM(expense) AS despesas,\n       ROUND(((SUM(income) - SUM(expense)) / NULLIF(SUM(income), 0)) * 100, 2) AS margem_pct\nFROM transactions\nGROUP BY period ORDER BY period DESC LIMIT ${mc.series.length};`,
+      uiBlocks: [
+        {
+          type: 'kpi_grid',
+          items: [
+            {
+              label: `Receita (${mc.series.length}M)`,
+              value: t.income || 0,
+              format: 'currency',
+              deltaText: t.incomeDeltaPct !== null ? `${t.incomeDeltaPct >= 0 ? '↑ +' : '↓ '}${t.incomeDeltaPct}% vs. ant.` : `${mc.series.length} meses`,
+              tone: t.incomeDeltaPct === null ? 'neutral' : (t.incomeDeltaPct >= 0 ? 'positive' : 'negative')
+            },
+            {
+              label: `Despesas (${mc.series.length}M)`,
+              value: t.expense || 0,
+              format: 'currency',
+              deltaText: t.expenseDeltaPct !== null ? `${t.expenseDeltaPct <= 0 ? '↓ ' : '↑ +'}${t.expenseDeltaPct}% vs. ant.` : 'Acumulado',
+              tone: t.expenseDeltaPct === null ? 'neutral' : (t.expenseDeltaPct <= 0 ? 'positive' : 'warning')
+            },
+            {
+              label: 'Margem Líquida',
+              value: t.avgMarginPct || 0,
+              format: 'percent',
+              deltaText: peak ? `Pico ${peak.label}: ${peak.marginPct}%` : `Saldo ${formatBRL(t.net || 0)}`,
+              tone: (t.avgMarginPct || 0) >= 15 ? 'positive' : ((t.avgMarginPct || 0) >= 0 ? 'info' : 'negative')
+            }
+          ]
+        },
+        {
+          type: 'monthly_chart',
+          title: `Evolução Mensal (${mc.series.length}M): Receita vs. Despesas & Margem`,
+          subtitle: 'Passe o cursor ou toque nas barras para inspecionar cada mês',
+          series: mc.series,
+          highlightIndex: mc.highlightIndex,
+          csvFilename: `fiflow_receita_despesas_${mc.series.length}m.csv`
+        }
+      ],
+      suggestions: ['Projeção próximos 3 meses', 'Gastos por Categoria', 'Assinaturas e parcelas']
+    });
+  }
+
+  // 9. ANÁLISE: Orçamentos, Metas e Termômetro de Saúde Financeira
+  if (/\b(orcamentos?|metas?|tetos?|termometro|saude\s+financeira)\b/.test(normMsg)) {
+    const [data, ov] = await Promise.all([
+      execTool('list_budgets_and_goals'),
+      execTool('get_financial_overview', { period: activeFilters?.period })
+    ]);
+    const bLines = data.budgets.length > 0
+      ? data.budgets.map((b) => `- **${b.category}**: ${formatBRL(b.spentCurrentMonth)} / ${formatBRL(b.monthlyLimit)} (**${b.usedPct}%**)`).join('\n')
+      : '- Nenhum orçamento mensal cadastrado ainda.';
+    const gLines = data.goals.length > 0
+      ? data.goals.map((g) => `- **${g.name}**: ${formatBRL(g.currentAmount)} / ${formatBRL(g.targetAmount)} (**${g.progressPct}%**)`).join('\n')
+      : '- Nenhuma meta cadastrada ainda.';
+
+    let gaugeBlock;
+    if (data.goals.length > 0) {
+      const topGoal = data.goals[0];
+      gaugeBlock = {
+        type: 'goal_gauge',
+        title: `Meta: ${topGoal.name}`,
+        pct: Math.max(0, Math.min(100, topGoal.progressPct)),
+        statusLabel: topGoal.progressPct >= 80 ? 'Reta Final' : (topGoal.progressPct >= 40 ? 'Em Evolução' : 'Início'),
+        tone: topGoal.progressPct >= 60 ? 'positive' : 'info',
+        rows: [
+          { label: 'Alvo cadastrado', value: topGoal.targetAmount, format: 'currency', tone: 'neutral' },
+          { label: 'Acumulado atual', value: topGoal.currentAmount, format: 'currency', tone: 'positive' },
+          { label: 'Falta atingir', value: Math.max(0, round2(topGoal.targetAmount - topGoal.currentAmount)), format: 'currency', tone: 'info' }
+        ]
+      };
+    } else if (data.budgets.length > 0) {
+      const topBudget = [...data.budgets].sort((a, b) => b.usedPct - a.usedPct)[0];
+      gaugeBlock = {
+        type: 'goal_gauge',
+        title: `Uso do Teto: ${topBudget.category}`,
+        pct: Math.max(0, Math.min(100, topBudget.usedPct)),
+        statusLabel: topBudget.usedPct > 100 ? 'Acima do Teto' : (topBudget.usedPct >= 80 ? 'Atenção' : 'Controlado'),
+        tone: topBudget.usedPct > 100 ? 'negative' : (topBudget.usedPct >= 80 ? 'warning' : 'positive'),
+        rows: [
+          { label: 'Teto mensal', value: topBudget.monthlyLimit, format: 'currency', tone: 'neutral' },
+          { label: 'Gasto no mês', value: topBudget.spentCurrentMonth, format: 'currency', tone: topBudget.usedPct > 100 ? 'negative' : 'positive' },
+          { label: 'Saldo disponível', value: round2(topBudget.monthlyLimit - topBudget.spentCurrentMonth), format: 'currency', tone: 'info' }
+        ]
+      };
+    } else {
+      gaugeBlock = {
+        type: 'goal_gauge',
+        title: `Termômetro do Mês (${formatMonthLabel(ov.period)})`,
+        pct: Math.max(0, Math.min(100, ov.committedPct)),
+        statusLabel: ov.committedPct <= 70 ? 'Saudável' : (ov.committedPct <= 90 ? 'Atenção' : 'Crítico'),
+        tone: ov.committedPct <= 70 ? 'positive' : (ov.committedPct <= 90 ? 'warning' : 'negative'),
+        rows: [
+          { label: 'Entradas do mês', value: ov.income, format: 'currency', tone: 'positive' },
+          { label: 'Saídas comprometidas', value: ov.expense, format: 'currency', tone: 'warning' },
+          { label: `Economia líquida (${ov.savingsRatePct}%)`, value: ov.netSavings, format: 'currency', tone: ov.netSavings >= 0 ? 'positive' : 'negative' }
+        ]
+      };
+    }
+
+    const extraBlocks = [gaugeBlock];
+    if (data.budgets.length > 0 || data.goals.length > 0) {
+      extraBlocks.push({
+        type: 'data_table',
+        title: 'Orçamentos e Metas Ativas',
+        columns: ['Item / Categoria', 'Realizado', 'Alvo / Teto', 'Progresso'],
+        rows: [
+          ...data.budgets.map((b) => ({
+            cells: [`Orçamento: ${b.category}`, formatBRL(b.spentCurrentMonth), formatBRL(b.monthlyLimit), `${b.usedPct}%`],
+            tone: b.usedPct > 100 ? 'warning' : 'positive'
+          })),
+          ...data.goals.map((g) => ({
+            cells: [`Meta: ${g.name}`, formatBRL(g.currentAmount), formatBRL(g.targetAmount), `${g.progressPct}%`],
+            tone: 'info'
+          }))
+        ]
+      });
+    }
+
+    return finish({
+      reply: [
+        `**Saúde Financeira, Orçamentos e Metas (${formatMonthLabel(data.currentPeriod)}):**`,
+        `- Comprometimento atual: **${ov.committedPct}%** das entradas (**${formatBRL(ov.netSavings)}** economizados no mês).`,
+        `\n**Orçamentos:**\n${bLines}\n\n**Metas Financeiras:**\n${gLines}`
+      ].join('\n'),
+      queryPreview: `-- Consulta de orçamentos, metas e comprometimento de renda\nSELECT category, monthly_limit FROM budgets;\nSELECT name, target_amount, current_amount FROM financial_goals;`,
+      uiBlocks: extraBlocks,
+      suggestions: ['Defina orçamento de R$ 1.200 para Supermercado', 'Receita vs. Despesas (6M)']
+    });
+  }
+
+  // 10. ANÁLISE: Assinaturas, recorrências e parcelamentos
+  if (/\b(assinatur\w*|recorren\w*|parcel\w*|mensalidad\w*|fixas?)\b/.test(normMsg)) {
+    const rec = await execTool('detect_recurring_and_subscriptions');
+    const topRec = rec.recurring.slice(0, 5)
+      .map((r) => `- **${r.sampleDescription}** (${r.category}): média **${formatBRL(r.avgMonthlyAmount)}**/mês (${r.monthsCount} meses)`).join('\n');
+    const topInst = rec.installments.slice(0, 4)
+      .map((p) => `- **${p.sampleDescription}**: **${formatBRL(p.amount)}**/mês (parcela ${p.currentInstallment}/${p.totalInstallments})`).join('\n');
+
+    const tableRows = [
+      ...rec.recurring.slice(0, 6).map((r) => ({
+        cells: [r.sampleDescription, r.category, `${formatBRL(r.avgMonthlyAmount)}/mês`, `${r.monthsCount} meses`],
+        tone: r.isFixedValue ? 'info' : 'neutral'
+      })),
+      ...rec.installments.slice(0, 4).map((p) => ({
+        cells: [p.sampleDescription, p.category, `${formatBRL(p.amount)}/mês`, `Parc. ${p.currentInstallment}/${p.totalInstallments}`],
+        tone: 'warning'
+      }))
+    ];
+
+    return finish({
+      reply: [
+        `Identifiquei **${rec.recurringCount} despesas recorrentes** e **${rec.installmentsCount} parcelamentos ativos**:`,
+        `- Compromisso mensal recorrente fixo estimado: **${formatBRL(rec.estimatedMonthlyFixedRecurring)}** (**${formatBRL(rec.estimatedAnnualFixedRecurring)}/ano**).`,
+        rec.recurringCount > 0 ? `\n**Principais recorrências:**\n${topRec}` : '',
+        rec.installmentsCount > 0 ? `\n**Parcelamentos identificados (${formatBRL(rec.estimatedMonthlyInstallments)}/mês):**\n${topInst}` : ''
+      ].filter(Boolean).join('\n'),
+      queryPreview: `-- Detecção de assinaturas e parcelamentos nos últimos 6 meses\nSELECT description, category, AVG(ABS(amount)) AS media_mensal, COUNT(DISTINCT period) AS meses\nFROM transactions WHERE amount < 0 GROUP BY description, category HAVING COUNT(DISTINCT period) >= 2;`,
+      uiBlocks: [
+        {
+          type: 'kpi_grid',
+          items: [
+            { label: 'Recorrências Fixas/Mês', value: rec.estimatedMonthlyFixedRecurring, format: 'currency', deltaText: `${rec.recurringCount} ativas`, tone: 'info' },
+            { label: 'Custo Anual Fixo', value: rec.estimatedAnnualFixedRecurring, format: 'currency', deltaText: 'Compromisso 12M', tone: 'warning' },
+            { label: 'Parcelamentos/Mês', value: rec.estimatedMonthlyInstallments, format: 'currency', deltaText: `${rec.installmentsCount} parcelamentos`, tone: 'neutral' }
+          ]
+        },
+        ...(tableRows.length > 0
+          ? [{
+              type: 'data_table',
+              title: 'Recorrências & Parcelamentos Detectados',
+              columns: ['Descrição', 'Categoria', 'Valor Médio', 'Frequência'],
+              rows: tableRows
+            }]
+          : [])
+      ],
+      suggestions: ['Alertas de economia', 'Gastos por Categoria']
+    });
+  }
+
+  // 11. ANÁLISE AVANÇADA: Previsão, projeção 3M, alertas e oportunidades de economia
+  if (/\b(alerta\w*|economiz\w*|cort\w*|onde.*reduz\w*|previs\w*|projec\w*|tendencia|deficit|proximos\s+3\s+meses)\b/.test(normMsg)) {
+    const [forecast, catData] = await Promise.all([
+      execTool('get_cashflow_forecast_and_alerts'),
+      execTool('analyze_spending_by_category', { topN: 5 })
+    ]);
+    const alertBullets = forecast.alerts.length > 0
+      ? forecast.alerts.map((a) => `- ${a}`).join('\n')
+      : '- Nenhum desvio crítico detectado neste mês.';
+    const topCats = catData.ranking.slice(0, 3)
+      .map((c) => `- **${c.category}**: **${formatBRL(c.amount)}** (${c.sharePct}% das saídas)`).join('\n');
+
+    return finish({
+      reply: [
+        `**Previsão e Alertas (${formatMonthLabel(forecast.currentPeriod)}):**`,
+        `- Média 6 meses: entradas de **${formatBRL(forecast.avgMonthlyIncome6m)}**, saídas de **${formatBRL(forecast.avgMonthlyExpense6m)}** e saldo projetado de **${formatBRL(forecast.projectedMonthlySavings)}**/mês.`,
+        `\n**Pontos de atenção:**\n${alertBullets}`,
+        `\n**Onde focar cortes / revisão:**\n${topCats}`
+      ].join('\n'),
+      queryPreview: `-- Tendência de caixa 6M e projeção trimestral\nSELECT period, income, expense, (income - expense) AS net FROM monthly_cashflow ORDER BY period DESC LIMIT 6;`,
+      uiBlocks: [
+        ...(forecast.projectedNext3Months?.length
+          ? [{
+              type: 'projection_cards',
+              title: 'Projeção Financeira (Próximos 3 Meses)',
+              items: forecast.projectedNext3Months
+            }]
+          : []),
+        ...(catData.ranking?.length
+          ? [{
+              type: 'category_bars',
+              title: 'Principais Categorias para Otimização',
+              subtitle: `Total no mês: ${formatBRL(catData.totalExpense)}`,
+              totalAmount: catData.totalExpense,
+              items: catData.ranking.slice(0, 5)
+            }]
+          : [])
+      ],
+      suggestions: ['Receita vs. Despesas (6M)', 'Assinaturas e parcelas']
+    });
+  }
+
+  // 12. ANÁLISE: Ranking / Maiores gastos / Distribuição por Categorias
+  if (/\b(maior\w*|ranking|top|categori\w*|distribuic\w*|onde.*gast\w*|para onde)\b/.test(normMsg) &&
+      !normMsg.includes('quanto gastei na ') &&
+      !normMsg.includes('quanto gastei no ') &&
+      !normMsg.includes('quanto gastei em ')) {
+    const catData = await execTool('analyze_spending_by_category', { topN: 6, period: activeFilters?.period });
+    const lines = catData.ranking.map((c, idx) => {
+      const deltaStr = c.deltaVsPrevPct !== null ? ` (${c.deltaVsPrevPct >= 0 ? '+' : ''}${c.deltaVsPrevPct}% vs. anterior)` : '';
+      return `${idx + 1}. **${c.category}**: **${formatBRL(c.amount)}** — ${c.sharePct}% (${c.count} lanç.)${deltaStr}`;
+    }).join('\n');
+
+    return finish({
+      reply: catData.ranking.length > 0
+        ? `**Maiores gastos em ${formatMonthLabel(catData.periods[0])}** (total **${formatBRL(catData.totalExpense)}**):\n${lines}`
+        : `Não há despesas registradas no período selecionado.`,
+      queryPreview: `-- Distribuição de despesas por categoria (${catData.periods[0] || 'mês'})\nSELECT cat, SUM(ABS(amount)) AS total, COUNT(*) AS lancamentos\nFROM transactions WHERE period = '${catData.periods[0] || ''}'\nGROUP BY cat ORDER BY total DESC LIMIT 6;`,
+      uiBlocks: catData.ranking.length > 0
+        ? [{
+            type: 'category_bars',
+            title: `Distribuição por Categoria (${formatMonthLabel(catData.periods[0])})`,
+            subtitle: `Total: ${formatBRL(catData.totalExpense)}`,
+            totalAmount: catData.totalExpense,
+            items: catData.ranking
+          }]
+        : [],
+      suggestions: ['Receita vs. Despesas (6M)', 'Assinaturas e parcelas']
+    });
+  }
+
+  // 13. ANÁLISE: Saldos, Contas e Faturas
+  if (/\b(saldos?|contas?|carto?e?s|faturas?|bancos?)\b/.test(normMsg) &&
+      !/\b(gastei|comprei|lancamentos?|transacoes)\b/.test(normMsg)) {
+    const ov = await execTool('get_financial_overview');
+    const accLines = ov.accounts.map((a) => {
+      const tag = a.type === 'credit' ? 'Fatura' : 'Saldo';
+      return `- **${a.name}** (${tag}): **${formatBRL(a.balance)}**`;
+    }).join('\n');
+    return finish({
+      reply: [
+        `**Posição consolidada das suas ${ov.accountsCount} contas:**`,
+        `- Saldo disponível em contas bancárias: **${formatBRL(ov.consolidatedBankBalance)}**`,
+        `- Total de faturas de cartão: **${formatBRL(ov.totalCreditBills)}**`,
+        `\n${accLines}`
+      ].join('\n'),
+      queryPreview: `-- Posição atual de contas e cartões conectados\nSELECT name, bank, type, balance FROM accounts ORDER BY type, name;`,
+      uiBlocks: [
+        {
+          type: 'kpi_grid',
+          items: [
+            { label: 'Saldo Bancário', value: ov.consolidatedBankBalance, format: 'currency', deltaText: `${ov.accountsCount} conta(s)`, tone: 'positive' },
+            { label: 'Faturas de Cartão', value: ov.totalCreditBills, format: 'currency', deltaText: 'Consolidado', tone: 'warning' },
+            { label: 'Base Sincronizada', value: ov.totalTransactionsInBase, format: 'number', deltaText: `${ov.activeRulesCount} regras`, tone: 'info' }
+          ]
+        },
+        ...(ov.accounts.length > 0
+          ? [{
+              type: 'data_table',
+              title: `Contas & Cartões Conectados (${ov.accountsCount})`,
+              columns: ['Conta', 'Instituição', 'Tipo', 'Valor'],
+              rows: ov.accounts.map((a) => ({
+                cells: [a.name, a.bank, a.type === 'credit' ? 'Cartão' : 'Conta', formatBRL(a.balance)],
+                tone: a.type === 'credit' ? 'warning' : 'positive'
+              }))
+            }]
+          : [])
+      ],
+      suggestions: ['Receita vs. Despesas (6M)', 'Gastos por Categoria']
+    });
+  }
+
+  // 14. ANÁLISE: Busca específica / "Quanto gastei em X?" / "Mostre transações de X"
+  const looksLikeSpecificQuery = /\b(quanto|gastei|comprei|paguei|busqu\w*|procur\w*|encontr\w*|mostr\w*|list\w*|transac\w*|lancament\w*)\b/.test(normMsg) &&
+    !/\b(resumo|diagnostico|saude|geral|tudo|mes)\b/.test(normMsg);
+
+  if (looksLikeSpecificQuery) {
+    const cleanedQuery = rawMsg
+      .replace(/[?!.]+$/g, '')
+      .replace(/\b(quanto\s+(?:eu\s+)?gastei|quanto\s+paguei|quanto\s+foi|qual\s+(?:foi\s+)?o\s+gasto|busque|busca|procure|encontre|mostre|liste|ver)\b/gi, '')
+      .replace(/\b(todas?\s+as?\s+transa[cç][oõ]es|todos?\s+os?\s+lan[cç]amentos|minhas?\s+compras|os\s+gastos|gastos|despesas|compras)\b/gi, '')
+      .replace(/^\s*(?:com|em|na|no|nas|nos|de|da|do|das|dos|sobre|para)\s+/i, '')
+      .replace(/^["'“”]+|["'“”]+$/g, '')
+      .trim();
+
+    if (cleanedQuery.length >= 2) {
+      let searchRes = await execTool('search_transactions', { query: cleanedQuery, limit: 12 });
+      if (searchRes.totalMatches === 0) {
+        searchRes = await execTool('search_transactions', { category: cleanedQuery, limit: 12 });
+      }
+      if (searchRes.totalMatches > 0) {
+        const sampleLines = searchRes.items.slice(0, 6)
+          .map((t) => `- **${t.date}** — ${t.description} (**${formatBRL(Math.abs(t.amount))}**, _${t.category}_)`).join('\n');
+        return finish({
+          reply: [
+            `Encontrei **${searchRes.totalMatches} lançamento(s)** para **"${cleanedQuery}"**:`,
+            searchRes.totalExpense > 0 ? `- Total em saídas: **${formatBRL(searchRes.totalExpense)}**` : '',
+            searchRes.totalIncome > 0 ? `- Total em entradas: **${formatBRL(searchRes.totalIncome)}**` : '',
+            `\n**Mais recentes:**\n${sampleLines}`
+          ].filter(Boolean).join('\n'),
+          queryPreview: `-- Busca na base do usuário por "${cleanedQuery}"\nSELECT date, description, cat, amount FROM transactions\nWHERE description ILIKE '%${cleanedQuery}%' ORDER BY date DESC LIMIT 12;`,
+          uiBlocks: [{
+            type: 'data_table',
+            title: `Lançamentos "${cleanedQuery}" (${searchRes.totalMatches})`,
+            columns: ['Data', 'Descrição', 'Categoria', 'Valor'],
+            rows: searchRes.items.slice(0, 8).map((it) => ({
+              cells: [it.date, it.description, it.category, formatBRL(Math.abs(it.amount))],
+              tone: it.type === 'income' ? 'positive' : 'neutral'
+            }))
+          }],
+          suggestions: [`Recategorize "${cleanedQuery}" para "Assinaturas Digitais" e crie uma regra`, 'Receita vs. Despesas (6M)']
+        });
+      }
+      return finish({
+        reply: `Não encontrei transações para **"${cleanedQuery}"** na sua base (${ctxMessageFallbackHint(activeFilters)}). Tente outro termo da descrição ou peça o ranking de categorias.`,
+        suggestions: ['Gastos por Categoria', 'Receita vs. Despesas (6M)']
+      });
+    }
+  }
+
+  // 15. DEFAULT / DIAGNÓSTICO COMPLETO DO MÊS / AJUDA
+  const [ov, cats, alerts] = await Promise.all([
+    execTool('get_financial_overview', { period: activeFilters?.period }),
+    execTool('analyze_spending_by_category', { period: activeFilters?.period, topN: 3 }),
+    execTool('get_cashflow_forecast_and_alerts')
+  ]);
+
+  const topCatText = cats.ranking.slice(0, 3)
+    .map((c) => `**${c.category}** (${formatBRL(c.amount)}, ${c.sharePct}%)`)
+    .join(', ');
+  const firstAlert = alerts.alerts[0] ? `\n- **Ponto de atenção:** ${alerts.alerts[0]}` : '';
+
+  const diagBlocks = [
+    {
+      type: 'kpi_grid',
+      items: [
+        {
+          label: `Entradas (${formatMonthLabel(ov.period)})`,
+          value: ov.income,
+          format: 'currency',
+          deltaText: ov.incomeDeltaPct !== null ? `${ov.incomeDeltaPct >= 0 ? '↑ +' : '↓ '}${ov.incomeDeltaPct}% vs. ant.` : 'Mês atual',
+          tone: ov.incomeDeltaPct === null ? 'neutral' : (ov.incomeDeltaPct >= 0 ? 'positive' : 'negative')
+        },
+        {
+          label: `Saídas (${formatMonthLabel(ov.period)})`,
+          value: ov.expense,
+          format: 'currency',
+          deltaText: ov.expenseDeltaPct !== null ? `${ov.expenseDeltaPct <= 0 ? '↓ ' : '↑ +'}${ov.expenseDeltaPct}% vs. ant.` : `${ov.committedPct}% da renda`,
+          tone: ov.expenseDeltaPct === null ? 'warning' : (ov.expenseDeltaPct <= 0 ? 'positive' : 'warning')
+        },
+        {
+          label: 'Economia Líquida',
+          value: ov.netSavings,
+          format: 'currency',
+          deltaText: `${ov.savingsRatePct}% poupado`,
+          tone: ov.netSavings >= 0 ? 'positive' : 'negative'
+        }
+      ]
+    }
+  ];
+
+  if (Array.isArray(ov.last6Months) && ov.last6Months.length > 0) {
+    diagBlocks.push({
+      type: 'monthly_chart',
+      title: `Evolução (${ov.last6Months.length}M): Receita vs. Despesas & Margem`,
+      subtitle: 'Passe o cursor ou clique nas barras para inspecionar os valores',
+      series: ov.last6Months,
+      highlightIndex: ov.highlightIndex6m ?? (ov.last6Months.length - 1),
+      csvFilename: 'fiflow_diagnostico_6m.csv'
+    });
+  }
+
+  return finish({
+    reply: [
+      `**Diagnóstico Financeiro (${formatMonthLabel(ov.period)}):**`,
+      `- **Entradas:** **${formatBRL(ov.income)}** | **Saídas:** **${formatBRL(ov.expense)}**`,
+      `- **Economia líquida:** **${formatBRL(ov.netSavings)}** (${ov.committedPct}% comprometido)`,
+      topCatText ? `- **Top 3 despesas:** ${topCatText}` : '',
+      firstAlert,
+      `\nVocê também pode pedir tarefas diretas, como: _"Recategorize todas as transações de Hostinger para Assinaturas Digitais e crie uma regra"_.`
+    ].filter(Boolean).join('\n'),
+    queryPreview: `-- Diagnóstico financeiro (${ov.period}) + evolução 6M\nSELECT period, SUM(income) AS entradas, SUM(expense) AS saidas\nFROM transactions GROUP BY period ORDER BY period DESC LIMIT 6;`,
+    uiBlocks: diagBlocks,
+    suggestions: ['Gastos por Categoria', 'Saúde & Metas', 'Assinaturas e parcelas']
+  });
+}
+
+function ctxMessageFallbackHint(activeFilters) {
+  if (activeFilters?.period && activeFilters.period !== 'all') {
+    return `filtro ativo: ${activeFilters.period}`;
+  }
+  return 'sua base financeira';
+}
+
+// ============================================================================
+// INTEGRAÇÃO COM LLMs CONFIGURADOS NO BANCO (TOOL CALLING)
+// ============================================================================
+async function runExternalLlmAgent(user, message, history, activeFilters, cfg, reqJwt, mode = 'analytical') {
+  const startedAt = Date.now();
+  const { provider, apiKey, model } = cfg;
+  const systemPrompt = buildSystemPrompt(user, activeFilters);
+  const actionsExecuted = [];
+  const toolsUsed = [];
+  const toolSnapshots = {};
+  let uiAction = null;
+  let refreshRequired = false;
+
+  const invokeTool = async (name, rawArgs) => {
+    let args = {};
+    try {
+      args = typeof rawArgs === 'string' ? JSON.parse(rawArgs || '{}') : (rawArgs || {});
+    } catch { args = {}; }
+    toolsUsed.push(name);
+    const result = await executeUserScopedTool(user, name, args, reqJwt);
+    toolSnapshots[name] = result;
+    const card = buildActionSummaryCard(name, result);
+    if (card) actionsExecuted.push(card);
+    if (result?.uiAction) uiAction = result.uiAction;
+    if (result?.refreshRequired) refreshRequired = true;
+    return result;
+  };
+
+  const finalizeExternal = (reply) => {
+    const latencyMs = Math.max(1, Date.now() - startedAt);
+    const queryPreview = toolsUsed.length
+      ? `-- Ferramentas consultadas na conta do usuário\nSELECT * FROM ${Array.from(new Set(toolsUsed)).join(', ')};`
+      : '';
+    return {
+      reply,
+      actionsExecuted,
+      uiAction,
+      refreshRequired,
+      latencyMs,
+      uiBlocks: deriveUiBlocksFromToolSnapshots(toolSnapshots, mode, queryPreview),
+      trace: buildTracePayload({
+        engineLabel: `${provider} • ${model}`,
+        latencyMs,
+        toolsUsed,
+        queryPreview
+      })
+    };
+  };
+
+  if (provider === 'gemini') {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const contents = (Array.isArray(history) ? history.slice(-8) : []).map((m) => ({
+      role: m.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: String(m.content || '') }]
+    }));
+    contents.push({ role: 'user', parts: [{ text: String(message) }] });
+
+    const tools = [{
+      functionDeclarations: AI_TOOL_DEFINITIONS.map((t) => ({
+        name: t.name,
+        description: t.description,
+        parameters: t.parameters
+      }))
+    }];
+
+    for (let round = 0; round < 4; round++) {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          tools
+        })
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      const parts = data.candidates?.[0]?.content?.parts || [];
+      const fnCalls = parts.filter((p) => p.functionCall);
+      if (fnCalls.length === 0) {
+        const text = parts.map((p) => p.text || '').join('').trim();
+        if (!text) return null;
+        return finalizeExternal(text);
+      }
+
+      contents.push({ role: 'model', parts });
+      const fnResponses = [];
+      for (const p of fnCalls) {
+        const resObj = await invokeTool(p.functionCall.name, p.functionCall.args);
+        fnResponses.push({
+          functionResponse: {
+            name: p.functionCall.name,
+            response: { result: resObj }
+          }
+        });
+      }
+      contents.push({ role: 'user', parts: fnResponses });
+    }
+    return null;
+  }
+
+  if (provider === 'anthropic') {
+    const messages = (Array.isArray(history) ? history.slice(-8) : []).map((m) => ({
+      role: m.role === 'assistant' ? 'assistant' : 'user',
+      content: String(m.content || '')
+    }));
+    messages.push({ role: 'user', content: String(message) });
+    const tools = AI_TOOL_DEFINITIONS.map((t) => ({
+      name: t.name,
+      description: t.description,
+      input_schema: t.parameters
+    }));
+
+    for (let round = 0; round < 4; round++) {
+      const resp = await fetch(PROVIDER_ENDPOINTS.anthropic, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': apiKey,
+          'anthropic-version': '2023-06-01'
+        },
+        body: JSON.stringify({
+          model,
+          max_tokens: 1024,
+          system: systemPrompt,
+          messages,
+          tools
+        })
+      });
+      if (!resp.ok) return null;
+      const data = await resp.json();
+      const blocks = Array.isArray(data.content) ? data.content : [];
+      const toolUses = blocks.filter((b) => b.type === 'tool_use');
+      if (toolUses.length === 0) {
+        const text = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
+        if (!text) return null;
+        return finalizeExternal(text);
+      }
+
+      messages.push({ role: 'assistant', content: blocks });
+      const results = [];
+      for (const tu of toolUses) {
+        const resObj = await invokeTool(tu.name, tu.input);
+        results.push({
+          type: 'tool_result',
+          tool_use_id: tu.id,
+          content: JSON.stringify(resObj)
+        });
+      }
+      messages.push({ role: 'user', content: results });
+    }
+    return null;
+  }
+
+  // OpenAI / Groq / DeepSeek / Ollama local chat completions with function calling
+  const defaultEndpoint = PROVIDER_ENDPOINTS[provider] || PROVIDER_ENDPOINTS.openai;
+  const endpoint = provider === 'ollama'
+    ? `${String(cfg.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '')}/v1/chat/completions`
+    : defaultEndpoint;
+  const messages = [{ role: 'system', content: systemPrompt }];
+  (Array.isArray(history) ? history.slice(-8) : []).forEach((m) => {
+    messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') });
+  });
+  messages.push({ role: 'user', content: String(message) });
+
+  const tools = AI_TOOL_DEFINITIONS.map((t) => ({
+    type: 'function',
+    function: {
+      name: t.name,
+      description: t.description,
+      parameters: t.parameters
+    }
+  }));
+
+  for (let round = 0; round < 4; round++) {
+    const reqHeaders = { 'Content-Type': 'application/json' };
+    if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify({
+        model,
+        messages,
+        tools,
+        tool_choice: 'auto',
+        temperature: 0.3
+      })
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    const msg = data.choices?.[0]?.message;
+    if (!msg) return null;
+
+    if (!Array.isArray(msg.tool_calls) || msg.tool_calls.length === 0) {
+      const reply = String(msg.content || '').trim();
+      if (!reply) return null;
+      return finalizeExternal(reply);
+    }
+
+    messages.push(msg);
+    for (const tc of msg.tool_calls) {
+      const resObj = await invokeTool(tc.function?.name, tc.function?.arguments);
+      messages.push({
+        role: 'tool',
+        tool_call_id: tc.id,
+        content: JSON.stringify(resObj)
+      });
+    }
+  }
+  return null;
+}
+
+export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
+
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
+  try {
+    const signedOutHdr = String(req.headers?.['x-fiflow-signed-out'] || '').trim().toLowerCase();
+    if (signedOutHdr === 'true' || signedOutHdr === '1') {
+      return res.status(401).json({ error: 'Sessão encerrada pelo usuário' });
+    }
+
+    const reqJwt = extractBearerToken(req);
+    const user = await getAuthenticatedUser(req);
+    if (!user || !user.id) {
+      return res.status(401).json({ error: 'Usuário não autenticado' });
+    }
+    if (reqJwt && user.isLocalSession) {
+      return res.status(401).json({ error: 'Token de autenticação inválido ou expirado' });
+    }
+
+    const [aiCfg, rawStore] = await Promise.all([
+      getSystemConfig('ai_engine').catch(() => null),
+      getUserStore(user.id).catch(() => null)
+    ]);
+    const store = rawStore && typeof rawStore === 'object' ? rawStore : {};
+    await hydrateStoreEntitlementsFromDb(store, user);
+    const effectiveSub = resolveEffectiveSubscription(store, user.id);
+    const byokActive = hasActiveByok(store, effectiveSub.effectivePlan);
+    const byokCfg = byokActive ? store.byokConfig : null;
+
+    const provider = byokCfg
+      ? String(byokCfg.provider || 'openai').toLowerCase()
+      : String(aiCfg?.provider || process.env.AI_PROVIDER || 'openai').toLowerCase();
+    const apiKey = byokCfg
+      ? String(byokCfg.apiKey || '').trim()
+      : String(
+          aiCfg?.apiKey ||
+          process.env.OPENAI_API_KEY ||
+          process.env.GEMINI_API_KEY ||
+          process.env.ANTHROPIC_API_KEY ||
+          process.env.AI_API_KEY ||
+          ''
+        ).trim();
+    const cloudModel = byokCfg
+      ? String(byokCfg.model || DEFAULT_MODELS[provider] || (provider === 'ollama' ? 'llama3.1' : DEFAULT_MODELS.openai)).trim()
+      : String(aiCfg?.model || process.env.AI_MODEL || DEFAULT_MODELS[provider] || DEFAULT_MODELS.openai).trim();
+    const hasProviderReady = Boolean(apiKey || (byokCfg && provider === 'ollama' && byokCfg.baseUrl));
+
+    if (req.method === 'GET') {
+      const rawId = String(user.id);
+      const contextStats = await getUserAiContextStats(user, reqJwt);
+      const aiAllowance = checkAiRequestAllowance(store, user.id);
+      const availableModels = [
+        { id: 'fiflow-analytical', label: 'FiFlow Analítico', provider: 'managed', badge: 'Banco de Dados' }
+      ];
+      if (hasProviderReady) {
+        availableModels.push({
+          id: `cloud:${cloudModel}`,
+          label: `${cloudModel} (${byokActive ? `BYOK ${provider}` : provider})`,
+          provider,
+          badge: byokActive ? 'BYOK Ilimitado' : 'Nuvem'
+        });
+      }
+      const defaultModel = hasProviderReady ? `cloud:${cloudModel}` : 'fiflow-analytical';
+
+      return res.status(200).json({
+        active: true,
+        rlsEnforced: true,
+        userIdMasked: `${rawId.slice(0, 6)}...${rawId.slice(-4)}`,
+        engineMode: hasProviderReady ? 'llm-agent' : 'native-agent',
+        defaultModel,
+        availableModels,
+        plan: effectiveSub.effectivePlan,
+        aiAllowance,
+        byokActive,
+        contextStats
+      });
+    }
+
+    if (req.method !== 'POST') {
+      return res.status(405).json({ error: 'Método não permitido' });
+    }
+
+    const aiAllowance = checkAiRequestAllowance(store, user.id);
+    if (!aiAllowance.allowed) {
+      const statusCode = aiAllowance.code === 'AI_MONTHLY_QUOTA_REACHED' ? 429 : 403;
+      return res.status(statusCode).json({
+        error: aiAllowance.reason,
+        ...aiAllowance
+      });
+    }
+
+    const body = req.body && typeof req.body === 'object' ? req.body : {};
+    const message = String(body.message || '').trim();
+    const history = Array.isArray(body.history) ? body.history : [];
+    const activeFilters = body.activeFilters && typeof body.activeFilters === 'object' ? body.activeFilters : {};
+    const requestedMode = body.mode === 'agent' ? 'agent' : 'analytical';
+    const requestedModel = String(body.model || '').trim();
+
+    if (!message) {
+      return res.status(400).json({ error: 'Informe uma mensagem ou tarefa para o Copiloto IA.' });
+    }
+
+    // 1. LLM em nuvem ou BYOK (OpenAI, Anthropic, Gemini, Ollama) com Tool Calling
+    const allowCloud = requestedModel !== 'fiflow-analytical' && hasProviderReady;
+    if (allowCloud && (requestedModel.startsWith('cloud:') || !requestedModel || byokActive)) {
+      try {
+        const llmRes = await runExternalLlmAgent(
+          user,
+          message,
+          history,
+          activeFilters,
+          { provider, apiKey, model: cloudModel, baseUrl: byokCfg?.baseUrl || '' },
+          reqJwt,
+          requestedMode
+        );
+        if (llmRes && llmRes.reply) {
+          recordUsageIncrement(store, byokActive ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1);
+          if (rawStore) await saveUserStore(user.id, store).catch(() => {});
+          const contextStats = await getUserAiContextStats(user, reqJwt);
+          return res.status(200).json({
+            reply: llmRes.reply,
+            engineMode: byokActive ? 'byok-agent' : 'llm-agent',
+            activeModel: `cloud:${cloudModel}`,
+            mode: requestedMode,
+            rlsEnforced: true,
+            bypassedByByok: byokActive,
+            latencyMs: llmRes.latencyMs,
+            trace: llmRes.trace,
+            uiBlocks: llmRes.uiBlocks || [],
+            actionsExecuted: llmRes.actionsExecuted || [],
+            uiAction: llmRes.uiAction || null,
+            refreshRequired: Boolean(llmRes.refreshRequired),
+            contextStats,
+            suggestions: ['Receita vs. Despesas (6M)', 'Gastos por Categoria', 'Saúde & Metas']
+          });
+        }
+      } catch (llmErr) {
+        console.warn('[FiFlow Copiloto IA] Fallback para motor do banco:', llmErr.message);
+      }
+    }
+
+    // 2. Motor Analítico/Agêntico conectado diretamente ao banco de dados do usuário
+    const nativeRes = await runBuiltInFinancialAgent(user, message, activeFilters, reqJwt, {
+      mode: requestedMode,
+      engineLabel: 'FiFlow Analítico'
+    });
+    recordUsageIncrement(store, byokActive ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1);
+    if (rawStore) await saveUserStore(user.id, store).catch(() => {});
+    const contextStats = await getUserAiContextStats(user, reqJwt);
+    return res.status(200).json({
+      reply: nativeRes.reply,
+      engineMode: 'native-agent',
+      activeModel: 'fiflow-analytical',
+      mode: requestedMode,
+      rlsEnforced: true,
+      latencyMs: nativeRes.latencyMs,
+      trace: nativeRes.trace,
+      uiBlocks: nativeRes.uiBlocks || [],
+      actionsExecuted: nativeRes.actionsExecuted || [],
+      uiAction: nativeRes.uiAction || null,
+      refreshRequired: Boolean(nativeRes.refreshRequired),
+      contextStats,
+      suggestions: nativeRes.suggestions || ['Receita vs. Despesas (6M)', 'Gastos por Categoria', 'Saúde & Metas']
+    });
+  } catch (err) {
+    console.error('[FiFlow Copiloto IA Error]:', err);
+    return res.status(500).json({ error: err.message || 'Erro interno no Copiloto IA' });
+  }
+}

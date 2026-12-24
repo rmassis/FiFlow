@@ -1,0 +1,1209 @@
+// assets/js/fiflow-ai-chat.js — Copiloto IA FiFlow (Generative UI + Dual-Mode conectado diretamente ao banco de dados)
+
+(function (global) {
+  'use strict';
+
+  const DEFAULT_CHIPS = [
+    {
+      label: 'Receita vs. Despesas (6M)',
+      prompt: 'Compare o desempenho de receita vs. despesas dos últimos 6 meses e destaque a margem líquida.',
+      immediate: true
+    },
+    {
+      label: 'Gastos por Categoria',
+      prompt: 'Mostre a distribuição dos meus gastos por categoria.',
+      immediate: true
+    },
+    {
+      label: 'Saúde & Metas',
+      prompt: 'Qual o termômetro da minha saúde financeira e metas?',
+      immediate: true
+    },
+    {
+      label: 'Recorrências',
+      prompt: 'Quais são minhas assinaturas e parcelamentos ativos?',
+      immediate: true
+    },
+    {
+      label: 'Recategorizar + Regra',
+      prompt: 'Recategorize todas as transações de "Hostinger" para "Assinaturas Digitais" e crie uma regra',
+      immediate: false
+    }
+  ];
+
+  const CATEGORY_BAR_COLORS = ['#10B981', '#0EA5E9', '#8B5CF6', '#F59E0B', '#EC4899', '#64748B'];
+
+  const brlFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  const brlCompactFmt = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+
+  let liveContextStats = {
+    userFirstName: 'Titular',
+    transactionsCount: 0,
+    rulesCount: 0,
+    accountsCount: 0
+  };
+  let messages = [];
+  let isSending = false;
+  let quickChips = [...DEFAULT_CHIPS];
+  let currentMode = 'analytical';
+  let selectedModel = 'fiflow-analytical';
+  let toastTimer = null;
+  let lastCapLoadTs = 0;
+  const chartSeriesRegistry = new Map();
+
+  function escapeHtml(str = '') {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatBRL(val) {
+    return brlFmt.format(Number(val) || 0);
+  }
+
+  function formatBRLShort(val) {
+    const n = Number(val) || 0;
+    return Math.abs(n) >= 1000 ? brlCompactFmt.format(n) : brlFmt.format(n);
+  }
+
+  function wrapMoneyHtml(formattedText) {
+    const safe = escapeHtml(formattedText);
+    return `<span class="fiflow-ai-money" data-money="true" data-money-raw="${safe}">${safe}</span>`;
+  }
+
+  function maskMoneyInEscapedHtml(escaped = '') {
+    return String(escaped || '').replace(
+      /(-?\s*R\$\s*[\d.]+(?:,\d{1,2})?(?:[kKmMbB])?)/g,
+      '<span class="fiflow-ai-money" data-money="true" data-money-raw="$1">$1</span>'
+    );
+  }
+
+  function formatInlineRich(rawLine) {
+    let escaped = escapeHtml(rawLine);
+    escaped = escaped.replace(/`([^`]+)`/g, '<code class="fiflow-ai-inline-code">$1</code>');
+    escaped = escaped.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    escaped = escaped.replace(/(^|[\s(])_([^_]+)_([\s).,;!?]|$)/g, '$1<em>$2</em>$3');
+    return maskMoneyInEscapedHtml(escaped);
+  }
+
+  function renderRichMarkdown(text = '') {
+    const lines = String(text || '').replace(/\r\n/g, '\n').split('\n');
+    const htmlParts = [];
+    let listItems = [];
+    let listType = null;
+
+    const flushList = () => {
+      if (listItems.length > 0 && listType) {
+        htmlParts.push(`<${listType} class="fiflow-ai-list">${listItems.join('')}</${listType}>`);
+        listItems = [];
+        listType = null;
+      }
+    };
+
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) {
+        flushList();
+        continue;
+      }
+      const bulletMatch = trimmed.match(/^[-•]\s+(.+)$/);
+      const numMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+      if (bulletMatch) {
+        if (listType !== 'ul') flushList();
+        listType = 'ul';
+        listItems.push(`<li>${formatInlineRich(bulletMatch[1])}</li>`);
+      } else if (numMatch) {
+        if (listType !== 'ol') flushList();
+        listType = 'ol';
+        listItems.push(`<li>${formatInlineRich(numMatch[1])}</li>`);
+      } else {
+        flushList();
+        htmlParts.push(`<p class="fiflow-ai-p">${formatInlineRich(trimmed)}</p>`);
+      }
+    }
+    flushList();
+    return htmlParts.join('');
+  }
+
+  function getFirstName() {
+    return liveContextStats.userFirstName || 'Titular';
+  }
+
+  function buildWelcomeMessage() {
+    const first = getFirstName();
+    let priority = null;
+    try {
+      if (typeof window !== 'undefined' && global.FiFlowInsights?.getPriorityInsight) {
+        priority = global.FiFlowInsights.getPriorityInsight();
+      }
+    } catch {
+      priority = null;
+    }
+
+    if (priority) {
+      let actionLabel = 'Analisar com IA';
+      let actionType = 'send_prompt';
+      if (priority.type === 'orphan_expenses') {
+        actionLabel = `Aplicar Regra (${priority.suggestedCategory || 'Automática'})`;
+        actionType = 'approve_rule';
+      } else if (priority.type === 'burn_rate') {
+        actionLabel = 'Ver plano de ajuste';
+      } else if (priority.type === 'idle_balance') {
+        actionLabel = 'Simular opções de remuneração (CDI)';
+      } else if (priority.type === 'cash_flow_risk') {
+        actionLabel = 'Ver plano de contingência';
+      } else if (priority.type === 'duplicate_charge') {
+        actionLabel = 'Como contestar cobrança';
+      }
+
+      const interactiveActions = [
+        {
+          label: actionLabel,
+          type: actionType,
+          prompt: priority.aiPrompt,
+          rule: priority.ruleProposal,
+          amount: priority.totalAmount,
+          primary: true
+        }
+      ];
+
+      if (actionType !== 'send_prompt' && priority.aiPrompt) {
+        interactiveActions.push({
+          label: 'Analisar com IA',
+          type: 'send_prompt',
+          prompt: priority.aiPrompt,
+          primary: false
+        });
+      }
+
+      return {
+        role: 'assistant',
+        text: [
+          `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**.`,
+          `Identifiquei uma oportunidade importante nos seus dados do Open Finance hoje:`,
+          `- **${priority.badgeLabel}**: ${priority.title}`,
+          `- ${priority.message}`
+        ].join('\n'),
+        priorityInsight: priority,
+        interactiveActions,
+        actions: [],
+        uiBlocks: [],
+        ts: Date.now(),
+        isWelcome: true
+      };
+    }
+
+    return {
+      role: 'assistant',
+      text: [
+        `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.`,
+        'Posso gerar **gráficos interativos**, auditar categorias e **executar tarefas** para você:',
+        '- Comparar receitas vs. despesas e acompanhar margem líquida',
+        '- Recategorizar lançamentos em lote e gravar regras automáticas'
+      ].join('\n'),
+      actions: [],
+      uiBlocks: [],
+      ts: Date.now(),
+      isWelcome: true
+    };
+  }
+
+  function formatTimeHHMM(ts) {
+    try {
+      return new Date(ts || Date.now()).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    } catch {
+      return '';
+    }
+  }
+
+  function showAiToast(msg) {
+    const el = document.getElementById('fiflow-ai-toast');
+    if (!el) return;
+    el.innerHTML = `<span class="fiflow-ai-toast-dot"></span><span>${escapeHtml(msg)}</span>`;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      el.hidden = true;
+    }, 2800);
+  }
+
+  function applyContextStats(stats) {
+    if (!stats || typeof stats !== 'object') return;
+    liveContextStats = {
+      userFirstName: stats.userFirstName || liveContextStats.userFirstName || 'Titular',
+      transactionsCount: Number(stats.transactionsCount ?? liveContextStats.transactionsCount ?? 0),
+      rulesCount: Number(stats.rulesCount ?? liveContextStats.rulesCount ?? 0),
+      accountsCount: Number(stats.accountsCount ?? liveContextStats.accountsCount ?? 0)
+    };
+  }
+
+  function updateContextBar() {
+    const bar = document.getElementById('fiflow-ai-context-bar');
+    if (!bar) return;
+    const txCount = Number(liveContextStats.transactionsCount) || 0;
+    const ruleCount = Number(liveContextStats.rulesCount) || 0;
+    const leftSpan = bar.querySelector('span:first-child');
+    if (leftSpan) {
+      leftSpan.textContent = txCount > 0
+        ? `${txCount.toLocaleString('pt-BR')} lanç. • ${ruleCount} regras`
+        : 'Conectado ao banco de dados';
+    }
+  }
+
+  function syncModeButtonsUI() {
+    const btnA = document.getElementById('fiflow-ai-mode-analytical');
+    const btnG = document.getElementById('fiflow-ai-mode-agent');
+    const input = document.getElementById('fiflow-ai-input');
+    if (btnA) btnA.classList.toggle('is-active', currentMode === 'analytical');
+    if (btnG) btnG.classList.toggle('is-active', currentMode === 'agent');
+    if (input) {
+      input.placeholder = currentMode === 'agent'
+        ? 'Peça uma tarefa, regra automática ou consulta SQL...'
+        : 'Pergunte aos seus dados ou peça um gráfico/tarefa...';
+    }
+  }
+
+  async function loadEngineCapabilities(force = false) {
+    const sel = document.getElementById('fiflow-ai-model-select');
+    const now = Date.now();
+    if (!force && now - lastCapLoadTs < 800) return;
+    lastCapLoadTs = now;
+    try {
+      const headers = global.FiFlowApp?.getAuthHeaders ? global.FiFlowApp.getAuthHeaders() : {};
+      const resp = await fetch('/api/ai/assistant', { headers });
+      if (!resp.ok) return;
+      const data = await resp.json();
+
+      if (data.contextStats) {
+        applyContextStats(data.contextStats);
+        updateContextBar();
+        if (messages.length === 0) {
+          renderMessages();
+        }
+      }
+
+      if (!sel) return;
+      const models = Array.isArray(data.availableModels) && data.availableModels.length > 0
+        ? data.availableModels
+        : [{ id: 'fiflow-analytical', label: 'FiFlow Analítico' }];
+
+      sel.innerHTML = models
+        .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`)
+        .join('');
+
+      const validIds = new Set(models.map((m) => m.id));
+      if (!validIds.has(selectedModel)) {
+        selectedModel = (data.defaultModel && validIds.has(data.defaultModel))
+          ? data.defaultModel
+          : models[0].id;
+      }
+      sel.value = selectedModel;
+    } catch { }
+  }
+
+  function renderTraceHtml(trace) {
+    if (!trace || !trace.engineLabel) return '';
+    const latencyLabel = trace.latencyMs ? `${trace.latencyMs}ms` : '';
+    const toolsCount = Array.isArray(trace.toolsUsed) && trace.toolsUsed.length > 0
+      ? `${trace.toolsUsed.length} ferramenta(s)`
+      : '';
+    return `
+      <details class="fiflow-ai-trace">
+        <summary>
+          <span class="fiflow-ai-trace-left">
+            <span class="fiflow-ai-trace-dot" aria-hidden="true"></span>
+            <span>Raciocínio (${escapeHtml(trace.engineLabel)})</span>
+          </span>
+          <span class="fiflow-ai-trace-meta">
+            ${toolsCount ? `<span>${escapeHtml(toolsCount)}</span>` : ''}
+            ${latencyLabel ? `<span>${escapeHtml(latencyLabel)}</span>` : ''}
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+          </span>
+        </summary>
+        <pre class="fiflow-ai-trace-pre">${escapeHtml(trace.queryPreview || '')}</pre>
+      </details>`;
+  }
+
+  function renderKpiGridBlock(block) {
+    const items = Array.isArray(block.items) ? block.items : [];
+    if (items.length === 0) return '';
+    return `
+      <div class="fiflow-gen-kpis">
+        ${items
+          .map((item) => {
+            let valHtml = '';
+            if (item.format === 'currency') {
+              valHtml = wrapMoneyHtml(formatBRLShort(item.value));
+            } else if (item.format === 'percent') {
+              const num = Number(item.value) || 0;
+              valHtml = `${escapeHtml(num.toFixed(1).replace('.', ','))}%`;
+            } else {
+              valHtml = escapeHtml(Number(item.value || 0).toLocaleString('pt-BR'));
+            }
+            const toneClass = item.tone ? `tone-${escapeHtml(item.tone)}` : '';
+            return `
+              <div class="fiflow-gen-kpi-card">
+                <div class="fiflow-gen-kpi-label" title="${escapeHtml(item.label || '')}">${escapeHtml(item.label || '')}</div>
+                <div class="fiflow-gen-kpi-val">${valHtml}</div>
+                ${item.deltaText ? `<div class="fiflow-gen-kpi-delta ${toneClass}" title="${escapeHtml(item.deltaText)}">${maskMoneyInEscapedHtml(escapeHtml(item.deltaText))}</div>` : ''}
+              </div>`;
+          })
+          .join('')}
+      </div>`;
+  }
+
+  function formatCompactAxisVal(v) {
+    const abs = Math.abs(v);
+    if (abs >= 1000) return `${Math.round(v / 1000)}k`;
+    return `${Math.round(v)}`;
+  }
+
+  function renderMonthlyChartBlock(block, chartId) {
+    const series = Array.isArray(block.series) ? block.series : [];
+    if (series.length === 0) return '';
+    chartSeriesRegistry.set(chartId, { series, filename: block.csvFilename || 'fiflow_serie_mensal.csv' });
+
+    const hiIdx = Math.max(0, Math.min(series.length - 1, Number(block.highlightIndex ?? (series.length - 1))));
+    const hi = series[hiIdx];
+
+    const rawMax = Math.max(1000, ...series.map((d) => Math.max(Number(d.income) || 0, Number(d.expense) || 0)));
+    const niceMax = Math.ceil(rawMax / 5000) * 5000;
+    const baseY = 186;
+    const plotHeight = 158;
+    const leftPad = 48;
+    const rightPad = 580;
+    const span = rightPad - leftPad;
+    const count = series.length;
+    const slotW = span / Math.max(1, count);
+    const barW = Math.max(12, Math.min(22, Math.floor(slotW * 0.28)));
+
+    const maxAbsMargin = Math.max(40, ...series.map((d) => Math.abs(Number(d.marginPct) || 0)));
+    const lineCoords = [];
+    const barGroups = [];
+    const dotsHtml = [];
+
+    series.forEach((d, idx) => {
+      const cx = leftPad + slotW * idx + slotW / 2;
+      const inc = Math.max(0, Number(d.income) || 0);
+      const exp = Math.max(0, Number(d.expense) || 0);
+      const incH = Math.max(2, (inc / niceMax) * plotHeight);
+      const expH = Math.max(2, (exp / niceMax) * plotHeight);
+      const incY = baseY - incH;
+      const expY = baseY - expH;
+
+      barGroups.push(`
+        <g class="fiflow-gen-bar-group" data-chart-id="${escapeHtml(chartId)}" data-bar-idx="${idx}">
+          <rect x="${(cx - slotW * 0.45).toFixed(1)}" y="18" width="${(slotW * 0.9).toFixed(1)}" height="194" fill="transparent" />
+          <rect x="${(cx - barW - 2).toFixed(1)}" y="${incY.toFixed(1)}" width="${barW}" height="${incH.toFixed(1)}" rx="3.5" fill="#10B981" />
+          <rect x="${(cx + 2).toFixed(1)}" y="${expY.toFixed(1)}" width="${barW}" height="${expH.toFixed(1)}" rx="3.5" fill="#64748B" />
+          <text x="${cx.toFixed(1)}" y="205" fill="#94A3B8" font-size="11" font-weight="600" text-anchor="middle">${escapeHtml(d.label || d.period)}</text>
+        </g>`);
+
+      const clampedMargin = Math.max(-15, Math.min(maxAbsMargin, Number(d.marginPct) || 0));
+      const normMargin = (clampedMargin + 15) / (maxAbsMargin + 15);
+      const marginY = baseY - normMargin * (plotHeight - 18) - 8;
+      lineCoords.push(`${idx === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${marginY.toFixed(1)}`);
+      dotsHtml.push(`<circle cx="${cx.toFixed(1)}" cy="${marginY.toFixed(1)}" r="4" fill="#0F172A" stroke="#38BDF8" stroke-width="2.2" pointer-events="none" />`);
+    });
+
+    const yTicks = [1, 0.75, 0.5, 0.25, 0].map((ratio) => ({
+      y: Math.round(baseY - plotHeight * ratio),
+      label: formatCompactAxisVal(niceMax * ratio)
+    }));
+
+    const tableRowsHtml = series
+      .map(
+        (d) => `
+        <tr>
+          <td><strong>${escapeHtml(d.fullLabel || d.label)}</strong></td>
+          <td>${wrapMoneyHtml(formatBRLShort(d.income))}</td>
+          <td>${wrapMoneyHtml(formatBRLShort(d.expense))}</td>
+          <td>${wrapMoneyHtml(formatBRLShort(d.net))}</td>
+          <td style="text-align:right; color:#0284C7; font-weight:700;">${escapeHtml((Number(d.marginPct) || 0).toFixed(1).replace('.', ','))}%</td>
+        </tr>`
+      )
+      .join('');
+
+    return `
+      <div class="fiflow-gen-chart-card">
+        <div class="fiflow-gen-card-head">
+          <div>
+            <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Receita vs. Despesas')}</h4>
+            ${block.subtitle ? `<p class="fiflow-gen-card-sub">${escapeHtml(block.subtitle)}</p>` : ''}
+          </div>
+          <div class="fiflow-gen-legend">
+            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch" style="background:#10B981;"></span>Receita</span>
+            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch" style="background:#64748B;"></span>Despesas</span>
+            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch-line" style="background:#38BDF8;"></span>Margem</span>
+          </div>
+        </div>
+
+        <div class="fiflow-gen-tooltip" id="tooltip-${escapeHtml(chartId)}">
+          <span>Destaque: <strong>${escapeHtml(hi.fullLabel || hi.label)}</strong></span>
+          <div class="fiflow-gen-tooltip-metrics">
+            <span style="color:#10B981;">Rec: ${wrapMoneyHtml(formatBRLShort(hi.income))}</span>
+            <span>Desp: ${wrapMoneyHtml(formatBRLShort(hi.expense))}</span>
+            <span style="color:#0284C7; font-weight:700;">Margem: ${escapeHtml((Number(hi.marginPct) || 0).toFixed(1).replace('.', ','))}%</span>
+          </div>
+        </div>
+
+        <div class="fiflow-gen-svg-wrap">
+          <svg viewBox="0 0 600 216" class="fiflow-gen-svg">
+            <g stroke="rgba(148,163,184,0.22)" stroke-dasharray="3 3" stroke-width="1" pointer-events="none">
+              ${yTicks.map((tk, i) => `<line x1="46" y1="${tk.y}" x2="584" y2="${tk.y}" ${i === yTicks.length - 1 ? 'stroke-dasharray="0"' : ''} />`).join('')}
+            </g>
+            <g fill="#94A3B8" font-size="10" text-anchor="end" pointer-events="none">
+              ${yTicks.map((tk) => `<text x="40" y="${tk.y + 3}"${String(tk.label || '').includes('R$') ? ` data-money="true" data-money-raw="${escapeHtml(tk.label)}"` : ''}>${escapeHtml(tk.label)}</text>`).join('')}
+            </g>
+            ${barGroups.join('')}
+            <path d="${lineCoords.join(' ')}" fill="none" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" pointer-events="none" />
+            ${dotsHtml.join('')}
+          </svg>
+        </div>
+
+        <div class="fiflow-gen-table-scroll" id="detail-${escapeHtml(chartId)}" hidden style="margin-top:8px; border-top:1px solid rgba(148,163,184,0.2); padding-top:6px;">
+          <table class="fiflow-gen-table">
+            <thead>
+              <tr><th>Mês</th><th>Receita</th><th>Despesas</th><th>Saldo</th><th style="text-align:right;">Margem</th></tr>
+            </thead>
+            <tbody>${tableRowsHtml}</tbody>
+          </table>
+        </div>
+
+        <div class="fiflow-gen-chart-actions">
+          <button type="button" class="fiflow-gen-action-btn" data-export-csv="${escapeHtml(chartId)}">Exportar CSV</button>
+          <button type="button" class="fiflow-gen-action-btn" data-toggle-detail="${escapeHtml(chartId)}">Ver Tabela</button>
+          <button type="button" class="fiflow-gen-action-btn fiflow-gen-action-btn--accent" data-trigger-prompt="Gere uma projeção financeira para os próximos 3 meses">Gerar Projeção 3M</button>
+        </div>
+      </div>`;
+  }
+
+  function renderCategoryBarsBlock(block) {
+    const items = Array.isArray(block.items) ? block.items : [];
+    if (items.length === 0) return '';
+    return `
+      <div class="fiflow-gen-bars-card">
+        <div class="fiflow-gen-card-head">
+          <div>
+            <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Distribuição por Categoria')}</h4>
+            ${block.subtitle ? `<p class="fiflow-gen-card-sub">${maskMoneyInEscapedHtml(escapeHtml(block.subtitle))}</p>` : ''}
+          </div>
+        </div>
+        <div class="fiflow-gen-bars-list">
+          ${items
+            .map((it, idx) => {
+              const color = CATEGORY_BAR_COLORS[idx % CATEGORY_BAR_COLORS.length];
+              const pct = Math.max(2, Math.min(100, Number(it.sharePct) || 0));
+              return `
+                <div>
+                  <div class="fiflow-gen-bar-row-head">
+                    <span class="fiflow-gen-bar-name">${escapeHtml(it.category || 'Categoria')}</span>
+                    <span class="fiflow-gen-bar-val" style="color:${color};">${wrapMoneyHtml(formatBRLShort(it.amount))} (${escapeHtml((Number(it.sharePct) || 0).toFixed(1).replace('.', ','))}%)</span>
+                  </div>
+                  <div class="fiflow-gen-bar-track">
+                    <div class="fiflow-gen-bar-fill" style="width:${pct}%; background:${color};"></div>
+                  </div>
+                </div>`;
+            })
+            .join('')}
+        </div>
+      </div>`;
+  }
+
+  function renderGoalGaugeBlock(block) {
+    const pct = Math.max(0, Math.min(100, Number(block.pct) || 0));
+    const r = 36;
+    const circ = 2 * Math.PI * r;
+    const offset = circ * (1 - pct / 100);
+    const strokeColor = block.tone === 'negative' ? '#EF4444' : (block.tone === 'warning' ? '#F59E0B' : '#10B981');
+    const rows = Array.isArray(block.rows) ? block.rows : [];
+    return `
+      <div class="fiflow-gen-gauge-card">
+        <div class="fiflow-gen-card-head">
+          <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Termômetro Financeiro')}</h4>
+        </div>
+        <div class="fiflow-gen-gauge-layout">
+          <div class="fiflow-gen-gauge-ring">
+            <svg viewBox="0 0 88 88" width="88" height="88" style="transform: rotate(-90deg);">
+              <circle cx="44" cy="44" r="${r}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="8" />
+              <circle cx="44" cy="44" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="8" stroke-linecap="round"
+                stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+            </svg>
+            <div class="fiflow-gen-gauge-center">
+              <span class="fiflow-gen-gauge-pct">${escapeHtml(pct.toFixed(1).replace('.', ','))}%</span>
+              <span class="fiflow-gen-gauge-tag" style="color:${strokeColor};">${escapeHtml(block.statusLabel || '')}</span>
+            </div>
+          </div>
+          <div class="fiflow-gen-gauge-rows">
+            ${rows
+              .map((rw) => {
+                const valStr = rw.format === 'currency' ? wrapMoneyHtml(formatBRL(rw.value)) : escapeHtml(String(rw.value || ''));
+                return `
+                  <div class="fiflow-gen-gauge-row">
+                    <span style="color:#64748B;">${escapeHtml(rw.label || '')}</span>
+                    <strong>${valStr}</strong>
+                  </div>`;
+              })
+              .join('')}
+          </div>
+        </div>
+      </div>`;
+  }
+
+  function renderDataTableBlock(block) {
+    const cols = Array.isArray(block.columns) ? block.columns : [];
+    const rows = Array.isArray(block.rows) ? block.rows : [];
+    if (cols.length === 0 || rows.length === 0) return '';
+    return `
+      <div class="fiflow-gen-table-card">
+        <div class="fiflow-gen-card-head">
+          <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Registros')}</h4>
+        </div>
+        <div class="fiflow-gen-table-scroll">
+          <table class="fiflow-gen-table">
+            <thead>
+              <tr>${cols.map((c) => `<th>${escapeHtml(c)}</th>`).join('')}</tr>
+            </thead>
+            <tbody>
+              ${rows
+                .map((r) => `<tr>${(r.cells || []).map((cell) => `<td>${maskMoneyInEscapedHtml(escapeHtml(cell))}</td>`).join('')}</tr>`)
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  function renderProjectionCardsBlock(block) {
+    const items = Array.isArray(block.items) ? block.items : [];
+    if (items.length === 0) return '';
+    return `
+      <div>
+        ${block.title ? `<div class="fiflow-gen-card-title" style="margin-bottom:6px;">${escapeHtml(block.title)}</div>` : ''}
+        <div class="fiflow-gen-proj-grid">
+          ${items
+            .map(
+              (p) => `
+            <div class="fiflow-gen-proj-card">
+              <div class="fiflow-gen-kpi-label">${escapeHtml(p.shortLabel || p.label || p.period)}</div>
+              <div class="fiflow-gen-kpi-val">${wrapMoneyHtml(formatBRLShort(p.projectedNet))}</div>
+              <div class="fiflow-gen-kpi-delta tone-info">Margem ${escapeHtml((Number(p.projectedMarginPct) || 0).toFixed(1).replace('.', ','))}%</div>
+            </div>`
+            )
+            .join('')}
+        </div>
+      </div>`;
+  }
+
+  function renderCodeBlock(block, codeId) {
+    return `
+      <div class="fiflow-gen-code-card">
+        <div class="fiflow-gen-code-head">
+          <span>${escapeHtml(block.title || 'Consulta')}</span>
+          <button type="button" class="fiflow-gen-action-btn" data-copy-code="${escapeHtml(codeId)}">Copiar</button>
+        </div>
+        <pre id="${escapeHtml(codeId)}" class="fiflow-gen-code-pre">${escapeHtml(block.code || '')}</pre>
+      </div>`;
+  }
+
+  function renderUiBlocks(blocks = [], msgIdx = 0) {
+    if (!Array.isArray(blocks) || blocks.length === 0) return '';
+    const html = blocks
+      .map((block, bIdx) => {
+        if (!block || !block.type) return '';
+        const uid = `m${msgIdx}_b${bIdx}`;
+        switch (block.type) {
+          case 'kpi_grid':
+            return renderKpiGridBlock(block);
+          case 'monthly_chart':
+            return renderMonthlyChartBlock(block, `chart_${uid}`);
+          case 'category_bars':
+            return renderCategoryBarsBlock(block);
+          case 'goal_gauge':
+            return renderGoalGaugeBlock(block);
+          case 'data_table':
+            return renderDataTableBlock(block);
+          case 'projection_cards':
+            return renderProjectionCardsBlock(block);
+          case 'code_block':
+            return renderCodeBlock(block, `code_${uid}`);
+          default:
+            return '';
+        }
+      })
+      .filter(Boolean)
+      .join('');
+    return html ? `<div class="fiflow-gen-blocks">${html}</div>` : '';
+  }
+
+  function renderChips() {
+    const wrap = document.getElementById('fiflow-ai-quick-chips');
+    if (!wrap) return;
+    wrap.innerHTML = quickChips
+      .map(
+        (c, idx) => `
+      <button type="button" class="fiflow-ai-chip" data-chip-idx="${idx}" title="${escapeHtml(c.prompt)}">
+        ${escapeHtml(c.label)}
+      </button>`
+      )
+      .join('');
+
+    wrap.querySelectorAll('.fiflow-ai-chip').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (isSending) return;
+        const idx = Number(btn.getAttribute('data-chip-idx'));
+        const chip = quickChips[idx];
+        if (!chip) return;
+        if (chip.immediate) {
+          sendMessage(chip.prompt);
+        } else {
+          const input = document.getElementById('fiflow-ai-input');
+          if (input) {
+            input.value = chip.prompt;
+            input.style.height = 'auto';
+            input.style.height = `${Math.min(84, input.scrollHeight)}px`;
+            input.focus();
+            const qStart = chip.prompt.indexOf('"');
+            const qEnd = chip.prompt.indexOf('"', qStart + 1);
+            if (qStart >= 0 && qEnd > qStart) {
+              input.setSelectionRange(qStart + 1, qEnd);
+            }
+          }
+        }
+      });
+    });
+  }
+
+  function renderMessages() {
+    const container = document.getElementById('fiflow-ai-messages');
+    if (!container) return;
+    chartSeriesRegistry.clear();
+
+    const listToRender = messages.length > 0 ? messages : [buildWelcomeMessage()];
+    const html = listToRender
+      .map((msg, idx) => {
+        const isUser = msg.role === 'user';
+        const actionCardsHtml = !isUser && Array.isArray(msg.actions) && msg.actions.length > 0
+          ? msg.actions
+            .map(
+              (a) => `
+            <div class="fiflow-ai-action-card">
+              <div class="fiflow-ai-action-icon" aria-hidden="true">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M20 6L9 17l-5-5" />
+                </svg>
+              </div>
+              <div class="fiflow-ai-action-body">
+                <div class="fiflow-ai-action-title">${maskMoneyInEscapedHtml(escapeHtml(a.title || 'Tarefa executada'))}</div>
+                ${a.subtitle ? `<div class="fiflow-ai-action-sub">${maskMoneyInEscapedHtml(escapeHtml(a.subtitle))}</div>` : ''}
+              </div>
+            </div>`
+            )
+            .join('')
+          : '';
+
+        const traceHtml = !isUser && msg.trace ? renderTraceHtml(msg.trace) : '';
+        const genUiHtml = !isUser && Array.isArray(msg.uiBlocks) ? renderUiBlocks(msg.uiBlocks, idx) : '';
+
+        const interactiveActionsHtml = !isUser && Array.isArray(msg.interactiveActions) && msg.interactiveActions.length > 0
+          ? `<div class="fiflow-ai-interactive-actions mt-3 flex flex-wrap gap-2 pt-2 border-t border-bgray-200 dark:border-darkblack-400">
+              ${msg.interactiveActions.map((ia, iIdx) => `
+                <button type="button" class="fiflow-ai-action-btn flex items-center space-x-1.5 rounded-lg ${ia.primary ? 'bg-success-300 hover:bg-success-400 text-white font-semibold' : 'border border-bgray-300 dark:border-darkblack-400 bg-white dark:bg-darkblack-600 text-bgray-700 dark:text-bgray-50 font-medium hover:bg-bgray-100 dark:hover:bg-darkblack-500'} px-3 py-1.5 text-xs shadow-sm transition-colors" data-msg-idx="${idx}" data-action-idx="${iIdx}">
+                  <span>${escapeHtml(ia.label)}</span>
+                </button>
+              `).join('')}
+            </div>`
+          : '';
+
+        const bodyHtml = isUser
+          ? `<p class="fiflow-ai-p">${escapeHtml(msg.text || '')}</p>`
+          : renderRichMarkdown(msg.text || '');
+
+        return `
+        <div class="fiflow-ai-msg ${isUser ? 'fiflow-ai-msg--user' : 'fiflow-ai-msg--assistant'}">
+          ${traceHtml}
+          ${actionCardsHtml}
+          <div class="fiflow-ai-bubble">
+            ${bodyHtml}
+            ${interactiveActionsHtml}
+          </div>
+          ${genUiHtml}
+          <span class="fiflow-ai-time">${formatTimeHHMM(msg.ts)}</span>
+        </div>`;
+      })
+      .join('');
+
+    const typingHtml = isSending
+      ? `
+      <div class="fiflow-ai-msg fiflow-ai-msg--assistant" id="fiflow-ai-typing-row">
+        <div class="fiflow-ai-bubble fiflow-ai-typing" aria-label="Copiloto IA analisando">
+          <span></span><span></span><span></span>
+        </div>
+      </div>`
+      : '';
+
+    container.innerHTML = html + typingHtml;
+    container.scrollTop = container.scrollHeight;
+
+    container.querySelectorAll('.fiflow-ai-action-btn').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const mIdx = Number(btn.getAttribute('data-msg-idx'));
+        const aIdx = Number(btn.getAttribute('data-action-idx'));
+        const targetMsg = listToRender[mIdx];
+        const action = targetMsg?.interactiveActions?.[aIdx];
+        if (!action) return;
+
+        if (action.type === 'approve_rule' && action.rule) {
+          btn.disabled = true;
+          const origText = btn.innerHTML;
+          btn.innerHTML = `<span>Aplicando regra...</span>`;
+          try {
+            fetch('/api/oaas', {
+              method: 'POST',
+              headers: global.FiFlowApp?.getAuthHeaders ? global.FiFlowApp.getAuthHeaders({ 'Content-Type': 'application/json' }) : { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                action: 'approve_insight',
+                insightId: targetMsg.priorityInsight?.id || 'priority_orphan',
+                ruleProposal: {
+                  pattern: action.rule.descriptionPattern || action.rule.pattern,
+                  cat: action.rule.targetCategory || action.rule.cat,
+                  scope: action.rule.scope || 'personal'
+                }
+              })
+            }).catch(() => {});
+
+            await global.FiFlowInsights.approveOrphanRule(action.rule, action.amount);
+            btn.innerHTML = `<span>✓ Regra Aprovada</span>`;
+            btn.classList.remove('bg-success-300', 'hover:bg-success-400');
+            btn.classList.add('bg-success-400', 'cursor-default');
+            showAiToast(`Regra "${action.rule.descriptionPattern}" aplicada com sucesso!`);
+            messages.push({
+              role: 'assistant',
+              text: `A regra para **"${action.rule.descriptionPattern}"** foi criada e aplicada retroativamente à categoria **"${action.rule.targetCategory}"**! O valor foi somado ao seu Cofre FiFlow IA.`,
+              actions: [{
+                title: `Regra Criada: ${action.rule.descriptionPattern}`,
+                subtitle: `Destino: ${action.rule.targetCategory} • Retroativo aplicado`
+              }],
+              uiBlocks: [],
+              ts: Date.now()
+            });
+            renderMessages();
+          } catch (err) {
+            btn.disabled = false;
+            btn.innerHTML = origText;
+            showAiToast(`Erro: ${err.message}`);
+          }
+        } else if (action.type === 'send_prompt' && action.prompt) {
+          sendMessage(action.prompt);
+        }
+      });
+    });
+
+    if (global.FiFlowPrivacy && typeof global.FiFlowPrivacy.applyMoneyMasks === 'function') {
+      global.FiFlowPrivacy.applyMoneyMasks(container);
+    }
+  }
+
+  function updateChartTooltip(chartId, barIdx) {
+    const entry = chartSeriesRegistry.get(chartId);
+    const tipEl = document.getElementById(`tooltip-${chartId}`);
+    if (!entry || !tipEl) return;
+    const item = entry.series[barIdx];
+    if (!item) return;
+    tipEl.innerHTML = `
+      <span>Mês: <strong>${escapeHtml(item.fullLabel || item.label)}</strong></span>
+      <div class="fiflow-gen-tooltip-metrics">
+        <span style="color:#10B981;">Rec: ${wrapMoneyHtml(formatBRLShort(item.income))}</span>
+        <span>Desp: ${wrapMoneyHtml(formatBRLShort(item.expense))}</span>
+        <span style="color:#0284C7; font-weight:700;">Margem: ${escapeHtml((Number(item.marginPct) || 0).toFixed(1).replace('.', ','))}%</span>
+      </div>`;
+  }
+
+  function exportSeriesToCsv(chartId) {
+    const entry = chartSeriesRegistry.get(chartId);
+    if (!entry || !Array.isArray(entry.series)) return;
+    const header = 'Periodo,Mes,Receita,Despesas,Saldo,Margem_Pct';
+    const rows = entry.series.map((d) =>
+      `${d.period},"${d.fullLabel || d.label}",${Number(d.income || 0).toFixed(2)},${Number(d.expense || 0).toFixed(2)},${Number(d.net || 0).toFixed(2)},${Number(d.marginPct || 0).toFixed(2)}`
+    );
+    const csv = '\uFEFF' + [header, ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = entry.filename || 'fiflow_serie_mensal.csv';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    showAiToast('CSV exportado com dados reais da conta!');
+  }
+
+  function setSendingState(sending) {
+    isSending = Boolean(sending);
+    const sendBtn = document.getElementById('fiflow-ai-send-btn');
+    if (sendBtn) sendBtn.disabled = isSending;
+    renderMessages();
+  }
+
+  async function sendMessage(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text || isSending) return;
+
+    const aiCheck = window.PlanGuard?.canUseAiConsultant?.();
+    if (aiCheck && !aiCheck.allowed) {
+      window.PlanGuard.openUpgradeModal(aiCheck);
+      return;
+    }
+
+    const input = document.getElementById('fiflow-ai-input');
+    if (input) {
+      input.value = '';
+      input.style.height = 'auto';
+    }
+
+    if (messages.length === 0) {
+      messages.push(buildWelcomeMessage());
+    }
+    messages.push({ role: 'user', text, ts: Date.now() });
+    setSendingState(true);
+
+    try {
+      const headers = global.FiFlowApp?.getAuthHeaders
+        ? global.FiFlowApp.getAuthHeaders({ 'Content-Type': 'application/json' })
+        : { 'Content-Type': 'application/json' };
+
+      const historyPayload = messages
+        .filter((m) => !m.isWelcome)
+        .slice(-8)
+        .map((m) => ({ role: m.role, content: m.text }));
+
+      const activeFilters = global.FiFlowApp?.getActiveFilters
+        ? global.FiFlowApp.getActiveFilters()
+        : {};
+
+      const resp = await fetch('/api/ai/assistant', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          message: text,
+          history: historyPayload,
+          activeFilters,
+          mode: currentMode,
+          model: selectedModel
+        })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        if ((resp.status === 403 || resp.status === 429) && window.PlanGuard) {
+          window.PlanGuard.openUpgradeModal(
+            data.allowance || {
+              allowed: false,
+              reason: data.error,
+              byokEligible: Boolean(data.byokEligible)
+            }
+          );
+        }
+        throw new Error(data.error || 'Falha ao consultar Copiloto IA');
+      }
+
+      if (data.contextStats) {
+        applyContextStats(data.contextStats);
+      }
+
+      messages.push({
+        role: 'assistant',
+        text: data.reply || 'Operação concluída.',
+        actions: Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [],
+        uiBlocks: Array.isArray(data.uiBlocks) ? data.uiBlocks : [],
+        trace: data.trace || null,
+        ts: Date.now()
+      });
+
+      if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+        quickChips = [
+          ...data.suggestions.slice(0, 3).map((s) => ({ label: s, prompt: s, immediate: true })),
+          DEFAULT_CHIPS[4]
+        ];
+        renderChips();
+      }
+
+      if (data.refreshRequired) {
+        try {
+          sessionStorage.removeItem('fiflow_v2_store_cache_v1');
+        } catch { }
+        if (global.FiFlowApp?.refreshData) {
+          await global.FiFlowApp.refreshData({ syncPluggy: false });
+        }
+        showAiToast('Banco atualizado e painel sincronizado!');
+      }
+
+      if (data.uiAction?.type === 'apply_filter' && global.FiFlowApp?.applyFiltersFromAI) {
+        global.FiFlowApp.applyFiltersFromAI(data.uiAction.filters);
+      }
+    } catch (err) {
+      messages.push({
+        role: 'assistant',
+        text: `Não consegui concluir agora: ${err.message}`,
+        actions: [],
+        uiBlocks: [],
+        ts: Date.now()
+      });
+    } finally {
+      setSendingState(false);
+      updateContextBar();
+    }
+  }
+
+  function syncDatabaseContext() {
+    loadEngineCapabilities(true);
+    if (messages.length === 0) {
+      renderMessages();
+    }
+  }
+
+  function setExpandedState(expand) {
+    const card = document.getElementById('fiflow-ai-chat-card');
+    const backdrop = document.getElementById('fiflow-ai-backdrop');
+    const btn = document.getElementById('fiflow-ai-expand-btn');
+    if (!card) return;
+    const isExpanded = typeof expand === 'boolean' ? expand : !card.classList.contains('fiflow-ai-card--expanded');
+
+    if (isExpanded) {
+      card.style.height = '';
+      card.style.maxHeight = '';
+      card.classList.add('fiflow-ai-card--expanded');
+      if (backdrop) backdrop.hidden = false;
+      if (btn) btn.title = 'Recolher visualização';
+    } else {
+      card.classList.remove('fiflow-ai-card--expanded');
+      if (backdrop) backdrop.hidden = true;
+      if (btn) btn.title = 'Expandir visualização';
+      global.dispatchEvent(new Event('resize'));
+    }
+    const container = document.getElementById('fiflow-ai-messages');
+    if (container) {
+      requestAnimationFrame(() => {
+        container.scrollTop = container.scrollHeight;
+      });
+    }
+  }
+
+  function bindDelegatedInteractions() {
+    const container = document.getElementById('fiflow-ai-messages');
+    if (!container || container.__fiflowDelegated) return;
+    container.__fiflowDelegated = true;
+
+    container.addEventListener('mouseover', (e) => {
+      const grp = e.target.closest?.('[data-bar-idx][data-chart-id]');
+      if (grp) {
+        updateChartTooltip(grp.getAttribute('data-chart-id'), Number(grp.getAttribute('data-bar-idx')));
+      }
+    });
+
+    container.addEventListener('click', (e) => {
+      const grp = e.target.closest?.('[data-bar-idx][data-chart-id]');
+      if (grp) {
+        updateChartTooltip(grp.getAttribute('data-chart-id'), Number(grp.getAttribute('data-bar-idx')));
+        return;
+      }
+
+      const csvBtn = e.target.closest?.('[data-export-csv]');
+      if (csvBtn) {
+        exportSeriesToCsv(csvBtn.getAttribute('data-export-csv'));
+        return;
+      }
+
+      const detailBtn = e.target.closest?.('[data-toggle-detail]');
+      if (detailBtn) {
+        const cid = detailBtn.getAttribute('data-toggle-detail');
+        const box = document.getElementById(`detail-${cid}`);
+        if (box) {
+          box.hidden = !box.hidden;
+          detailBtn.textContent = box.hidden ? 'Ver Tabela' : 'Ocultar Tabela';
+        }
+        return;
+      }
+
+      const promptBtn = e.target.closest?.('[data-trigger-prompt]');
+      if (promptBtn && !isSending) {
+        sendMessage(promptBtn.getAttribute('data-trigger-prompt'));
+        return;
+      }
+
+      const copyBtn = e.target.closest?.('[data-copy-code]');
+      if (copyBtn) {
+        const codeEl = document.getElementById(copyBtn.getAttribute('data-copy-code'));
+        if (codeEl) {
+          const text = codeEl.innerText || codeEl.textContent || '';
+          if (navigator.clipboard?.writeText) {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+          showAiToast('Consulta copiada para a área de transferência!');
+        }
+      }
+    });
+  }
+
+  function initAiChatWidget() {
+    const card = document.getElementById('fiflow-ai-chat-card');
+    if (!card) return;
+
+    messages = [];
+    syncModeButtonsUI();
+    renderChips();
+    renderMessages();
+    updateContextBar();
+    bindDelegatedInteractions();
+    loadEngineCapabilities(true);
+
+    const form = document.getElementById('fiflow-ai-form');
+    const input = document.getElementById('fiflow-ai-input');
+    const clearBtn = document.getElementById('fiflow-ai-clear-btn');
+    const expandBtn = document.getElementById('fiflow-ai-expand-btn');
+    const backdrop = document.getElementById('fiflow-ai-backdrop');
+    const modelSel = document.getElementById('fiflow-ai-model-select');
+    const btnAnalytical = document.getElementById('fiflow-ai-mode-analytical');
+    const btnAgent = document.getElementById('fiflow-ai-mode-agent');
+
+    if (form && !form.__fiflowBound) {
+      form.__fiflowBound = true;
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (input) sendMessage(input.value);
+      });
+    }
+
+    if (input && !input.__fiflowBound) {
+      input.__fiflowBound = true;
+      input.addEventListener('input', () => {
+        input.style.height = 'auto';
+        input.style.height = `${Math.min(84, input.scrollHeight)}px`;
+      });
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          sendMessage(input.value);
+        }
+      });
+    }
+
+    if (modelSel && !modelSel.__fiflowBound) {
+      modelSel.__fiflowBound = true;
+      modelSel.addEventListener('change', () => {
+        selectedModel = modelSel.value || 'fiflow-analytical';
+        const label = modelSel.options[modelSel.selectedIndex]?.text || selectedModel;
+        showAiToast(`Motor ativo: ${label}`);
+      });
+    }
+
+    const bindModeBtn = (btn, modeVal, label) => {
+      if (!btn || btn.__fiflowBound) return;
+      btn.__fiflowBound = true;
+      btn.addEventListener('click', () => {
+        currentMode = modeVal;
+        syncModeButtonsUI();
+        showAiToast(`${label} ativado`);
+      });
+    };
+    bindModeBtn(btnAnalytical, 'analytical', 'Modo Analítico');
+    bindModeBtn(btnAgent, 'agent', 'Modo Agente');
+
+    if (expandBtn && !expandBtn.__fiflowBound) {
+      expandBtn.__fiflowBound = true;
+      expandBtn.addEventListener('click', () => setExpandedState());
+    }
+
+    if (backdrop && !backdrop.__fiflowBound) {
+      backdrop.__fiflowBound = true;
+      backdrop.addEventListener('click', () => setExpandedState(false));
+    }
+
+    if (!global.__fiflowAiEscBound) {
+      global.__fiflowAiEscBound = true;
+      global.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+          const c = document.getElementById('fiflow-ai-chat-card');
+          if (c && c.classList.contains('fiflow-ai-card--expanded')) {
+            setExpandedState(false);
+          }
+        }
+      });
+    }
+
+    if (clearBtn && !clearBtn.__fiflowBound) {
+      clearBtn.__fiflowBound = true;
+      clearBtn.addEventListener('click', () => {
+        if (isSending) return;
+        messages = [];
+        quickChips = [...DEFAULT_CHIPS];
+        renderChips();
+        renderMessages();
+      });
+    }
+
+    global.addEventListener('fiflow:store-updated', syncDatabaseContext);
+    global.addEventListener('fiflow:privacy-change', () => {
+      const cardEl = document.getElementById('fiflow-ai-chat-card');
+      if (cardEl && global.FiFlowPrivacy && typeof global.FiFlowPrivacy.applyMoneyMasks === 'function') {
+        global.FiFlowPrivacy.applyMoneyMasks(cardEl);
+      }
+    });
+
+    // Suporte a prompt pré-carregado via URL (?copilotPrompt=...)
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlPrompt = urlParams.get('copilotPrompt');
+      if (urlPrompt) {
+        urlParams.delete('copilotPrompt');
+        const newSearch = urlParams.toString();
+        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : '') + window.location.hash;
+        window.history.replaceState({}, document.title, newUrl);
+        setTimeout(() => {
+          openWithPrompt(urlPrompt, { immediate: true });
+        }, 350);
+      }
+    } catch { }
+  }
+
+  function openWithPrompt(promptText, { immediate = true } = {}) {
+    const text = String(promptText || '').trim();
+    if (!text) return;
+    setExpandedState(true);
+    const card = document.getElementById('fiflow-ai-chat-card');
+    if (card) {
+      card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    const input = document.getElementById('fiflow-ai-input');
+    if (input) {
+      input.value = text;
+      input.style.height = 'auto';
+      input.style.height = `${Math.min(84, input.scrollHeight)}px`;
+      input.focus();
+    }
+    if (immediate && !isSending) {
+      sendMessage(text);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initAiChatWidget);
+  } else {
+    initAiChatWidget();
+  }
+
+  global.FiFlowAiChat = {
+    sendMessage,
+    openWithPrompt,
+    clearHistory: () => {
+      messages = [];
+      renderMessages();
+    },
+    toggleExpand: setExpandedState
+  };
+})(window);

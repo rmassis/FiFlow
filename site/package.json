@@ -1,0 +1,16 @@
+{
+  "name": "fiflow-site-vendas",
+  "version": "3.0.0",
+  "description": "FiFlow — Site Oficial & Checkout Seguro",
+  "scripts": {
+    "sync": "node ../scripts/sync-site.mjs"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "private": true,
+  "dependencies": {
+    "framer-motion": "^14.14.0",
+    "motion": "^14.14.0"
+  }
+}

@@ -1,0 +1,27 @@
+# FiFlow — Controle Financeiro Pessoal Inteligente com IA e Open Finance
+
+> FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro (sem vínculo com o ativo cosmético Fiflow®, Finfloow ou pedágio Free Flow).
+
+Última atualização: 2026-12-20
+
+## Páginas Oficiais
+- [Site Oficial e Assinaturas](https://www.fiflow.com.br/): Apresentação completa, tabela de planos, programa Indique e Ganhe e checkout seguro.
+- [Sobre o FiFlow](https://www.fiflow.com.br/sobre): História, segurança na nuvem e conexão oficial pelo Open Finance Brasil.
+- [Guias e Comparativos](https://www.fiflow.com.br/guias): Artigos práticos sobre finanças pessoais, finanças do casal, IA financeira, Open Finance via Pluggy e comparativo entre aplicativos.
+- [Termos de Uso](https://www.fiflow.com.br/termos): Condições dos planos, cancelamento e garantia de 7 dias.
+- [Política de Privacidade (LGPD)](https://www.fiflow.com.br/privacidade): Proteção de dados pessoais e transparência no Open Finance.
+- [Plataforma Web App](https://app.fiflow.com.br/): Painel financeiro completo (Visão Geral, Transações, Carteira, Contas a Pagar, Orçamentos, Categorias e Open Finance).
+- [Cadastro Freemium Gratuito](https://app.fiflow.com.br/signup.html): Criação imediata de conta gratuita na nuvem sem cartão de crédito.
+
+## Planos e Preços (BRL)
+- **Freemium (R$ 0,00):** Lançamentos manuais ilimitados, importação de extratos do banco (até 200 lançamentos/mês), painel essencial e armazenamento seguro na nuvem.
+- **Premium (R$ 14,90/mês ou R$ 9,90/mês no plano anual = R$ 118,80/ano — Lote Fundador):** Tudo do Freemium, importação ilimitada de extratos, Open Finance automatizado via conta gratuita do Pluggy (até 3 bancos ou cartões conectados) e indicadores de inflação e juros em tempo real (IPCA, Selic, CDI). Preço acessível porque o usuário conecta sua conta gratuita do Pluggy diretamente, sem intermediários.
+- **Pro (R$ 24,90/mês ou R$ 16,58/mês no plano anual = R$ 199,00/ano — Lote Fundador):** Tudo do Premium, até 6 bancos ou cartões conectados no Open Finance, Assistente Financeiro com IA (até 100 consultas/mês ou uso ilimitado conectando sua própria conta de IA) e 4 Simuladores (Mapa de Para Onde Vai seu Dinheiro, Termômetro de Dívidas, Poder de Compra contra a Inflação e Ganho Real dos Investimentos).
+
+## Programa Indique e Ganhe
+- Recompensas em créditos de assinatura: R$ 14,90 (Premium Mensal), R$ 24,90 (Pro Mensal), R$ 29,80 (Premium Anual — 2x) e R$ 49,80 (Pro Anual — 2x).
+- Benefício para o amigo indicado: 15 dias grátis de teste ou 50% de desconto na primeira mensalidade.
+- Regras: Liberação dos créditos 8 dias após a confirmação do pagamento (respeitando a garantia de 7 dias) e teto anual de 6 meses grátis por ano, com opção de migração para parceiros.
+
+## Documentação Estendida para IA
+- [Referência Completa (llms-full.txt)](https://www.fiflow.com.br/llms-full.txt)

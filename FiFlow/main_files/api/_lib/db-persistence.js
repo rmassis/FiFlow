@@ -1,0 +1,1493 @@
+// api/lib/db-persistence.js
+// Persistência relacional e transacional completa no Supabase:
+// Sincroniza user_profiles, user_settings, categories, categorization_rules,
+// financial_goals, budgets, accounts, transactions, synced_transactions e fiflow_stores.
+
+import { supabaseRequest, saveUserStore } from './supabase.js';
+import { normalizeHexColor } from './categorizer.js';
+import { cleanBankDescription } from './oaas-engine.js';
+
+function round2(val) {
+  return Math.round((Number(val) || 0) * 100) / 100;
+}
+
+function getBrazilMonthYear() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit'
+    }).formatToParts(new Date());
+    const year = Number(parts.find(p => p.type === 'year')?.value) || new Date().getFullYear();
+    const month = Number(parts.find(p => p.type === 'month')?.value) || (new Date().getMonth() + 1);
+    return { month, year };
+  } catch {
+    const d = new Date();
+    return { month: d.getMonth() + 1, year: d.getFullYear() };
+  }
+}
+
+const DEFAULT_CATEGORY_COLORS = {
+  'Salário': '#0C4F41',
+  'Pró-Labore / Rendimento PJ': '#059669',
+  'PIX Recebido': '#1D7A5F',
+  'Rendimento Financeiro': '#2563EB',
+  'Investimento / Aplicação': '#1D4ED8',
+  'Supermercado': '#D97706',
+  'Atacado / Atacarejo': '#B45309',
+  'Feira Livre / Sacolão': '#D97706',
+  'Conveniência / Lanches': '#EA580C',
+  'Restaurante': '#EA580C',
+  'Delivery de Comida': '#F97316',
+  'Combustível': '#DC2626',
+  'Estacionamento': '#C4B5FD',
+  'Lavagem e Estética Automotiva': '#38BDF8',
+  'Aluguel': '#7C3AED',
+  'Energia Elétrica': '#CA8A04',
+  'Água e Esgoto': '#0284C7',
+  'Internet / TV a Cabo': '#4F46E5',
+  'Limpeza e Produtos do Lar': '#FDBA74',
+  'Jardinagem e Piscina': '#84CC16',
+  'Segurança Residencial': '#64748B',
+  'Lavanderia e Tinturaria': '#818CF8',
+  'Plano de Saúde': '#E11D48',
+  'Farmácia': '#BE123C',
+  'Fraldas e Cuidados do Bebê': '#F472B6',
+  'Atividades Extracurriculares': '#0284C7',
+  'Pensão Alimentícia': '#DC2626',
+  'Apoio Familiar e Idosos': '#C084FC',
+  'DAS / MEI / Simples Nacional': '#E11D48',
+  'INSS / Previdência Social': '#BE123C',
+  'Taxas Governamentais / Cartório': '#9F1239',
+  'IR / Imposto de Renda': '#DC2626',
+  'IOF': '#EF4444',
+  'Tarifa Bancária': '#FCA5A5',
+  'Multa': '#F87171',
+  'Pagamento de Fatura': '#64748B',
+  'Transferência Enviada': '#64748B',
+  'Transferência Recebida': '#64748B',
+  'Outros': '#5F736C'
+};
+
+/**
+ * 1. Garante e atualiza perfil (user_profiles) e preferências (user_settings) do usuário
+ */
+const userProfileEnsuredCache = new Map();
+const USER_PROFILE_ENSURED_TTL_MS = 10 * 60 * 1000; // 10 minutos de cache em memória
+
+export async function ensureUserProfileAndSettings(user, store = null, force = false) {
+  if (!user || !user.id) return;
+  const userId = String(user.id);
+  const nowTime = Date.now();
+  if (!force) {
+    const cachedAt = userProfileEnsuredCache.get(userId);
+    if (cachedAt && nowTime - cachedAt < USER_PROFILE_ENSURED_TTL_MS) {
+      return;
+    }
+  }
+  userProfileEnsuredCache.set(userId, nowTime);
+  const now = new Date().toISOString();
+
+  const hasExplicitProfileName = Boolean(
+    store?.userProfile && (store.userProfile.fname || store.userProfile.lname)
+  );
+  const profileFullName = hasExplicitProfileName
+    ? `${store.userProfile.fname || ''} ${store.userProfile.lname || ''}`.trim()
+    : '';
+  const fullName = (
+    profileFullName ||
+    store?.meta?.userName ||
+    user.user_metadata?.full_name ||
+    user.user_metadata?.name ||
+    (user.email ? user.email.split('@')[0] : 'Usuário')
+  ).trim();
+
+  const hasExplicitAvatar = Boolean(
+    store?.userProfile && Object.prototype.hasOwnProperty.call(store.userProfile, 'avatarUrl')
+  );
+  const avatarUrl = hasExplicitAvatar
+    ? (store.userProfile.avatarUrl || null)
+    : (user.user_metadata?.avatar_url || user.user_metadata?.picture || null);
+
+  const [profRes, setRes] = await Promise.all([
+    supabaseRequest(`/user_profiles?user_id=eq.${encodeURIComponent(userId)}&select=id,full_name,avatar_url`),
+    supabaseRequest(`/user_settings?user_id=eq.${encodeURIComponent(userId)}&select=id,language,currency,timezone,dashboard_layout`)
+  ]);
+
+  const fname = String(store?.userProfile?.fname || '').trim();
+  const lname = String(store?.userProfile?.lname || '').trim();
+  const phone = String(store?.userProfile?.phone || '').trim();
+  const cpf = String(store?.userProfile?.cpf || '').trim();
+  const country = String(store?.userProfile?.country || 'Brasil').trim();
+  const city = String(store?.userProfile?.city || '').trim();
+  const address = String(store?.userProfile?.address || '').trim();
+  const postcode = String(store?.userProfile?.postcode || '').trim();
+  const monthStartDay = Math.min(28, Math.max(1, Number(store?.userProfile?.financialMonthStartDay) || 1));
+  const privacyHidden = Boolean(store?.userProfile?.privacyHidden);
+  const proLaboreTaxRate = Number(store?.userProfile?.proLaboreTaxRate) || 6.0;
+  const notiPrefs = store?.notificationPrefs || null;
+
+  const profRows = profRes.ok ? await profRes.json() : [];
+  if (Array.isArray(profRows) && profRows.length > 0) {
+    const cur = profRows[0];
+    const nextAvatar = hasExplicitAvatar ? avatarUrl : (avatarUrl || cur.avatar_url || null);
+    if ((fullName && cur.full_name !== fullName) || (cur.avatar_url || null) !== nextAvatar || fname || lname || cpf) {
+      const fullProfilePayload = {
+        full_name: fullName || cur.full_name,
+        avatar_url: nextAvatar,
+        first_name: fname || null,
+        last_name: lname || null,
+        phone: phone || null,
+        cpf: cpf || null,
+        country: country || 'Brasil',
+        city: city || null,
+        address: address || null,
+        postal_code: postcode || null,
+        updated_at: now
+      };
+      const patchRes = await supabaseRequest(`/user_profiles?id=eq.${cur.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(fullProfilePayload)
+      });
+      if (!patchRes.ok) {
+        // Fallback defensivo para colunas base se migration ainda não tiver sido aplicada
+        await supabaseRequest(`/user_profiles?id=eq.${cur.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            full_name: fullName || cur.full_name,
+            avatar_url: nextAvatar,
+            updated_at: now
+          })
+        });
+      }
+    }
+  } else {
+    const createProfRes = await supabaseRequest('/user_profiles', {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: userId,
+        full_name: fullName,
+        avatar_url: avatarUrl,
+        first_name: fname || null,
+        last_name: lname || null,
+        phone: phone || null,
+        cpf: cpf || null,
+        country: country || 'Brasil',
+        city: city || null,
+        address: address || null,
+        postal_code: postcode || null,
+        updated_at: now
+      })
+    });
+    if (!createProfRes.ok) {
+      await supabaseRequest('/user_profiles', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: userId,
+          full_name: fullName,
+          avatar_url: avatarUrl,
+          updated_at: now
+        })
+      });
+    }
+  }
+
+  const compassLayout = store?.financialCompass && typeof store.financialCompass === 'object'
+    ? store.financialCompass
+    : null;
+  const profCurrency = store?.userProfile?.currency;
+  const profLanguage = store?.userProfile?.language;
+  const profTimezone = store?.userProfile?.timezone;
+
+  const setRows = setRes.ok ? await setRes.json() : [];
+  if (Array.isArray(setRows) && setRows.length > 0) {
+    const cur = setRows[0];
+    const prevLayout = (typeof cur.dashboard_layout === 'object' && cur.dashboard_layout) ? { ...cur.dashboard_layout } : {};
+    delete prevLayout.aiConfig;
+    delete prevLayout.credentials;
+    const nextLayout = {
+      ...prevLayout,
+      ...(compassLayout ? { compass: compassLayout } : {})
+    };
+    const nextCurrency = profCurrency || cur.currency || 'BRL';
+    const nextLanguage = profLanguage || cur.language || 'pt-BR';
+    const nextTimezone = profTimezone || cur.timezone || 'America/Sao_Paulo';
+
+    const fullSettingsPayload = {
+      currency: nextCurrency,
+      language: nextLanguage,
+      timezone: nextTimezone,
+      dashboard_layout: nextLayout,
+      month_start_day: monthStartDay,
+      privacy_hidden: privacyHidden,
+      notification_preferences: notiPrefs,
+      pro_labore_tax_rate: proLaboreTaxRate,
+      updated_at: now
+    };
+
+    const setPatchRes = await supabaseRequest(`/user_settings?id=eq.${cur.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(fullSettingsPayload)
+    });
+    if (!setPatchRes.ok) {
+      await supabaseRequest(`/user_settings?id=eq.${cur.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          currency: nextCurrency,
+          language: nextLanguage,
+          timezone: nextTimezone,
+          dashboard_layout: nextLayout,
+          updated_at: now
+        })
+      });
+    }
+  } else {
+    const initialLayout = {
+      ...(compassLayout ? { compass: compassLayout } : {})
+    };
+    const createSetRes = await supabaseRequest('/user_settings', {
+      method: 'POST',
+      body: JSON.stringify({
+        user_id: userId,
+        theme: 'light',
+        language: profLanguage || 'pt-BR',
+        currency: profCurrency || 'BRL',
+        timezone: profTimezone || 'America/Sao_Paulo',
+        auto_categorization: true,
+        dashboard_layout: Object.keys(initialLayout).length ? initialLayout : null,
+        month_start_day: monthStartDay,
+        privacy_hidden: privacyHidden,
+        notification_preferences: notiPrefs,
+        pro_labore_tax_rate: proLaboreTaxRate,
+        updated_at: now
+      })
+    });
+    if (!createSetRes.ok) {
+      await supabaseRequest('/user_settings', {
+        method: 'POST',
+        body: JSON.stringify({
+          user_id: userId,
+          theme: 'light',
+          language: profLanguage || 'pt-BR',
+          currency: profCurrency || 'BRL',
+          timezone: profTimezone || 'America/Sao_Paulo',
+          auto_categorization: true,
+          dashboard_layout: Object.keys(initialLayout).length ? initialLayout : null,
+          updated_at: now
+        })
+      });
+    }
+  }
+}
+
+/**
+ * 2. Sincroniza categorias utilizadas pelo usuário sem duplicações e devolve Map(nome -> id)
+ */
+export async function syncUserCategories(userId, categoryNames = []) {
+  const map = new Map();
+  if (!userId) return map;
+
+  let offset = 0;
+  while (offset < 25000) {
+    const existingRes = await supabaseRequest(
+      `/categories?user_id=eq.${encodeURIComponent(userId)}&select=id,name&order=id.asc&limit=1000&offset=${offset}`
+    );
+    if (!existingRes.ok) break;
+    const existingRows = await existingRes.json();
+    if (!Array.isArray(existingRows) || existingRows.length === 0) break;
+    for (const row of existingRows) {
+      if (row.name && !map.has(row.name)) {
+        map.set(row.name, row.id);
+      }
+    }
+    if (existingRows.length < 1000) break;
+    offset += 1000;
+  }
+
+  const uniqueNeeded = [...new Set(
+    (categoryNames || [])
+      .map(c => String(c || '').trim())
+      .filter(Boolean)
+  )];
+
+  const missing = uniqueNeeded.filter(name => !map.has(name));
+  if (missing.length > 0) {
+    const now = new Date().toISOString();
+    const payload = missing.map(name => ({
+      user_id: String(userId),
+      name,
+      color: DEFAULT_CATEGORY_COLORS[name] || '#0C4F41',
+      icon: '📌',
+      is_default: true,
+      category_type: 'main',
+      is_ai_suggested: false,
+      updated_at: now
+    }));
+
+    const postRes = await supabaseRequest('/categories', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(payload)
+    });
+
+    if (postRes.ok) {
+      const inserted = await postRes.json().catch(() => []);
+      for (const row of inserted || []) {
+        if (row.name && row.id) map.set(row.name, row.id);
+      }
+    }
+  }
+
+  return map;
+}
+
+/**
+ * 3. Sincroniza regras pessoais de categorização (public.categorization_rules)
+ */
+export async function syncCategorizationRules(userId, userRules = []) {
+  if (!userId) return;
+  const now = new Date().toISOString();
+  const cleanRules = (Array.isArray(userRules) ? userRules : [])
+    .filter(r => r && r.pattern && r.cat)
+    .map((r, idx) => ({
+      keyword: String(r.pattern).trim(),
+      category_name: String(r.cat).trim(),
+      priority: idx + 1
+    }))
+    .filter(r => r.keyword && r.category_name);
+
+  const res = await supabaseRequest(
+    `/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority`
+  );
+  const existing = res.ok ? (await res.json() || []) : [];
+
+  const existingByKeyword = new Map();
+  const duplicateIds = [];
+  for (const row of existing) {
+    if (!existingByKeyword.has(row.keyword)) {
+      existingByKeyword.set(row.keyword, row);
+    } else {
+      duplicateIds.push(row.id);
+    }
+  }
+
+  const desiredKeywords = new Set(cleanRules.map(r => r.keyword));
+  const toDeleteIds = [
+    ...duplicateIds,
+    ...existing.filter(r => !desiredKeywords.has(r.keyword)).map(r => r.id)
+  ];
+
+  if (toDeleteIds.length > 0) {
+    await supabaseRequest(`/categorization_rules?id=in.(${toDeleteIds.join(',')})`, {
+      method: 'DELETE'
+    });
+  }
+
+  const toInsert = [];
+  for (const rule of cleanRules) {
+    const cur = existingByKeyword.get(rule.keyword);
+    if (!cur) {
+      toInsert.push({
+        user_id: String(userId),
+        keyword: rule.keyword,
+        category_name: rule.category_name,
+        priority: rule.priority,
+        is_active: true,
+        updated_at: now
+      });
+    } else if (cur.category_name !== rule.category_name || cur.priority !== rule.priority) {
+      await supabaseRequest(`/categorization_rules?id=eq.${cur.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          category_name: rule.category_name,
+          priority: rule.priority,
+          is_active: true,
+          updated_at: now
+        })
+      });
+    }
+  }
+
+  if (toInsert.length > 0) {
+    await supabaseRequest('/categorization_rules', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  }
+}
+
+/**
+ * 4. Sincroniza metas de poupança (public.financial_goals)
+ */
+export async function syncFinancialGoals(userId, savingsGoals = []) {
+  if (!userId) return;
+  const now = new Date().toISOString();
+  const goals = (Array.isArray(savingsGoals) ? savingsGoals : []).filter(g => g && g.name);
+
+  const res = await supabaseRequest(
+    `/financial_goals?user_id=eq.${encodeURIComponent(userId)}&select=id,name,description,target_amount,current_amount,is_achieved`
+  );
+  const existing = res.ok ? (await res.json() || []) : [];
+
+  const parseGoalKey = (row) => {
+    if (row.description) {
+      try {
+        const parsed = JSON.parse(row.description);
+        if (parsed?.storeGoalId) return String(parsed.storeGoalId);
+      } catch {
+        // descrição legada em texto simples
+      }
+    }
+    return `name:${row.name}`;
+  };
+
+  const existingByKey = new Map();
+  const duplicateIds = [];
+  for (const row of existing) {
+    const key = parseGoalKey(row);
+    if (!existingByKey.has(key)) existingByKey.set(key, row);
+    else duplicateIds.push(row.id);
+  }
+
+  const desiredKeys = new Set();
+  const toInsert = [];
+
+  for (const g of goals) {
+    const key = g.id ? String(g.id) : `name:${g.name}`;
+    desiredKeys.add(key);
+
+    const targetAmount = round2(g.target);
+    const currentAmount = round2(g.current);
+    const isAchieved = targetAmount > 0 && currentAmount >= targetAmount;
+    const descJson = JSON.stringify({
+      storeGoalId: g.id || key,
+      icon: g.icon || '🎯',
+      color: normalizeHexColor(g.color, '#0C4F41')
+    });
+
+    const cur = existingByKey.get(key) || existingByKey.get(`name:${g.name}`);
+    if (cur) {
+      desiredKeys.add(parseGoalKey(cur));
+      if (
+        cur.name !== g.name ||
+        round2(cur.target_amount) !== targetAmount ||
+        round2(cur.current_amount) !== currentAmount ||
+        Boolean(cur.is_achieved) !== isAchieved ||
+        cur.description !== descJson
+      ) {
+        await supabaseRequest(`/financial_goals?id=eq.${cur.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: g.name,
+            description: descJson,
+            target_amount: targetAmount,
+            current_amount: currentAmount,
+            is_achieved: isAchieved,
+            updated_at: now
+          })
+        });
+      }
+    } else {
+      toInsert.push({
+        user_id: String(userId),
+        name: g.name,
+        description: descJson,
+        goal_type: 'custom',
+        target_amount: targetAmount,
+        current_amount: currentAmount,
+        priority: 'medium',
+        is_achieved: isAchieved,
+        updated_at: now
+      });
+    }
+  }
+
+  const toDeleteIds = [
+    ...duplicateIds,
+    ...existing.filter(row => !desiredKeys.has(parseGoalKey(row))).map(row => row.id)
+  ];
+
+  if (toDeleteIds.length > 0) {
+    await supabaseRequest(`/financial_goals?id=in.(${toDeleteIds.join(',')})`, {
+      method: 'DELETE'
+    });
+  }
+
+  if (toInsert.length > 0) {
+    await supabaseRequest('/financial_goals', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  }
+}
+
+/**
+ * 5. Sincroniza tetos mensais de orçamento por categoria (public.budgets)
+ */
+export async function syncBudgets(userId, budgetsObj = {}, categoryIdByName = new Map()) {
+  if (!userId || !budgetsObj || typeof budgetsObj !== 'object' || Array.isArray(budgetsObj)) return;
+  const now = new Date().toISOString();
+  const { month, year } = getBrazilMonthYear();
+
+  const res = await supabaseRequest(
+    `/budgets?user_id=eq.${encodeURIComponent(userId)}&month=eq.${month}&year=eq.${year}&select=id,category_id,monthly_limit`
+  );
+  const existing = res.ok ? (await res.json() || []) : [];
+
+  const existingByCatId = new Map();
+  const duplicateIds = [];
+  for (const row of existing) {
+    if (row.category_id && !existingByCatId.has(row.category_id)) {
+      existingByCatId.set(row.category_id, row);
+    } else {
+      duplicateIds.push(row.id);
+    }
+  }
+
+  const desiredCatIds = new Set();
+  const toInsert = [];
+
+  for (const [catName, rawLimit] of Object.entries(budgetsObj)) {
+    const limit = round2(rawLimit);
+    if (limit <= 0) continue;
+    const catId = categoryIdByName.get(catName);
+    if (!catId) continue;
+
+    desiredCatIds.add(catId);
+    const cur = existingByCatId.get(catId);
+    if (!cur) {
+      toInsert.push({
+        user_id: String(userId),
+        category_id: catId,
+        monthly_limit: limit,
+        month,
+        year,
+        updated_at: now
+      });
+    } else if (round2(cur.monthly_limit) !== limit) {
+      await supabaseRequest(`/budgets?id=eq.${cur.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          monthly_limit: limit,
+          updated_at: now
+        })
+      });
+    }
+  }
+
+  const toDeleteIds = [
+    ...duplicateIds,
+    ...existing.filter(row => !desiredCatIds.has(row.category_id)).map(row => row.id)
+  ];
+
+  if (toDeleteIds.length > 0) {
+    await supabaseRequest(`/budgets?id=in.(${toDeleteIds.join(',')})`, {
+      method: 'DELETE'
+    });
+  }
+
+  if (toInsert.length > 0) {
+    await supabaseRequest('/budgets', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  }
+}
+
+function getTodayBrazilISO() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit'
+    }).formatToParts(new Date());
+    const y = parts.find(p => p.type === 'year')?.value;
+    const m = parts.find(p => p.type === 'month')?.value;
+    const d = parts.find(p => p.type === 'day')?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch { }
+  return new Date().toISOString().slice(0, 10);
+}
+
+/**
+ * Calcula o saldo atual exato de uma conta do store considerando apenas lançamentos efetivados (data <= hoje)
+ */
+function computeStoreAccountBalance(acc, storeTransactions = []) {
+  if (typeof acc.pluggyBalance === 'number' && Number.isFinite(acc.pluggyBalance) && acc.openFinance) {
+    return round2(acc.pluggyBalance);
+  }
+  const todayISO = getTodayBrazilISO();
+  const txs = storeTransactions.filter(t => {
+    if (!t || t.accountId !== acc.id || t.excludeFromBalance) return false;
+    const d = String(t.date || '').slice(0, 10);
+    if (t.status === 'previsto' || (d && d > todayISO)) return false;
+    return true;
+  });
+  const initial = Number(acc.initialBalance) || 0;
+  if (acc.type === 'credit') {
+    const movement = txs.reduce((s, t) => s - (Number(t.amount) || 0), 0);
+    return round2(initial + movement);
+  }
+  const movement = txs.reduce((s, t) => s + (Number(t.amount) || 0), 0);
+  return round2(initial + movement);
+}
+
+/**
+ * 6. Sincroniza contas bancárias e cartões (Open Finance e Manuais) em public.accounts
+ */
+export async function syncAccountsRelational(userId, storeAccounts = [], storeTransactions = []) {
+  const dbAccountIdByStoreAccId = new Map();
+  if (!userId) return dbAccountIdByStoreAccId;
+
+  const now = new Date().toISOString();
+  const validAccounts = (Array.isArray(storeAccounts) ? storeAccounts : []).filter(a => a && !a.isDemo && a.id);
+
+  const res = await supabaseRequest(
+    `/accounts?user_id=eq.${encodeURIComponent(userId)}&select=id,name,type,account_type,balance,credit_limit,is_active,item_id,pluggy_account_id`
+  );
+  const existing = res.ok ? (await res.json() || []) : [];
+
+  const existingByExtKey = new Map();
+  for (const row of existing) {
+    if (row.pluggy_account_id && !existingByExtKey.has(row.pluggy_account_id)) {
+      existingByExtKey.set(row.pluggy_account_id, row);
+    }
+  }
+
+  const activeExtKeys = new Set();
+  const toInsert = [];
+  const toInsertStoreIds = [];
+
+  for (const acc of validAccounts) {
+    const extKey = acc.pluggyAccountId || `local:${acc.id}`;
+    activeExtKeys.add(extKey);
+
+    const accType = acc.type === 'credit' ? 'credit' : acc.type === 'savings' ? 'savings' : 'checking';
+    const dbAccountType = accType === 'credit' ? 'credit' : 'debit';
+    const balance = computeStoreAccountBalance(acc, storeTransactions);
+    const creditLimit = round2(acc.creditLimit || 0);
+    const cleanName = String(acc.name || acc.bank || 'Conta').trim();
+
+    const cur = existingByExtKey.get(extKey);
+    if (cur) {
+      dbAccountIdByStoreAccId.set(acc.id, cur.id);
+      if (
+        cur.name !== cleanName ||
+        cur.type !== accType ||
+        cur.account_type !== dbAccountType ||
+        round2(cur.balance) !== balance ||
+        round2(cur.credit_limit) !== creditLimit ||
+        cur.is_active !== true
+      ) {
+        await supabaseRequest(`/accounts?id=eq.${cur.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({
+            name: cleanName,
+            type: accType,
+            account_type: dbAccountType,
+            balance,
+            credit_limit: creditLimit,
+            is_active: true,
+            item_id: acc.itemId || cur.item_id || null,
+            updated_at: now
+          })
+        });
+      }
+    } else {
+      toInsertStoreIds.push(acc.id);
+      toInsert.push({
+        user_id: String(userId),
+        name: cleanName,
+        type: accType,
+        account_type: dbAccountType,
+        balance,
+        credit_limit: creditLimit,
+        is_active: true,
+        item_id: acc.itemId || null,
+        pluggy_account_id: extKey,
+        account_subtype: acc.openFinance
+          ? (accType === 'credit' ? 'CREDIT_CARD' : accType === 'savings' ? 'SAVINGS_ACCOUNT' : 'CHECKING_ACCOUNT')
+          : 'MANUAL',
+        currency: 'BRL',
+        updated_at: now
+      });
+    }
+  }
+
+  if (toInsert.length > 0) {
+    const postRes = await supabaseRequest('/accounts', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(toInsert)
+    });
+    if (postRes.ok) {
+      const inserted = await postRes.json().catch(() => []);
+      for (let i = 0; i < inserted.length; i++) {
+        if (inserted[i]?.id && toInsertStoreIds[i]) {
+          dbAccountIdByStoreAccId.set(toInsertStoreIds[i], inserted[i].id);
+        }
+      }
+    }
+  }
+
+  // Desativa contas removidas pelo usuário
+  const removedAccountIds = existing
+    .filter(row => row.is_active !== false && row.pluggy_account_id && !activeExtKeys.has(row.pluggy_account_id))
+    .map(row => row.id);
+
+  if (removedAccountIds.length > 0) {
+    await supabaseRequest(`/accounts?id=in.(${removedAccountIds.join(',')})`, {
+      method: 'PATCH',
+      body: JSON.stringify({ is_active: false, updated_at: now })
+    });
+  }
+
+  return dbAccountIdByStoreAccId;
+}
+
+/**
+ * Carrega todas as transações relacionais do usuário (paginado)
+ */
+async function fetchAllUserDbTransactions(userId) {
+  const all = [];
+  let offset = 0;
+  const limit = 1000;
+
+  while (offset < 25000) {
+    const res = await supabaseRequest(
+      `/transactions?user_id=eq.${encodeURIComponent(userId)}&select=id,pluggy_transaction_id,account_id,category_id,amount,description,transaction_date,is_transfer,is_investment&limit=${limit}&offset=${offset}`
+    );
+    if (!res.ok) break;
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    all.push(...rows);
+    if (rows.length < limit) break;
+    offset += limit;
+  }
+
+  return all;
+}
+
+async function fetchUserDbTransactionsByExtKeys(userId, extKeys = []) {
+  const keys = [...new Set((extKeys || []).filter(Boolean))];
+  if (!userId || keys.length === 0) return [];
+  const chunks = [];
+  for (let i = 0; i < keys.length; i += 80) {
+    chunks.push(keys.slice(i, i + 80));
+  }
+  const results = await Promise.all(
+    chunks.map(async (chunk) => {
+      const quoted = chunk.map(k => `"${String(k).replace(/"/g, '\\"')}"`).join(',');
+      const res = await supabaseRequest(
+        `/transactions?user_id=eq.${encodeURIComponent(userId)}&pluggy_transaction_id=in.(${encodeURIComponent(quoted)})&select=id,pluggy_transaction_id,account_id,category_id,amount,description,transaction_date,is_transfer,is_investment`
+      );
+      if (!res.ok) return [];
+      const rows = await res.json().catch(() => []);
+      return Array.isArray(rows) ? rows : [];
+    })
+  );
+  return results.flat();
+}
+
+/**
+ * Constrói o payload relacional compatível com as CHECK constraints de public.transactions
+ */
+function buildDbTransactionPayload(userId, tx, isCard, dbAccountId, categoryId, extKey, now) {
+  const amount = round2(tx.amount);
+  const isYield = tx.cat === 'Rendimento Financeiro' || tx.cat === 'Dividendos';
+  const isTransfer = !isYield && Boolean(tx.isTransfer);
+  const isInvestment = !isYield && Boolean(tx.isInvestment);
+  const excluded = !isYield && Boolean(tx.excludedFromAnalytics);
+  const cleanDate = String(tx.date || '').slice(0, 10) || now.slice(0, 10);
+  const isPrevisto = tx.status === 'previsto' || cleanDate > getTodayBrazilISO();
+
+  let dbTxType = amount >= 0 ? 'income' : 'expense';
+  if (isTransfer) {
+    dbTxType = tx.cat === 'Pagamento de Fatura' ? 'payment' : 'transfer';
+  } else if (isCard) {
+    dbTxType = amount >= 0 ? 'purchase' : 'payment';
+  }
+
+  const dbType = isYield
+    ? 'income'
+    : (isCard
+        ? (amount >= 0 ? 'expense' : 'income')
+        : (amount >= 0 ? 'income' : 'expense'));
+
+  const affectsIncome = !isPrevisto && !excluded && !isTransfer && !isInvestment && (isYield || (isCard ? amount < 0 : amount > 0));
+  const affectsExpenses = !isPrevisto && !excluded && !isTransfer && !isInvestment && !isYield && (isCard ? amount > 0 : amount < 0);
+
+  const credit = dbType === 'income' ? Math.abs(amount) : 0;
+  const debit = dbType === 'expense' ? Math.abs(amount) : 0;
+  const cleanMerchant = tx.cleanMerchantName || (cleanBankDescription(tx.description || tx.cat).cleanName);
+  const taxScope = ['personal', 'business', 'deductible_irpf'].includes(tx.taxScope) ? tx.taxScope : 'personal';
+  const isInternalTransfer = Boolean(tx.isInternalTransfer || isTransfer);
+
+  return {
+    user_id: String(userId),
+    account_id: dbAccountId || null,
+    category_id: categoryId || null,
+    amount,
+    credit,
+    debit,
+    description: String(tx.description || '').slice(0, 500),
+    transaction_date: cleanDate,
+    type: dbType,
+    transaction_type: dbTxType,
+    is_transfer: isTransfer,
+    is_investment: isInvestment,
+    affects_income: affectsIncome,
+    affects_expenses: affectsExpenses,
+    clean_merchant_name: cleanMerchant,
+    tax_scope: taxScope,
+    is_internal_transfer: isInternalTransfer,
+    pluggy_transaction_id: extKey,
+    operation_type: tx.operationType || (tx.openFinance ? 'OPEN_FINANCE' : 'MANUAL_OR_IMPORT'),
+    updated_at: now
+  };
+}
+
+/**
+ * 7. Sincroniza lançamentos (Open Finance, OFX/CSV e Manuais) em public.transactions
+ */
+export async function syncRelationalTransactions(
+  userId,
+  storeAccounts = [],
+  storeTransactions = [],
+  dbAccountIdByStoreAccId = new Map(),
+  categoryIdByName = new Map(),
+  options = {}
+) {
+  const deltaOnly = Boolean(options?.deltaOnly);
+  const dbTxIdByExtKey = new Map();
+  if (!userId) return { insertedCount: 0, updatedCount: 0, deletedCount: 0, dbTxIdByExtKey };
+
+  const now = new Date().toISOString();
+  const cardAccIds = new Set(
+    (storeAccounts || []).filter(a => a && a.type === 'credit').map(a => a.id)
+  );
+
+  const validTxs = (Array.isArray(storeTransactions) ? storeTransactions : []).filter(
+    t => t && !t.isDemo && (t.id || t.pluggyTransactionId || t.hash)
+  );
+  if (deltaOnly && validTxs.length === 0) {
+    return { insertedCount: 0, updatedCount: 0, deletedCount: 0, dbTxIdByExtKey };
+  }
+
+  const targetExtKeys = deltaOnly
+    ? validTxs.map(tx => tx.pluggyTransactionId || `local:${tx.id || tx.hash}`)
+    : [];
+  const existingRows = deltaOnly
+    ? await fetchUserDbTransactionsByExtKeys(userId, targetExtKeys)
+    : await fetchAllUserDbTransactions(userId);
+  const existingByExtKey = new Map();
+  const duplicateDbIds = [];
+
+  for (const row of existingRows) {
+    if (row.pluggy_transaction_id) {
+      if (!existingByExtKey.has(row.pluggy_transaction_id)) {
+        existingByExtKey.set(row.pluggy_transaction_id, row);
+        dbTxIdByExtKey.set(row.pluggy_transaction_id, row.id);
+      } else {
+        duplicateDbIds.push(row.id);
+      }
+    } else {
+      duplicateDbIds.push(row.id);
+    }
+  }
+
+  const desiredExtKeys = new Set();
+  const toInsert = [];
+  const categoryBulkGroups = new Map();
+  const individualPatches = [];
+
+  for (const tx of validTxs) {
+    const extKey = tx.pluggyTransactionId || `local:${tx.id || tx.hash}`;
+    if (desiredExtKeys.has(extKey)) continue;
+    desiredExtKeys.add(extKey);
+
+    const isCard = cardAccIds.has(tx.accountId);
+    const dbAccountId = dbAccountIdByStoreAccId.get(tx.accountId) || null;
+    const categoryId = tx.cat ? (categoryIdByName.get(tx.cat) || null) : null;
+    const payload = buildDbTransactionPayload(userId, tx, isCard, dbAccountId, categoryId, extKey, now);
+
+    const cur = existingByExtKey.get(extKey);
+    if (!cur) {
+      toInsert.push(payload);
+    } else {
+      const sameCoreFields =
+        round2(cur.amount) === payload.amount &&
+        (cur.description || '') === payload.description &&
+        String(cur.transaction_date || '').slice(0, 10) === payload.transaction_date &&
+        (cur.account_id || null) === payload.account_id;
+
+      const changedCatOrFlags =
+        (cur.category_id || null) !== payload.category_id ||
+        Boolean(cur.is_transfer) !== payload.is_transfer ||
+        Boolean(cur.is_investment) !== payload.is_investment;
+
+      if (!sameCoreFields) {
+        individualPatches.push({ id: cur.id, payload });
+      } else if (changedCatOrFlags) {
+        const groupKey = `${payload.category_id || 0}|${payload.is_transfer}|${payload.is_investment}|${payload.affects_income}|${payload.affects_expenses}|${payload.transaction_type}`;
+        if (!categoryBulkGroups.has(groupKey)) {
+          categoryBulkGroups.set(groupKey, {
+            ids: [],
+            patch: {
+              category_id: payload.category_id,
+              is_transfer: payload.is_transfer,
+              is_investment: payload.is_investment,
+              affects_income: payload.affects_income,
+              affects_expenses: payload.affects_expenses,
+              transaction_type: payload.transaction_type,
+              updated_at: now
+            }
+          });
+        }
+        categoryBulkGroups.get(groupKey).ids.push(cur.id);
+      }
+    }
+  }
+
+  // Deletar lançamentos removidos pelo usuário ou duplicatas antigas sem chave (ignorado no modo deltaOnly)
+  const toDeleteIds = deltaOnly
+    ? []
+    : [
+        ...duplicateDbIds,
+        ...existingRows
+          .filter(r => r.pluggy_transaction_id && !desiredExtKeys.has(r.pluggy_transaction_id))
+          .map(r => r.id)
+      ];
+
+  for (let i = 0; i < toDeleteIds.length; i += 200) {
+    const chunk = toDeleteIds.slice(i, i + 200);
+    await supabaseRequest(`/synced_transactions?local_transaction_id=in.(${chunk.join(',')})`, { method: 'DELETE' });
+    await supabaseRequest(`/transactions?id=in.(${chunk.join(',')})`, { method: 'DELETE' });
+  }
+
+  // Inserir novos lançamentos em lotes de 200
+  for (let i = 0; i < toInsert.length; i += 200) {
+    const chunk = toInsert.slice(i, i + 200);
+    let postRes = await supabaseRequest('/transactions', {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify(chunk)
+    });
+    if (!postRes.ok) {
+      // Fallback gracioso: remove colunas complementares caso a migration ainda não tenha sido executada
+      const fallbackChunk = chunk.map(row => {
+        const copy = { ...row };
+        delete copy.clean_merchant_name;
+        delete copy.tax_scope;
+        delete copy.is_internal_transfer;
+        return copy;
+      });
+      postRes = await supabaseRequest('/transactions', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(fallbackChunk)
+      });
+    }
+    if (postRes.ok) {
+      const inserted = await postRes.json().catch(() => []);
+      for (const row of inserted || []) {
+        if (row.pluggy_transaction_id && row.id) {
+          dbTxIdByExtKey.set(row.pluggy_transaction_id, row.id);
+        }
+      }
+    } else {
+      console.warn('[DB Persistence] Aviso ao inserir lote de transactions:', postRes.status, await postRes.text().catch(() => ''));
+    }
+  }
+
+  // Atualizar recategorizações em lote (O(1) por grupo de categoria)
+  let updatedCount = 0;
+  for (const group of categoryBulkGroups.values()) {
+    for (let i = 0; i < group.ids.length; i += 200) {
+      const idChunk = group.ids.slice(i, i + 200);
+      const patchRes = await supabaseRequest(`/transactions?id=in.(${idChunk.join(',')})`, {
+        method: 'PATCH',
+        body: JSON.stringify(group.patch)
+      });
+      if (patchRes.ok) updatedCount += idChunk.length;
+    }
+  }
+
+  // Atualizar edições individuais de descrição/valor/data em lotes paralelos de 10
+  for (let i = 0; i < individualPatches.length; i += 10) {
+    const batch = individualPatches.slice(i, i + 10);
+    const results = await Promise.all(
+      batch.map((item) =>
+        supabaseRequest(`/transactions?id=eq.${item.id}`, {
+          method: 'PATCH',
+          body: JSON.stringify(item.payload)
+        })
+      )
+    );
+    for (const patchRes of results) {
+      if (patchRes?.ok) updatedCount++;
+    }
+  }
+
+  return {
+    insertedCount: toInsert.length,
+    updatedCount,
+    deletedCount: toDeleteIds.length,
+    dbTxIdByExtKey
+  };
+}
+
+/**
+ * 8. Registra trilha de auditoria Open Finance em public.synced_transactions
+ */
+export async function syncOpenFinanceAuditTransactions(
+  userId,
+  connIdByItemId = new Map(),
+  storeAccounts = [],
+  storeTransactions = [],
+  dbTxIdByExtKey = new Map()
+) {
+  if (!userId) return;
+  const ofTxs = (storeTransactions || []).filter(t => t && t.openFinance && t.pluggyTransactionId);
+  if (ofTxs.length === 0) return;
+
+  const existingSet = new Set();
+  let offset = 0;
+  while (offset < 25000) {
+    const res = await supabaseRequest(
+      `/synced_transactions?user_id=eq.${encodeURIComponent(userId)}&select=external_transaction_id&limit=1000&offset=${offset}`
+    );
+    if (!res.ok) break;
+    const rows = await res.json();
+    if (!Array.isArray(rows) || rows.length === 0) break;
+    for (const r of rows) {
+      if (r.external_transaction_id) existingSet.add(r.external_transaction_id);
+    }
+    if (rows.length < 1000) break;
+    offset += 1000;
+  }
+
+  const accById = new Map((storeAccounts || []).map(a => [a.id, a]));
+  const now = new Date().toISOString();
+  const toInsert = [];
+
+  for (const tx of ofTxs) {
+    const extId = tx.pluggyTransactionId;
+    if (!extId || existingSet.has(extId)) continue;
+    existingSet.add(extId);
+
+    const acc = accById.get(tx.accountId);
+    const isCard = acc?.type === 'credit';
+    const bankConnId = acc?.itemId ? (connIdByItemId.get(acc.itemId) || null) : null;
+    const localTxId = dbTxIdByExtKey.get(extId) || null;
+
+    let txType = tx.amount >= 0 ? 'income' : 'expense';
+    if (tx.isTransfer) txType = tx.cat === 'Pagamento de Fatura' ? 'payment' : 'transfer';
+    else if (isCard) txType = tx.amount >= 0 ? 'purchase' : 'payment';
+
+    toInsert.push({
+      user_id: String(userId),
+      bank_connection_id: bankConnId,
+      external_transaction_id: extId,
+      local_transaction_id: localTxId,
+      amount: round2(tx.amount),
+      description: String(tx.description || '').slice(0, 500),
+      transaction_date: String(tx.date || '').slice(0, 10) || now.slice(0, 10),
+      transaction_type: txType,
+      merchant_category: tx.cat || 'Outros',
+      sync_status: 'imported',
+      updated_at: now
+    });
+  }
+
+  for (let i = 0; i < toInsert.length; i += 200) {
+    const chunk = toInsert.slice(i, i + 200);
+    await supabaseRequest('/synced_transactions', {
+      method: 'POST',
+      body: JSON.stringify(chunk)
+    });
+  }
+}
+
+/**
+ * Orquestrador completo: persiste o store JSON em fiflow_stores E sincroniza todas as tabelas relacionais no Supabase
+ */
+export async function persistFullUserDataToSupabase(user, store, options = {}) {
+  const userId = typeof user === 'string' ? user : user?.id;
+  if (!userId || !store || typeof store !== 'object') {
+    return { ok: false, error: 'Parâmetros de persistência inválidos' };
+  }
+
+  const userObj = typeof user === 'object' && user !== null ? user : { id: userId };
+
+  // Coletar todas as categorias referenciadas pelo usuário
+  const referencedCategories = [
+    ...(store.transactions || []).map(t => t?.cat),
+    ...Object.keys(store.budgets || {}),
+    ...(store.userRules || []).map(r => r?.cat)
+  ].filter(Boolean);
+
+  // 1. Perfil, preferências e snapshot principal em paralelo inicial
+  const [, categoryIdByName, storeSaved] = await Promise.all([
+    ensureUserProfileAndSettings(userObj, store),
+    syncUserCategories(userId, referencedCategories),
+    saveUserStore(userId, store)
+  ]);
+
+  // 2. Sincronizar contas, metas, regras e orçamentos em paralelo
+  const [dbAccountIdByStoreAccId] = await Promise.all([
+    syncAccountsRelational(userId, store.accounts || [], store.transactions || []),
+    syncFinancialGoals(userId, store.savingsGoals || []),
+    syncCategorizationRules(userId, store.userRules || []),
+    syncBudgets(userId, store.budgets || {}, categoryIdByName)
+  ]);
+
+  // 3. Sincronizar lançamentos relacionais vinculados às contas e categorias
+  const txSyncResult = await syncRelationalTransactions(
+    userId,
+    store.accounts || [],
+    store.transactions || [],
+    dbAccountIdByStoreAccId,
+    categoryIdByName
+  );
+
+  // 4. Se houver mapa de conexões Open Finance, registrar auditoria em synced_transactions
+  if (options.connIdByItemId) {
+    await syncOpenFinanceAuditTransactions(
+      userId,
+      options.connIdByItemId,
+      store.accounts || [],
+      store.transactions || [],
+      txSyncResult.dbTxIdByExtKey
+    );
+  }
+
+  // 5. Sincronizar entidades OaaS (Cofre de Economia, Raio-X Snapshots, Insights Proativos, Contas Recorrentes)
+  await Promise.all([
+    syncSavingsVault(userId, store.savingsVault || []),
+    syncFinancialXraySnapshots(userId, store.financialXraySnapshots || []),
+    syncProactiveInsights(userId, store.proactiveInsights || []),
+    syncRecurringBills(userId, store.recurringBills || []),
+    reconcileInternalTransfersRpc(userId)
+  ]);
+
+  return {
+    ok: storeSaved,
+    accountsCount: (store.accounts || []).length,
+    transactionsCount: (store.transactions || []).length,
+    txSyncResult
+  };
+}
+
+/**
+ * Persistência Fast-Path para sincronizações incrementais de Open Finance:
+ * grava imediatamente fiflow_stores + accounts + (quando há novas transações) transactions,
+ * sem bloquear a resposta com varreduras OaaS secundárias.
+ */
+export async function persistFastOpenFinanceDeltaToSupabase(user, store, options = {}) {
+  const userId = typeof user === 'string' ? user : user?.id;
+  if (!userId || !store || typeof store !== 'object') {
+    return { ok: false, error: 'Parâmetros de persistência inválidos' };
+  }
+
+  const touchedTransactions = Array.isArray(options.touchedTransactions) ? options.touchedTransactions : [];
+  const hasNewTransactions = Number(options.newTransactionsCount) > 0 || touchedTransactions.length > 0;
+  const referencedCategories = hasNewTransactions
+    ? [...new Set((touchedTransactions.length > 0 ? touchedTransactions : (store.transactions || []).slice(0, 120)).map(t => t?.cat).filter(Boolean))]
+    : [];
+
+  const [storeSaved, dbAccountIdByStoreAccId, categoryIdByName] = await Promise.all([
+    saveUserStore(userId, store),
+    syncAccountsRelational(userId, store.accounts || [], store.transactions || []),
+    referencedCategories.length > 0 ? syncUserCategories(userId, referencedCategories) : Promise.resolve(new Map())
+  ]);
+
+  let txSyncResult = null;
+  if (hasNewTransactions) {
+    const txsToSync = touchedTransactions.length > 0 ? touchedTransactions : (store.transactions || []);
+    txSyncResult = await syncRelationalTransactions(
+      userId,
+      store.accounts || [],
+      txsToSync,
+      dbAccountIdByStoreAccId,
+      categoryIdByName,
+      { deltaOnly: touchedTransactions.length > 0 }
+    );
+  }
+
+  return {
+    ok: storeSaved,
+    fastPath: true,
+    accountsCount: (store.accounts || []).length,
+    transactionsCount: (store.transactions || []).length,
+    txSyncResult
+  };
+}
+
+/**
+ * 9. Sincroniza Cofre de Economia (public.savings_vault)
+ */
+export async function syncSavingsVault(userId, savingsVault = []) {
+  if (!userId) return;
+  const now = new Date().toISOString();
+  const items = Array.isArray(savingsVault) ? savingsVault : [];
+  if (items.length === 0) return;
+
+  const toInsert = items.map(it => ({
+    user_id: String(userId),
+    title: String(it.title || 'Economia FiFlow').slice(0, 200),
+    category_name: it.categoryName || it.cat || 'Geral',
+    monthly_amount: round2(it.monthlyAmount || it.amount || 0),
+    annualized_amount: round2(it.annualizedAmount || (Number(it.monthlyAmount || it.amount || 0) * 12)),
+    action_type: it.actionType || 'subscription_cancel',
+    status: it.status || 'confirmed',
+    resolution_details: it.resolutionDetails || it.details || {},
+    confirmed_at: it.confirmedAt || now,
+    updated_at: now
+  }));
+
+  try {
+    await supabaseRequest('/savings_vault', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  } catch (err) {
+    console.warn('[DB Persistence] Aviso ao persistir savings_vault:', err.message);
+  }
+}
+
+/**
+ * 10. Sincroniza Snapshots de Raio-X de Vazamentos (public.financial_xray_snapshots)
+ */
+export async function syncFinancialXraySnapshots(userId, snapshots = []) {
+  if (!userId) return;
+  const items = Array.isArray(snapshots) ? snapshots : [];
+  if (items.length === 0) return;
+
+  const toInsert = items.slice(-5).map(s => ({
+    user_id: String(userId),
+    fees_quarterly: round2(s.feesQuarterly || s.fees_quarterly || 0),
+    subscriptions_annualized: round2(s.subscriptionsAnnualized || s.subscriptions_annualized || 0),
+    micro_quarterly: round2(s.microQuarterly || s.micro_quarterly || 0),
+    total_annual_savings: round2(s.totalAnnualSavings || s.total_annual_savings || 0),
+    idle_cash: round2(s.idleCash || s.idle_cash || 0),
+    idle_cash_monthly_loss: round2(s.idleCashMonthlyLoss || s.idle_cash_monthly_loss || 0),
+    actions_payload: s.actionsPayload || s.actions_payload || [],
+    created_at: s.createdAt || s.created_at || new Date().toISOString()
+  }));
+
+  try {
+    await supabaseRequest('/financial_xray_snapshots', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  } catch (err) {
+    console.warn('[DB Persistence] Aviso ao persistir financial_xray_snapshots:', err.message);
+  }
+}
+
+/**
+ * 11. Sincroniza Caixa de Aprovações e Insights Proativos (public.proactive_insights)
+ */
+export async function syncProactiveInsights(userId, insights = []) {
+  if (!userId) return;
+  const now = new Date().toISOString();
+  const items = Array.isArray(insights) ? insights : [];
+  if (items.length === 0) return;
+
+  const toInsert = items.map(ins => ({
+    user_id: String(userId),
+    type: String(ins.type || 'alert'),
+    priority: ins.priority || 'medium',
+    title: String(ins.title || '').slice(0, 300),
+    description: String(ins.description || '').slice(0, 1000),
+    impact_amount: round2(ins.impact_amount || ins.impactAmount || 0),
+    impact_period: ins.impact_period || ins.impactPeriod || 'monthly',
+    action_label: ins.action_label || ins.actionLabel || null,
+    action_payload: ins.action_payload || ins.actionPayload || {},
+    status: ins.status || 'pending',
+    created_at: ins.created_at || now,
+    resolved_at: ins.resolved_at || null
+  }));
+
+  try {
+    await supabaseRequest('/proactive_insights', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  } catch (err) {
+    console.warn('[DB Persistence] Aviso ao persistir proactive_insights:', err.message);
+  }
+}
+
+/**
+ * 12. Sincroniza Contas Recorrentes (public.recurring_bills)
+ */
+export async function syncRecurringBills(userId, bills = []) {
+  if (!userId) return;
+  const now = new Date().toISOString();
+  const items = Array.isArray(bills) ? bills : [];
+  if (items.length === 0) return;
+
+  const toInsert = items.map(b => ({
+    user_id: String(userId),
+    name: String(b.name || b.merchant || 'Conta').slice(0, 200),
+    clean_merchant_name: b.cleanMerchantName || null,
+    amount: round2(b.amount || 0),
+    due_day: Number(b.dueDay || b.day) || null,
+    category_name: b.categoryName || b.cat || 'Outros',
+    source: b.source || 'open_finance',
+    status: b.status || 'pending',
+    next_due_date: b.nextDueDate || null,
+    metadata: b.metadata || {},
+    updated_at: now
+  }));
+
+  try {
+    await supabaseRequest('/recurring_bills', {
+      method: 'POST',
+      body: JSON.stringify(toInsert)
+    });
+  } catch (err) {
+    console.warn('[DB Persistence] Aviso ao persistir recurring_bills:', err.message);
+  }
+}
+
+/**
+ * 13. Reconciliação Automática no Supabase via RPC (reconcile_internal_transfers)
+ */
+export async function reconcileInternalTransfersRpc(userId) {
+  if (!userId) return null;
+  try {
+    const res = await supabaseRequest('/rpc/reconcile_internal_transfers', {
+      method: 'POST',
+      body: JSON.stringify({ p_user_id: String(userId) })
+    });
+    if (res.ok) {
+      return await res.json();
+    }
+  } catch (err) {
+    // Falha silenciosa caso a function RPC ainda não tenha sido criada no Postgres
+  }
+  return null;
+}
+
+/**
+ * Reconcilia e recupera contas ativas (public.accounts) e lançamentos (public.transactions)
+ * que existam nas tabelas relacionais mas estejam ausentes do snapshot JSON (fiflow_stores).
+ */
+export async function reconcileStoreWithRelationalTables(userId, store) {
+  if (!userId || !store || typeof store !== 'object') return false;
+  let mutated = false;
+  store.accounts = Array.isArray(store.accounts) ? store.accounts : [];
+  store.transactions = Array.isArray(store.transactions) ? store.transactions : [];
+
+  const accRes = await supabaseRequest(
+    `/accounts?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=id,name,type,account_type,balance,credit_limit,is_active,item_id,pluggy_account_id,account_subtype`
+  );
+  const dbAccounts = accRes.ok ? (await accRes.json() || []) : [];
+  if (!Array.isArray(dbAccounts) || dbAccounts.length === 0) return false;
+
+  const storeAccById = new Map();
+  const storeAccByExtKey = new Map();
+  for (const a of store.accounts) {
+    if (!a || !a.id) continue;
+    storeAccById.set(String(a.id), a);
+    const extKey = a.pluggyAccountId || `local:${a.id}`;
+    storeAccByExtKey.set(extKey, a);
+  }
+
+  const storeAccIdByDbAccId = new Map();
+  for (const row of dbAccounts) {
+    const extKey = row.pluggy_account_id || `local:${row.id}`;
+    const derivedStoreId = extKey.startsWith('local:') ? extKey.slice(6) : extKey;
+    const existingAcc = storeAccByExtKey.get(extKey) || storeAccById.get(derivedStoreId);
+    if (existingAcc) {
+      storeAccIdByDbAccId.set(row.id, existingAcc.id);
+    } else {
+      const bankGuess = /inter/i.test(row.name || '') ? 'Banco Inter'
+        : /santander/i.test(row.name || '') ? 'Santander'
+        : /picpay/i.test(row.name || '') ? 'PicPay'
+        : /nubank/i.test(row.name || '') ? 'Nubank'
+        : /ita[uú]/i.test(row.name || '') ? 'Itaú'
+        : /bradesco/i.test(row.name || '') ? 'Bradesco'
+        : (row.name || 'Banco');
+      const colorGuess = /inter/i.test(bankGuess) ? '#FF7A00'
+        : /santander/i.test(bankGuess) ? '#EC0000'
+        : /picpay/i.test(bankGuess) ? '#11C76F'
+        : '#0C4F41';
+      const recoveredAcc = {
+        id: derivedStoreId,
+        name: row.name || 'Conta',
+        bank: bankGuess,
+        type: row.type === 'credit' ? 'credit' : row.type === 'savings' ? 'savings' : 'checking',
+        color: colorGuess,
+        initialBalance: 0,
+        creditLimit: Number(row.credit_limit) || 0,
+        openFinance: row.account_subtype !== 'MANUAL' && Boolean(row.item_id),
+        ...(row.item_id ? { itemId: row.item_id } : {}),
+        ...(row.pluggy_account_id && !row.pluggy_account_id.startsWith('local:') ? { pluggyAccountId: row.pluggy_account_id } : {})
+      };
+      store.accounts.push(recoveredAcc);
+      storeAccById.set(recoveredAcc.id, recoveredAcc);
+      storeAccByExtKey.set(extKey, recoveredAcc);
+      storeAccIdByDbAccId.set(row.id, recoveredAcc.id);
+      mutated = true;
+    }
+  }
+
+  // Auto-recuperação relacional apenas se o store estiver sem lançamentos
+  if (store.transactions.length === 0) {
+    const dbTxs = await fetchAllUserDbTransactions(userId);
+    if (Array.isArray(dbTxs) && dbTxs.length > 0) {
+    const existingTxExtKeys = new Set();
+    const existingTxIds = new Set();
+    for (const t of store.transactions) {
+      if (!t) continue;
+      if (t.id) existingTxIds.add(String(t.id));
+      const extKey = t.pluggyTransactionId || `local:${t.id || t.hash}`;
+      existingTxExtKeys.add(extKey);
+    }
+
+    const catRes = await supabaseRequest(
+      `/categories?user_id=eq.${encodeURIComponent(userId)}&select=id,name&limit=1000`
+    );
+    const catRows = catRes.ok ? (await catRes.json() || []) : [];
+    const catNameById = new Map((catRows || []).map(c => [c.id, c.name]));
+
+    for (const row of dbTxs) {
+      const extKey = row.pluggy_transaction_id || `local:${row.id}`;
+      const derivedId = extKey.startsWith('local:') ? extKey.slice(6) : String(row.id);
+      if (existingTxExtKeys.has(extKey) || existingTxIds.has(derivedId)) continue;
+      const targetAccId = storeAccIdByDbAccId.get(row.account_id) || (store.accounts[0]?.id || '');
+      if (!targetAccId) continue;
+      const dateStr = String(row.transaction_date || '').slice(0, 10);
+      if (!dateStr) continue;
+      const isPluggy = Boolean(row.pluggy_transaction_id && !row.pluggy_transaction_id.startsWith('local:'));
+      store.transactions.push({
+        id: derivedId,
+        accountId: targetAccId,
+        date: dateStr,
+        period: dateStr.slice(0, 7),
+        amount: round2(row.amount),
+        description: row.description || 'Lançamento',
+        cat: catNameById.get(row.category_id) || 'Outros',
+        isTransfer: Boolean(row.is_transfer),
+        isInvestment: Boolean(row.is_investment),
+        excludedFromAnalytics: false,
+        openFinance: isPluggy,
+        ...(isPluggy ? { pluggyTransactionId: row.pluggy_transaction_id } : {})
+      });
+      existingTxExtKeys.add(extKey);
+      existingTxIds.add(derivedId);
+      mutated = true;
+    }
+  }
+}
+
+  if (mutated) {
+    await saveUserStore(userId, store);
+  }
+  return mutated;
+}

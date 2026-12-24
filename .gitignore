@@ -1,7 +1,17 @@
-
-dist/
-node_modules/
-.wrangler/
-.dev.vars
-worker-configuration.d.ts
+# Sistema e ambiente
+.DS_Store
+**/.DS_Store
 .env
+**/.env
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+*.log
+
+# Dependências e saída de build
+node_modules/
+**/node_modules/
+FiFlow/main_files/public/
+.vercel/
+**/.vercel/

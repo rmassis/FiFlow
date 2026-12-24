@@ -1,0 +1,119 @@
+{
+  "version": 2,
+  "buildCommand": "node build-vercel.mjs",
+  "outputDirectory": "public",
+  "headers": [
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/assets/js/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/assets/css/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/assets/images/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/assets/webfonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=86400, stale-while-revalidate=604800"
+        }
+      ]
+    },
+    {
+      "source": "/(.*)\\.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/openfinance/store",
+      "destination": "/api/store"
+    },
+    {
+      "source": "/api/openfinance/sync",
+      "destination": "/api/sync"
+    },
+    {
+      "source": "/api/categories",
+      "destination": "/api/catalog?resource=categories"
+    },
+    {
+      "source": "/api/rules",
+      "destination": "/api/catalog?resource=rules"
+    },
+    {
+      "source": "/api/notifications",
+      "destination": "/api/settings?resource=notifications"
+    },
+    {
+      "source": "/api/pluggy/:action",
+      "destination": "/api/pluggy?action=:action"
+    },
+    {
+      "source": "/api/auth/:action",
+      "destination": "/api/auth?action=:action"
+    },
+    {
+      "source": "/api/transactions/:action",
+      "destination": "/api/transactions?action=:action"
+    },
+    {
+      "source": "/api/ai-config",
+      "destination": "/api/ai?action=config"
+    },
+    {
+      "source": "/api/ai/:action",
+      "destination": "/api/ai?action=:action"
+    },
+    {
+      "source": "/api/webhooks/:provider",
+      "destination": "/api/webhooks?provider=:provider"
+    },
+    {
+      "source": "/api/plans/:action",
+      "destination": "/api/plans?action=:action"
+    },
+    {
+      "source": "/api/referrals",
+      "destination": "/api/plans?scope=referrals"
+    },
+    {
+      "source": "/api/referrals/:action",
+      "destination": "/api/plans?scope=referrals&action=:action"
+    }
+  ]
+}

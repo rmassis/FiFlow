@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <title>FiFlow - Transações</title>
+  <link rel="stylesheet" href="./assets/css/slick.css" />
+  <link rel="stylesheet" href="./assets/css/aos.css" />
+  <link rel="stylesheet" href="./assets/css/flatpickr.min.css" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.27" />
+  <script src="./assets/js/fiflow-theme-privacy.js?v=2.40"></script>
+</head>
+
+<body>
+  <!-- layout start -->
+  <div class="layout-wrapper active w-full">
+    <div class="relative flex w-full">
+      <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE=" active" NAV_WALLET_ACTIVE="" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
+      <div class="body-wrapper fiflow-sticky-body flex-1 dark:bg-darkblack-500">
+
+        <!-- @include partials/header.html PAGE_TITLE="Transações" PAGE_SUBTITLE="Veja e organize seus lançamentos" HAS_HEADER_FILTERS="true" -->
+        <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
+          <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <!-- write your code here-->
+          <div class="fiflow-tx-layout">
+            <section class="fiflow-tx-main mb-6 min-w-0">
+              <!-- Linha de resumo do filtro aplicado (padrão de card KPI) -->
+              <div id="fiflow-tx-summary-row" class="mb-[24px] grid grid-cols-1 gap-[24px] lg:grid-cols-3">
+                <div class="fiflow-tx-kpi-card rounded-lg bg-white p-5 dark:bg-darkblack-600">
+                  <div class="fiflow-tx-kpi-head mb-5 flex items-center justify-between gap-2">
+                    <div class="flex items-center space-x-[7px]">
+                      <div class="icon shrink-0">
+                        <span>
+                          <img src="./assets/images/icons/total-savings.svg" alt="Soma filtrada" />
+                        </span>
+                      </div>
+                      <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Soma filtrada</span>
+                    </div>
+                    <div class="shrink-0">
+                      <span id="fiflow-tx-summary-sum-badge" style="white-space: nowrap;"
+                        class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Efetivados</span>
+                    </div>
+                  </div>
+                  <div class="flex items-end justify-between">
+                    <div class="flex-1">
+                      <p id="fiflow-tx-summary-sum" data-money="true"
+                        class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white">R$ 0,00</p>
+                      <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                        Saldo líquido dos lançamentos filtrados
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="fiflow-tx-kpi-card rounded-lg bg-white p-5 dark:bg-darkblack-600">
+                  <div class="fiflow-tx-kpi-head mb-5 flex items-center justify-between gap-2">
+                    <div class="flex items-center space-x-[7px]">
+                      <div class="icon shrink-0">
+                        <span>
+                          <img src="./assets/images/icons/total-earn.svg" alt="Quantidade de lançamentos" />
+                        </span>
+                      </div>
+                      <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Quantidade</span>
+                    </div>
+                    <div class="shrink-0">
+                      <span id="fiflow-tx-summary-count-badge" style="white-space: nowrap;"
+                        class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">0 itens</span>
+                    </div>
+                  </div>
+                  <div class="flex items-end justify-between">
+                    <div class="flex-1">
+                      <p id="fiflow-tx-summary-count"
+                        class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white">0</p>
+                      <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                        Lançamentos no recorte selecionado
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="fiflow-tx-kpi-card rounded-lg bg-white p-5 dark:bg-darkblack-600">
+                  <div class="fiflow-tx-kpi-head mb-5 flex items-center justify-between gap-2">
+                    <div class="flex items-center space-x-[7px]">
+                      <div class="icon shrink-0">
+                        <span>
+                          <img src="./assets/images/icons/total-spending.svg" alt="Média por lançamento" />
+                        </span>
+                      </div>
+                      <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Média por lançamento</span>
+                    </div>
+                    <div class="shrink-0">
+                      <span id="fiflow-tx-summary-avg-badge" style="white-space: nowrap;"
+                        class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Média</span>
+                    </div>
+                  </div>
+                  <div class="flex items-end justify-between">
+                    <div class="flex-1">
+                      <p id="fiflow-tx-summary-avg" data-money="true"
+                        class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white">R$ 0,00</p>
+                      <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                        Valor médio por movimentação filtrada
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!--list table-->
+              <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+                <div class="flex flex-col space-y-5">
+                  <div class="h-[56px] w-full rounded-lg border border-transparent bg-bgray-100 px-[18px] focus-within:border-success-300 dark:bg-darkblack-500">
+                    <div class="flex h-full w-full items-center space-x-[15px]">
+                      <span>
+                        <svg class="stroke-bgray-900 dark:stroke-white" width="21" height="22" viewBox="0 0 21 22"
+                          fill="none" xmlns="http://www.w3.org/2000/svg">
+                          <circle cx="9.80204" cy="10.6761" r="8.98856" stroke-width="1.5" stroke-linecap="round"
+                            stroke-linejoin="round" />
+                          <path d="M16.0537 17.3945L19.5777 20.9094" stroke-width="1.5" stroke-linecap="round"
+                            stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                      <label for="listSearch" class="w-full">
+                        <input type="text" id="listSearch"
+                          placeholder="Buscar por descrição, categoria ou instituição..."
+                          class="search-input w-full border-none bg-bgray-100 px-0 text-sm tracking-wide text-bgray-600 placeholder:text-sm placeholder:font-medium placeholder:text-bgray-500 focus:outline-none focus:ring-0 dark:bg-darkblack-500 dark:text-white" />
+                      </label>
+                    </div>
+                  </div>
+                  <!-- Barra de ações em lote -->
+                  <div id="fiflow-tx-batch-bar"
+                    class="hidden flex-col gap-3 rounded-lg border border-bgray-200 bg-bgray-50 px-4 py-3 dark:border-darkblack-400 dark:bg-darkblack-500 sm:flex-row sm:items-center sm:justify-between">
+                    <div class="flex flex-wrap items-center gap-3 text-sm">
+                      <span id="fiflow-tx-batch-count" class="font-bold text-bgray-900 dark:text-white">0 selecionados</span>
+                      <button type="button" id="fiflow-tx-batch-select-filtered" class="text-xs font-semibold text-success-300 hover:underline">Selecionar todos filtrados</button>
+                      <button type="button" id="fiflow-tx-batch-clear" class="text-xs font-semibold text-bgray-500 hover:underline dark:text-bgray-50">Limpar seleção</button>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button type="button" id="fiflow-tx-batch-recat"
+                        class="rounded-lg bg-success-300 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-success-400">
+                        Recategorizar
+                      </button>
+                      <button type="button" id="fiflow-tx-batch-transfer"
+                        class="rounded-lg border border-bgray-300 px-3.5 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-600">
+                        Marcar como transferência
+                      </button>
+                      <button type="button" id="fiflow-tx-batch-delete"
+                        class="rounded-lg border border-bgray-300 px-3.5 py-2 text-xs font-semibold text-error-300 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:hover:bg-darkblack-600">
+                        Excluir
+                      </button>
+                    </div>
+                  </div>
+                  <div class="table-content w-full overflow-x-auto">
+                    <table class="w-full">
+                      <tr class="border-b border-bgray-300 dark:border-darkblack-400">
+                        <td class="">
+                          <label class="text-center">
+                            <input type="checkbox" id="fiflow-tx-select-all" aria-label="Selecionar todas as transações"
+                              class="h-5 w-5 cursor-pointer rounded-full border border-bgray-400 text-success-300 focus:outline-none focus:ring-0 dark:border-darkblack-400 dark:bg-darkblack-600" />
+                          </label>
+                        </td>
+                        <td class="inline-block w-[250px] px-6 py-5 lg:w-auto xl:px-0">
+                          <div class="flex w-full items-center space-x-2.5">
+                            Descrição</span>
+                            <span>
+                              <svg width="14" height="15" viewBox="0 0 14 15" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path d="M10.332 1.31567V13.3157" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M5.66602 11.3157L3.66602 13.3157L1.66602 11.3157" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M3.66602 13.3157V1.31567" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M12.332 3.31567L10.332 1.31567L8.33203 3.31567" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </span>
+                          </div>
+                        </td>
+                        <td class="px-6 py-5 xl:px-0">
+                          <div class="flex w-full items-center space-x-2.5">
+                            <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Categoria</span>
+                            <span>
+                              <svg width="14" height="15" viewBox="0 0 14 15" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path d="M10.332 1.31567V13.3157" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M5.66602 11.3157L3.66602 13.3157L1.66602 11.3157" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M3.66602 13.3157V1.31567" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M12.332 3.31567L10.332 1.31567L8.33203 3.31567" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </span>
+                          </div>
+                        </td>
+                        <td class="px-6 py-5 xl:px-0">
+                          <div class="flex items-center space-x-2.5">
+                            Data</span>
+                            <span>
+                              <svg width="14" height="15" viewBox="0 0 14 15" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path d="M10.332 1.31567V13.3157" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M5.66602 11.3157L3.66602 13.3157L1.66602 11.3157" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M3.66602 13.3157V1.31567" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M12.332 3.31567L10.332 1.31567L8.33203 3.31567" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </span>
+                          </div>
+                        </td>
+                        <td class="w-[165px] px-6 py-5 xl:px-0">
+                          <div class="flex w-full items-center space-x-2.5">
+                            <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Valor</span>
+                            <span>
+                              <svg width="14" height="15" viewBox="0 0 14 15" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path d="M10.332 1.31567V13.3157" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M5.66602 11.3157L3.66602 13.3157L1.66602 11.3157" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M3.66602 13.3157V1.31567" stroke="#718096" stroke-width="1.5"
+                                  stroke-linecap="round" stroke-linejoin="round" />
+                                <path d="M12.332 3.31567L10.332 1.31567L8.33203 3.31567" stroke="#718096"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </span>
+                          </div>
+                        </td>
+                        <td class="px-6 py-5 text-right xl:px-0">
+                          <span class="text-base font-medium text-bgray-600 dark:text-bgray-50">Origem / Ações</span>
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colspan="6"
+                          class="py-12 px-4 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
+                          Nenhuma movimentação encontrada. Conecte sua conta via Open Finance para sincronizar seus
+                          dados.
+                        </td>
+                      </tr>
+                    </table>
+                  </div>
+                  <div class="pagination-content w-full">
+                    <div class="flex w-full items-center justify-center lg:justify-between">
+                      <div class="hidden items-center space-x-4 lg:flex">
+                        <span class="text-sm font-semibold text-bgray-600 dark:text-bgray-50">Mostrar resultados:</span>
+                        <div class="relative">
+                          <button onclick="dateFilterAction('#result-filter')" type="button"
+                            class="flex items-center space-x-6 rounded-lg border border-bgray-300 px-2.5 py-[14px] dark:border-darkblack-400">
+                            <span class="text-sm font-semibold text-bgray-900 dark:text-bgray-50">0</span>
+                            <span>
+                              <svg width="17" height="17" viewBox="0 0 17 17" fill="none"
+                                xmlns="http://www.w3.org/2000/svg">
+                                <path d="M4.03516 6.03271L8.03516 10.0327L12.0352 6.03271" stroke="#A0AEC0"
+                                  stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                              </svg>
+                            </span>
+                          </button>
+                          <div id="result-filter"
+                            class="absolute right-0 top-14 z-10 hidden w-full overflow-hidden rounded-lg bg-white shadow-lg">
+                            <ul>
+                              <li onclick="dateFilterAction('#result-filter')"
+                                class="text-bgray-90 cursor-pointer px-5 py-2 text-sm font-medium hover:bg-bgray-100">
+                                1
+                              </li>
+                              <li onclick="dateFilterAction('#result-filter')"
+                                class="cursor-pointer px-5 py-2 text-sm font-medium text-bgray-900 hover:bg-bgray-100">
+                                2
+                              </li>
+
+                              <li onclick="dateFilterAction('#result-filter')"
+                                class="cursor-pointer px-5 py-2 text-sm font-medium text-bgray-900 hover:bg-bgray-100">
+                                3
+                              </li>
+                            </ul>
+                          </div>
+                        </div>
+                      </div>
+                      <div class="flex items-center space-x-5 sm:space-x-[35px]">
+                        <button type="button" aria-label="Página anterior">
+                          <span>
+                            <svg width="21" height="21" viewBox="0 0 21 21" fill="none"
+                              xmlns="http://www.w3.org/2000/svg">
+                              <path d="M12.7217 5.03271L7.72168 10.0327L12.7217 15.0327" stroke="#A0AEC0"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </button>
+                        <div class="flex items-center">
+                          <button type="button"
+                            class="rounded-lg bg-success-50 px-4 py-1.5 text-xs font-bold text-success-300 dark:bg-darkblack-500 dark:text-bgray-50 lg:px-6 lg:py-2.5 lg:text-sm">
+                            1
+                          </button>
+                        </div>
+                        <button type="button" aria-label="Próxima página">
+                          <span>
+                            <svg width="21" height="21" viewBox="0 0 21 21" fill="none"
+                              xmlns="http://www.w3.org/2000/svg">
+                              <path d="M7.72168 5.03271L12.7217 10.0327L7.72168 15.0327" stroke="#A0AEC0"
+                                stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                            </svg>
+                          </span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+            <section class="fiflow-tx-ai-rail">
+              <div id="fiflow-ai-backdrop" class="fiflow-ai-backdrop" hidden></div>
+
+              <!-- Copiloto IA FiFlow Flutuante na página de Transações -->
+              <div id="fiflow-ai-chat-card"
+                class="fiflow-ai-card fiflow-ai-card--sticky w-full rounded-lg bg-white dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
+                <div class="fiflow-ai-header">
+                  <div class="fiflow-ai-brand">
+                    <div class="fiflow-ai-avatar" aria-hidden="true">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 3l1.9 4.7L18.5 9.5l-4.6 1.8L12 16l-1.9-4.7L5.5 9.5l4.6-1.8L12 3z" />
+                        <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+                      </svg>
+                    </div>
+                    <div class="fiflow-ai-title-wrap">
+                      <div class="fiflow-ai-title-row">
+                        <h3 class="fiflow-ai-title text-bgray-900 dark:text-white">Copiloto IA</h3>
+                        <span id="fiflow-ai-status-pill" class="fiflow-ai-status-pill" title="Conectado aos seus dados financeiros">
+                          <span class="fiflow-ai-status-dot"></span>
+                          Online
+                        </span>
+                      </div>
+                      <p class="fiflow-ai-subtitle">Análises visuais e tarefas</p>
+                    </div>
+                  </div>
+                  <div class="fiflow-ai-header-actions">
+                    <button type="button" id="fiflow-ai-expand-btn" class="fiflow-ai-clear-btn fiflow-ai-expand-btn" title="Expandir visualização" aria-label="Expandir visualização do Copiloto">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <polyline points="15 3 21 3 21 9" />
+                        <polyline points="9 21 3 21 3 15" />
+                        <line x1="21" y1="3" x2="14" y2="10" />
+                        <line x1="3" y1="21" x2="10" y2="14" />
+                      </svg>
+                    </button>
+                    <button type="button" id="fiflow-ai-clear-btn" class="fiflow-ai-clear-btn" title="Iniciar nova conversa">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                        <path d="M3 3v5h5" />
+                      </svg>
+                      <span>Nova</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Barra de Tecnologia: Seletor de Motor & Alternador Analítico / Agente -->
+                <div class="fiflow-ai-toolbar">
+                  <div class="fiflow-ai-model-wrap">
+                    <label for="fiflow-ai-model-select" class="sr-only">Motor de IA</label>
+                    <select id="fiflow-ai-model-select" class="fiflow-ai-model-select" title="Motor de processamento">
+                      <option value="fiflow-analytical">FiFlow Analítico</option>
+                    </select>
+                  </div>
+                  <div class="fiflow-ai-mode-switch" role="group" aria-label="Modo de operação">
+                    <button type="button" id="fiflow-ai-mode-analytical" class="fiflow-ai-mode-btn is-active" data-mode="analytical" title="Respostas visuais interativas">
+                      Analítico
+                    </button>
+                    <button type="button" id="fiflow-ai-mode-agent" class="fiflow-ai-mode-btn" data-mode="agent" title="Consultas SQL, regras automáticas e ações em lote">
+                      Agente
+                    </button>
+                  </div>
+                </div>
+
+                <div id="fiflow-ai-messages" class="fiflow-ai-messages" role="log" aria-live="polite"></div>
+
+                <div id="fiflow-ai-quick-chips" class="fiflow-ai-quick-chips"></div>
+
+                <div id="fiflow-ai-toast" class="fiflow-ai-toast" role="status" aria-live="polite" hidden></div>
+
+                <form id="fiflow-ai-form" class="fiflow-ai-composer">
+                  <div class="fiflow-ai-input-row">
+                    <textarea id="fiflow-ai-input" class="fiflow-ai-input" rows="1"
+                      aria-label="Pergunte ao Copiloto financeiro"
+                      placeholder="Pergunte aos seus dados ou peça um gráfico/tarefa..."></textarea>
+                    <button type="submit" id="fiflow-ai-send-btn" class="fiflow-ai-send-btn" title="Enviar mensagem" aria-label="Enviar mensagem ao Copiloto">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M22 2L11 13" />
+                        <path d="M22 2L15 22L11 13L2 9L22 2Z" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div id="fiflow-ai-context-bar" class="fiflow-ai-context-bar">
+                    <span>Conectado ao banco de dados</span>
+                    <span>Enter envia</span>
+                  </div>
+                </form>
+              </div>
+            </section>
+          </div>
+
+          <!-- Filtros Suspensos: Popover flutuante (Desktop) / Bottom Sheet (Celular) -->
+          <div id="fiflow-filters-backdrop" class="fiflow-filters-backdrop" hidden></div>
+          <div id="fiflow-filters-popover" data-fiflow-floating-filters="true" class="fiflow-filters-popover"
+            role="dialog" aria-modal="false" aria-labelledby="fiflow-filters-popover-title" hidden>
+            <div class="fiflow-filters-sheet-handle" aria-hidden="true"></div>
+            <div class="fiflow-filters-popover-header">
+              <div class="min-w-0">
+                <h3 id="fiflow-filters-popover-title" class="text-base font-bold text-bgray-900 dark:text-white">
+                  Filtros de transações
+                </h3>
+                <p id="fiflow-filters-popover-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
+                  Nenhum filtro ativo
+                </p>
+              </div>
+              <button type="button" id="fiflow-filters-close-btn" class="fiflow-filters-close-btn"
+                aria-label="Fechar filtros" title="Fechar filtros">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="fiflow-filters-popover-grid">
+              <!-- Período -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Período</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#date-filter-table')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todos os Períodos</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="date-filter-table"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-period="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos os Períodos
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Conta / Instituição -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Conta / Instituição</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#account-origin-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="account-origin-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todas as contas</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="account-origin-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Categoria -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Categoria</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#category-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todas as Categorias</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="category-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-cat="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todas as Categorias
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tipo -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Tipo</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#trans-filter-tb')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todas as Transações</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="trans-filter-tb"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-type="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todas as Transações
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Status -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Status</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#table-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-success-300">Status: Efetivado</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="table-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full overflow-hidden rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-status="efetivado"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Efetivado
+                      </li>
+                      <li data-status="previsto"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Previsto
+                      </li>
+                      <li data-status="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Faixa de valor -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Faixa de valor</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#amount-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todos os Valores</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="amount-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-amt="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos os Valores
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fiflow-filters-popover-footer">
+              <button type="button" id="fiflow-filters-clear-btn" class="fiflow-filters-clear-btn" disabled>
+                Limpar filtros
+              </button>
+              <button type="button" id="fiflow-filters-done-btn" class="fiflow-filters-done-btn">
+                Aplicar e fechar
+              </button>
+            </div>
+          </div>
+          <!-- write your code here-->
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <!--scripts -->
+  <script src="./assets/js/jquery-3.6.0.min.js"></script>
+  <script src="./assets/js/flatpickr.js"></script>
+  <script>
+    // min-calender
+    $("#min-calender").flatpickr({
+      enableTime: true,
+      dateFormat: "Y-m-d H:i",
+      inline: true,
+      locale: window.FiFlowFlatpickrLocalePt || "default",
+    });
+  </script>
+
+  <script src="./assets/js/main.js?v=2.40"></script>
+  <script src="./assets/js/supabase.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-ai-chat.js?v=2.40"></script>
+</body>
+
+</html>

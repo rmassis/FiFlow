@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /home.html
+Allow: /privacy-policy.html
+Disallow: /api/
+Disallow: /checkout
+Disallow: /checkout.html
+Disallow: /signin.html
+Disallow: /signup.html

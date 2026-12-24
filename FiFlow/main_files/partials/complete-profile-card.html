@@ -1,0 +1,33 @@
+              <div id="fiflow-complete-profile-card" class="px-8 hidden">
+                <div class="rounded-xl bg-bgray-200 p-7 dark:bg-darkblack-500">
+                  <div class="flex flex-row items-center space-x-6 md:flex-col md:space-x-0 2xl:flex-row 2xl:space-x-6">
+                    <div class="progess-bar mb-0 flex justify-center md:mb-[13px] xl:mb-0">
+                      <div class="bonus-per relative">
+                        <div class="bonus-outer">
+                          <div class="bonus-inner">
+                            <div class="number">
+                              <span id="fiflow-complete-profile-pct" class="text-sm font-medium text-bgray-900">0%</span>
+                            </div>
+                          </div>
+                        </div>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="80px" height="80px">
+                          <circle id="fiflow-complete-profile-circle" style="
+                                stroke-dashoffset: calc(215 - 215 * (64 / 100));
+                              " cx="40" cy="40" r="35" stroke-linecap="round" />
+                        </svg>
+                      </div>
+                    </div>
+                    <div class="flex flex-col items-start md:items-center xl:items-start">
+                      <h4 class="text-base font-bold text-bgray-900 dark:text-white">
+                        Completar Perfil
+                      </h4>
+                      <span id="fiflow-complete-profile-desc" class="text-xs font-medium text-bgray-700 dark:text-darkblack-300">Complete seu perfil para
+                        liberar todos os recursos</span>
+                    </div>
+                  </div>
+                  <button type="button" id="fiflow-complete-profile-btn"
+                    class="mt-4 hidden w-full rounded-lg bg-success-300 py-3 text-xs font-bold text-white transition-all hover:bg-success-400">
+                    Verificar identidade
+                  </button>
+                </div>
+              </div>

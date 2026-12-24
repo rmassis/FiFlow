@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport"
+    content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, minimum-scale=1.0" />
+  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
+  <title>FiFlow - Minha Carteira</title>
+  <link rel="stylesheet" href="./assets/css/slick.css" />
+  <link rel="stylesheet" href="./assets/css/aos.css" />
+  <link rel="stylesheet" href="./assets/css/output.css" />
+  <link rel="stylesheet" href="./assets/css/style.css?v=2.27" />
+  <script src="./assets/js/fiflow-theme-privacy.js?v=2.40"></script>
+</head>
+
+<body>
+  <!-- layout start -->
+  <div class="layout-wrapper active w-full">
+    <div class="relative flex w-full">
+      <!-- @include partials/sidebar.html NAV_INDEX_ACTIVE="" NAV_TRANSACTION_ACTIVE="" NAV_WALLET_ACTIVE=" active" NAV_CALENDER_ACTIVE="" NAV_BILLS_ACTIVE="" NAV_BUDGETS_ACTIVE="" NAV_CATEGORIES_ACTIVE="" NAV_INTEGRATIONS_ACTIVE="" NAV_SETTINGS_ACTIVE="" -->
+      <div class="body-wrapper flex-1 overflow-x-hidden dark:bg-darkblack-500">
+
+        <!-- @include partials/header.html PAGE_TITLE="Minha Carteira" PAGE_SUBTITLE="Onde está o seu dinheiro hoje" HAS_HEADER_FILTERS="true" -->
+        <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
+          <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <!-- write your code here-->
+          <!-- Barra de ações e status da Carteira -->
+          <div id="fiflow-wallet-page-header"
+            class="mb-6 flex flex-col gap-3 rounded-2xl border border-bgray-200 bg-white px-6 py-4 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600 lg:flex-row lg:items-center lg:justify-between">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span id="fiflow-wallet-conn-badge"
+                class="rounded-full bg-success-50 px-3 py-1 text-xs font-bold text-success-300 dark:bg-success-300/10">0 bancos conectados</span>
+              <span id="fiflow-wallet-acc-badge"
+                class="rounded-full bg-bgray-100 px-3 py-1 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">0 contas • 0 lançamentos</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" id="fiflowWalletExpenseBtn"
+                class="flex items-center gap-2 whitespace-nowrap rounded-xl border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                <span>Registrar despesa</span>
+              </button>
+              <button type="button" id="fiflowWalletIncomeBtn"
+                class="flex items-center gap-2 whitespace-nowrap rounded-xl bg-success-300 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-success-400">
+                <span>Nova receita</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Barra de abas internas da Carteira (Contas, Cartões e faturas, Parcelamentos) -->
+          <div class="mb-[24px] w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div class="flex flex-wrap items-center gap-3">
+              <button type="button" id="fiflow-wallet-tab-overview"
+                class="rounded-lg bg-success-300 px-5 py-2.5 text-sm font-bold text-white transition">
+                Contas e lançamentos
+              </button>
+              <button type="button" id="fiflow-wallet-tab-cards"
+                class="rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                Cartões e faturas
+              </button>
+              <button type="button" id="fiflow-wallet-tab-installments"
+                class="rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                Parcelamentos
+              </button>
+            </div>
+          </div>
+
+          <!-- Painel 1: Contas e lançamentos -->
+          <div id="fiflow-wallet-panel-overview">
+          <!-- Linha de 3 cards KPI no padrão do Painel -->
+          <div id="fiflow-wallet-kpi-row" class="mb-[24px] grid grid-cols-1 gap-[24px] lg:grid-cols-3">
+            <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+              <div class="mb-5 flex items-center justify-between">
+                <div class="flex items-center space-x-[7px]">
+                  <div class="icon">
+                    <span>
+                      <img src="./assets/images/icons/total-savings.svg" alt="Patrimônio líquido" />
+                    </span>
+                  </div>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Patrimônio
+                    líquido</span>
+                </div>
+                <div>
+                  <span id="fiflow-kpi-networth-badge"
+                    class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">0
+                    contas</span>
+                </div>
+              </div>
+              <div class="flex items-end justify-between">
+                <div class="flex-1">
+                  <p id="fiflow-kpi-networth-val"
+                    class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                  <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                    Saldo disponível menos faturas abertas
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+              <div class="mb-5 flex items-center justify-between">
+                <div class="flex items-center space-x-[7px]">
+                  <div class="icon">
+                    <span>
+                      <img src="./assets/images/icons/total-earn.svg" alt="Disponível em contas" />
+                    </span>
+                  </div>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Disponível em
+                    contas</span>
+                </div>
+                <div>
+                  <span id="fiflow-kpi-available-badge"
+                    class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">0
+                    contas</span>
+                </div>
+              </div>
+              <div class="flex items-end justify-between">
+                <div class="flex-1">
+                  <p id="fiflow-kpi-available-val"
+                    class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                  <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                    Soma dos saldos em contas bancárias
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+              <div class="mb-5 flex items-center justify-between">
+                <div class="flex items-center space-x-[7px]">
+                  <div class="icon">
+                    <span>
+                      <img src="./assets/images/icons/total-spending.svg" alt="Faturas abertas" />
+                    </span>
+                  </div>
+                  <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Faturas
+                    abertas</span>
+                </div>
+                <div>
+                  <span id="fiflow-kpi-bills-badge"
+                    class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">0
+                    cartões</span>
+                </div>
+              </div>
+              <div class="flex items-end justify-between">
+                <div class="flex-1">
+                  <p id="fiflow-kpi-bills-val" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">
+                    R$ 0,00</p>
+                  <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">
+                    Total em aberto nos cartões de crédito
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Corpo principal: Painel lateral de Contas/Faturas + Tabela de Lançamentos do Item Selecionado -->
+          <div class="2xl:flex 2xl:space-x-[24px]">
+            <!-- Painel lateral -->
+            <div class="mb-6 w-full space-y-6 2xl:mb-0 2xl:w-[424px] shrink-0">
+              <!-- Card de lista: Contas e cartões -->
+              <div class="w-full rounded-lg bg-white p-6 dark:bg-darkblack-600">
+                <div
+                  class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                  <div>
+                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Contas e cartões</h3>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Clique em um item para filtrar os lançamentos
+                    </p>
+                  </div>
+                  <span id="fiflow-wallet-list-count"
+                    class="rounded-full bg-bgray-100 px-2.5 py-0.5 text-xs font-semibold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50">0
+                    itens</span>
+                </div>
+                <div id="fiflow-wallet-accounts-list" class="space-y-3">
+                  <p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Carregando contas e cartões...
+                  </p>
+                </div>
+              </div>
+
+              <!-- Card de lista: Faturas nos próximos 30 dias -->
+              <div class="w-full rounded-lg bg-white p-6 dark:bg-darkblack-600">
+                <div
+                  class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                  <div>
+                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Faturas nos próximos 30 dias</h3>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Cartões com vencimento informado</p>
+                  </div>
+                  <span id="fiflow-upcoming-bills-badge"
+                    class="rounded-full bg-success-50 px-2.5 py-0.5 text-xs font-bold text-success-300 dark:bg-success-300/10">0</span>
+                </div>
+                <div id="fiflow-upcoming-bills-list" class="space-y-2.5">
+                  <p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma fatura prevista para os
+                    próximos 30 dias. Conecte seu cartão em Open Finance ou cadastre em Contas a pagar.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Card de tabela: Lançamentos só do item selecionado (padrão de Transações) -->
+            <div class="min-w-0 flex-1">
+              <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+                <div
+                  class="mb-5 flex flex-col gap-2 border-b border-bgray-200 pb-4 dark:border-darkblack-400 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 id="fiflow-wallet-selected-account-title"
+                      class="text-xl font-bold text-bgray-900 dark:text-white">
+                      Lançamentos do item selecionado
+                    </h3>
+                    <p id="fiflow-wallet-selected-account-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
+                      Selecione uma conta ou cartão ao lado para visualizar os lançamentos.
+                    </p>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 shrink-0">
+                    <button type="button" id="fiflowWalletEditInitialBalanceBtn"
+                      class="hidden shrink-0 rounded-lg border border-bgray-300 px-3.5 py-2 text-xs font-semibold text-bgray-900 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                      Editar saldo inicial
+                    </button>
+                    <button type="button" id="fiflowWalletDeleteManualAccountBtn"
+                      class="hidden shrink-0 rounded-lg border border-error-200 px-3.5 py-2 text-xs font-semibold text-error-300 transition hover:bg-error-50 dark:border-error-300/30 dark:hover:bg-error-500/10">
+                      Excluir conta manual
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex flex-col space-y-4">
+                  <div class="table-content w-full overflow-x-auto">
+                    <table class="w-full">
+                      <thead>
+                        <tr class="border-b border-bgray-200 dark:border-darkblack-400">
+                          <th class="py-3 pr-3 text-left text-xs font-bold uppercase tracking-wider text-bgray-500 dark:text-bgray-50">Descrição</th>
+                          <th class="px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-bgray-500 dark:text-bgray-50">Categoria</th>
+                          <th class="px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-bgray-500 dark:text-bgray-50 whitespace-nowrap">Data</th>
+                          <th class="py-3 pl-3 text-right text-xs font-bold uppercase tracking-wider text-bgray-500 dark:text-bgray-50 whitespace-nowrap">Valor</th>
+                        </tr>
+                      </thead>
+                      <tbody id="fiflow-wallet-recent-tbody">
+                        <tr>
+                          <td colspan="4"
+                            class="py-10 px-4 text-center text-sm font-medium text-bgray-500 dark:text-bgray-50">
+                            Nenhuma movimentação encontrada para os filtros selecionados.
+                          </td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div class="flex items-center justify-between border-t border-bgray-100 pt-3 dark:border-darkblack-400">
+                    <span id="fiflow-wallet-recent-count" class="text-xs font-medium text-bgray-500 dark:text-bgray-50">Mostrando últimos lançamentos</span>
+                    <a href="transaction.html"
+                      class="inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-bold text-success-300 hover:underline">
+                      <span>Ver todos em Transações</span>
+                      <span aria-hidden="true">&rarr;</span>
+                    </a>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          </div>
+          <!-- Fim Painel 1: Contas e lançamentos -->
+
+          <!-- Painel 2: Cartões e faturas -->
+          <div id="fiflow-wallet-panel-cards" class="hidden space-y-6">
+            <div id="fiflow-cards-detail-grid" class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
+              <div class="col-span-full rounded-lg bg-white p-8 text-center text-sm text-bgray-500 dark:bg-darkblack-600 dark:text-bgray-50">
+                Carregando cartões de crédito...
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 gap-6 xl:grid-cols-12">
+              <div class="rounded-lg bg-white p-6 dark:bg-darkblack-600 xl:col-span-5">
+                <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                  <div>
+                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Evolução mensal das faturas</h3>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Últimos 6 ciclos por cartão ou consolidado</p>
+                  </div>
+                </div>
+                <div class="relative h-[260px] w-full">
+                  <canvas id="fiflowCardsEvolutionChart"></canvas>
+                </div>
+              </div>
+
+              <div class="rounded-lg bg-white p-6 dark:bg-darkblack-600 xl:col-span-7">
+                <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                  <div>
+                    <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Histórico de faturas</h3>
+                    <p class="text-xs text-bgray-500 dark:text-bgray-50">Clique em uma fatura para ver os lançamentos do ciclo</p>
+                  </div>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left">
+                    <thead>
+                      <tr class="border-b border-bgray-200 text-xs font-bold text-bgray-600 dark:border-darkblack-400 dark:text-bgray-50">
+                        <th class="py-3 pr-3">Cartão</th>
+                        <th class="px-3 py-3">Ciclo</th>
+                        <th class="px-3 py-3">Vencimento</th>
+                        <th class="px-3 py-3">Status</th>
+                        <th class="py-3 pl-3 text-right">Valor</th>
+                      </tr>
+                    </thead>
+                    <tbody id="fiflow-cards-bills-history-tbody">
+                      <tr>
+                        <td colspan="5" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-50">Carregando histórico de faturas...</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Painel 3: Parcelamentos -->
+          <div id="fiflow-wallet-panel-installments" class="hidden space-y-6">
+            <div class="grid grid-cols-1 gap-[24px] lg:grid-cols-3">
+              <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+                <div class="mb-5 flex items-center justify-between">
+                  <div class="flex items-center space-x-[7px]">
+                    <div class="icon">
+                      <span>
+                        <img src="./assets/images/icons/total-spending.svg" alt="Saldo parcelado restante" />
+                      </span>
+                    </div>
+                    <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Saldo parcelado</span>
+                  </div>
+                  <div>
+                    <span class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Futuro</span>
+                  </div>
+                </div>
+                <div class="flex items-end justify-between">
+                  <div class="flex-1">
+                    <p id="fiflow-inst-kpi-remaining" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Total de parcelas ainda não liquidadas</p>
+                  </div>
+                </div>
+              </div>
+              <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+                <div class="mb-5 flex items-center justify-between">
+                  <div class="flex items-center space-x-[7px]">
+                    <div class="icon">
+                      <span>
+                        <img src="./assets/images/icons/total-earn.svg" alt="Próximo mês" />
+                      </span>
+                    </div>
+                    <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Próximo mês</span>
+                  </div>
+                  <div>
+                    <span id="fiflow-inst-kpi-pct-badge" class="rounded bg-success-50 px-2 py-0.5 text-xs font-bold text-success-300 dark:bg-success-300/10">--% da renda</span>
+                  </div>
+                </div>
+                <div class="flex items-end justify-between">
+                  <div class="flex-1">
+                    <p id="fiflow-inst-kpi-next-month" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">R$ 0,00</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Comprometimento previsto em parcelas</p>
+                  </div>
+                </div>
+              </div>
+              <div class="rounded-lg bg-white p-5 dark:bg-darkblack-600">
+                <div class="mb-5 flex items-center justify-between">
+                  <div class="flex items-center space-x-[7px]">
+                    <div class="icon">
+                      <span>
+                        <img src="./assets/images/icons/total-savings.svg" alt="Previsão de quitação" />
+                      </span>
+                    </div>
+                    <span class="kpi-card-title text-lg font-semibold text-bgray-900 dark:text-white">Quitação final</span>
+                  </div>
+                  <div>
+                    <span class="rounded bg-bgray-100 px-2 py-0.5 text-xs font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">Ciclo final</span>
+                  </div>
+                </div>
+                <div class="flex items-end justify-between">
+                  <div class="flex-1">
+                    <p id="fiflow-inst-kpi-end-month" class="text-3xl font-bold leading-[48px] text-bgray-900 dark:text-white">--</p>
+                    <p class="text-sm font-medium text-bgray-600 dark:text-bgray-50">Último mês com parcela ativa</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-white p-6 dark:bg-darkblack-600">
+              <div class="mb-4 flex items-center justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                <div>
+                  <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Comprometimento mensal (próximos 6 meses)</h3>
+                  <p class="text-xs text-bgray-500 dark:text-bgray-50">Veja quando as parcelas encerram e liberam espaço no orçamento</p>
+                </div>
+              </div>
+              <div class="relative h-[240px] w-full">
+                <canvas id="fiflowInstallmentsChart"></canvas>
+              </div>
+            </div>
+
+            <div class="rounded-lg bg-white p-6 dark:bg-darkblack-600">
+              <div class="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+                <div>
+                  <h3 class="text-lg font-bold text-bgray-900 dark:text-white">Compras parceladas ativas</h3>
+                  <p class="text-xs text-bgray-500 dark:text-bgray-50">Parcelamentos cadastrados e detectados automaticamente nas faturas</p>
+                </div>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left">
+                  <thead>
+                    <tr class="border-b border-bgray-200 text-xs font-bold text-bgray-600 dark:border-darkblack-400 dark:text-bgray-50">
+                      <th class="py-3 pr-3">Estabelecimento</th>
+                      <th class="px-3 py-3">Cartão</th>
+                      <th class="px-3 py-3">Progresso</th>
+                      <th class="px-3 py-3 text-right">Parcela</th>
+                      <th class="px-3 py-3 text-right">Saldo restante</th>
+                      <th class="py-3 pl-3 text-right">Conclusão</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fiflow-installments-tbody">
+                    <tr>
+                      <td colspan="6" class="py-8 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhum parcelamento ativo identificado.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <!-- Filtros Suspensos: Popover flutuante (Desktop) / Bottom Sheet (Celular) -->
+          <div id="fiflow-filters-backdrop" class="fiflow-filters-backdrop" hidden></div>
+          <div id="fiflow-filters-popover" data-fiflow-floating-filters="true" class="fiflow-filters-popover"
+            role="dialog" aria-modal="false" aria-labelledby="fiflow-filters-popover-title" hidden>
+            <div class="fiflow-filters-sheet-handle" aria-hidden="true"></div>
+            <div class="fiflow-filters-popover-header">
+              <div class="min-w-0">
+                <h3 id="fiflow-filters-popover-title" class="text-base font-bold text-bgray-900 dark:text-white">
+                  Filtros da carteira
+                </h3>
+                <p id="fiflow-filters-popover-meta" class="text-xs text-bgray-500 dark:text-bgray-50">
+                  Nenhum filtro ativo
+                </p>
+              </div>
+              <button type="button" id="fiflow-filters-close-btn" class="fiflow-filters-close-btn"
+                aria-label="Fechar filtros" title="Fechar filtros">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6L6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="fiflow-filters-popover-grid">
+              <!-- Período -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Período</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#date-filter-table')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todos os Períodos</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="date-filter-table"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-period="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos os Períodos
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Conta / Cartão -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Conta / Cartão</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#account-origin-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span id="account-origin-label" class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todas as contas e cartões</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="account-origin-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400"></ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Categoria -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Categoria</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#category-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todas as Categorias</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="category-filter"
+                    class="fiflow-filter-dropdown absolute left-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-cat="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todas as Categorias
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Tipo -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Tipo</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#trans-filter-tb')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50">Todas as Transações</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="trans-filter-tb"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500"
+                    style="max-height: 260px; overflow-y: auto;">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-type="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todas as Transações
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Status -->
+              <div class="w-full">
+                <p class="mb-1.5 text-sm font-bold text-bgray-900 dark:text-white">Status</p>
+                <div class="relative w-full">
+                  <button onclick="event.stopPropagation(); dateFilterAction('#table-filter')" type="button"
+                    class="fiflow-filter-select-btn relative flex w-full items-center justify-between rounded-lg bg-bgray-100 px-4 dark:bg-darkblack-500">
+                    <span class="truncate text-sm font-medium text-success-300">Status: Efetivado</span>
+                    <span class="ml-2 shrink-0">
+                      <svg width="20" height="20" viewBox="0 0 21 21" fill="none" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M5.58203 8.3186L10.582 13.3186L15.582 8.3186" stroke="#A0AEC0" stroke-width="2"
+                          stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </span>
+                  </button>
+                  <div id="table-filter"
+                    class="fiflow-filter-dropdown absolute right-0 top-14 z-30 hidden w-full overflow-hidden rounded-lg border border-bgray-200 bg-white shadow-xl dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <ul class="divide-y divide-bgray-100 dark:divide-darkblack-400">
+                      <li data-status="efetivado"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Efetivado
+                      </li>
+                      <li data-status="previsto"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Previsto
+                      </li>
+                      <li data-status="all"
+                        class="cursor-pointer px-4 py-2.5 text-sm font-semibold text-bgray-900 hover:bg-bgray-100 dark:text-white hover:dark:bg-darkblack-600">
+                        Todos
+                      </li>
+                    </ul>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="fiflow-filters-popover-footer">
+              <button type="button" id="fiflow-filters-clear-btn" class="fiflow-filters-clear-btn" disabled>
+                Limpar filtros
+              </button>
+              <button type="button" id="fiflow-filters-done-btn" class="fiflow-filters-done-btn">
+                Aplicar e fechar
+              </button>
+            </div>
+          </div>
+          <!-- write your code here-->
+        </main>
+      </div>
+    </div>
+  </div>
+  <!-- layout end -->
+
+  <!-- Modal: Editar saldo inicial de conta manual -->
+  <div id="fiflowManualBalanceModal"
+    class="fixed inset-0 z-50 hidden items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+    <div
+      class="w-full max-w-md rounded-2xl border border-bgray-200 bg-white p-6 shadow-2xl dark:border-darkblack-400 dark:bg-darkblack-600">
+      <div class="mb-4 flex items-start justify-between border-b border-bgray-200 pb-3 dark:border-darkblack-400">
+        <div>
+          <h3 id="fiflowManualBalanceModalTitle" class="text-lg font-bold text-bgray-900 dark:text-white">Editar saldo inicial</h3>
+          <p id="fiflowManualBalanceAccountName" class="mt-0.5 text-xs text-bgray-500 dark:text-bgray-50">Conta manual</p>
+        </div>
+        <button type="button" id="fiflowManualBalanceClose"
+          class="flex h-8 w-8 items-center justify-center rounded-lg bg-bgray-100 text-base font-bold text-bgray-700 hover:bg-bgray-200 dark:bg-darkblack-500 dark:text-white"
+          title="Fechar">×</button>
+      </div>
+      <form id="fiflowManualBalanceForm" class="space-y-4">
+        <div>
+          <label for="fiflowManualBalanceInput"
+            class="mb-1.5 block text-sm font-semibold text-bgray-700 dark:text-bgray-50">Saldo inicial (R$)</label>
+          <input type="text" id="fiflowManualBalanceInput" placeholder="0,00"
+            class="h-12 w-full rounded-lg border border-bgray-200 bg-bgray-50 px-4 text-base font-bold text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
+          <p class="mt-1.5 text-xs text-bgray-500 dark:text-bgray-50">
+            Valor de partida antes dos lançamentos manuais e extratos importados nesta conta.
+          </p>
+        </div>
+        <div class="flex justify-end gap-3 pt-2">
+          <button type="button" id="fiflowManualBalanceCancel"
+            class="rounded-lg border border-bgray-300 px-4 py-2.5 text-sm font-semibold text-bgray-700 hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+            Cancelar
+          </button>
+          <button type="submit" id="fiflowManualBalanceSave"
+            class="rounded-lg bg-success-300 px-5 py-2.5 text-sm font-bold text-white transition hover:bg-success-400">
+            Salvar saldo inicial
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!--scripts -->
+  <script src="./assets/js/jquery-3.6.0.min.js"></script>
+  <script src="./assets/js/aos.js"></script>
+  <script src="./assets/js/slick.min.js"></script>
+  <script>
+    AOS.init();
+  </script>
+  <script src="./assets/js/main.js?v=2.40"></script>
+  <script src="./assets/js/chart.js"></script>
+  <script src="./assets/js/quill.min.js"></script>
+  <script src="./assets/js/supabase.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-ai-chat.js?v=2.40"></script>
+</body>
+
+</html>

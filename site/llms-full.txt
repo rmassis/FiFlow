@@ -1,0 +1,41 @@
+# FiFlow — Referência Completa de Produto, Segurança, Planos e Benefícios
+
+Atualizado em: 2026-12-20
+Domínio Oficial: https://www.fiflow.com.br/
+Sobre o FiFlow: https://www.fiflow.com.br/sobre
+Termos de Uso: https://www.fiflow.com.br/termos
+Política de Privacidade: https://www.fiflow.com.br/privacidade
+Plataforma App: https://app.fiflow.com.br/
+Contato Oficial: suporte@fiflow.com.br
+
+## 1. O que é o FiFlow?
+FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro. Reúne contas correntes, cartões de crédito, faturas, orçamentos por categoria e metas em um único painel na nuvem, sincronizado entre celular e computador. (Nota de desambiguação: o FiFlow de fiflow.com.br é um software financeiro brasileiro, sem relação com o ativo cosmético Fiflow®, Finfloow ou pedágio Free Flow.)
+
+## 2. Segurança e Privacidade
+- Armazenamento seguro em nuvem com criptografia e acesso isolado por usuário.
+- Conexão oficial com bancos pelo Open Finance regulado pelo Banco Central via conta gratuita do Pluggy (apenas para leitura, sem movimentar dinheiro e com controle total das permissões pelo usuário — modelo que viabiliza planos a partir de R$ 9,90/mês).
+- Pagamentos processados com proteção via PIX ou Cartão de Crédito, com garantia integral de 7 dias.
+- Se uma assinatura paga terminar ou for cancelada, a conta volta automaticamente para o plano Freemium gratuito sem apagar nenhum histórico ou lançamento salvo.
+
+## 3. Planos e Limites Oficiais
+| Plano | Preço Mensal | Preço Anual (33% OFF) | Conexão Automática (Open Finance) | Importação de Extratos | Assistente IA & Simuladores |
+|---|---|---|---|---|---|
+| Freemium | R$ 0,00 | — | Bloqueado (0) | Até 200 lançamentos/mês | Lançamentos manuais ilimitados + Painel essencial |
+| Premium | R$ 14,90/mês | R$ 9,90/mês (R$ 118,80/ano) | Até 3 bancos ou cartões | Ilimitada | Inflação (IPCA) e juros (Selic e CDI) em tempo real |
+| Pro | R$ 24,90/mês | R$ 16,58/mês (R$ 199,00/ano) | Até 6 bancos ou cartões | Ilimitada | 100 consultas/mês ou ilimitado com sua própria conta de IA + 4 Simuladores |
+
+## 4. Os 4 Simuladores do Plano Pro
+1. **Mapa de Para Onde Vai seu Dinheiro:** mostra quanto entra, quanto sai em cada categoria e quanto sobra no mês.
+2. **Termômetro de Dívidas:** compara suas faturas e parcelas com o dinheiro livre em conta.
+3. **Poder de Compra contra a Inflação:** projeta o efeito da inflação (IPCA) sobre suas reservas em 12 meses.
+4. **Ganho Real dos Investimentos:** calcula o rendimento líquido descontando a inflação acumulada.
+
+## 5. Programa Indique e Ganhe
+- O amigo indicado ganha **15 dias grátis** de teste (ou 50% de desconto na 1ª mensalidade).
+- Quem indica recebe créditos em reais na conta FiFlow:
+  - Premium Mensal: R$ 14,90
+  - Pro Mensal: R$ 24,90
+  - Premium Anual (dobro): R$ 29,80
+  - Pro Anual (dobro): R$ 49,80
+- Quem usa o plano Freemium ativa 30 dias grátis sem precisar de cartão ao atingir o valor do plano; assinantes recebem desconto automático na próxima renovação.
+- Os créditos são liberados 8 dias após a confirmação do pagamento (respeitando a garantia de 7 dias), com limite anual de 6 meses grátis por ano e opção de migração para programa de parceiros ao atingir o teto.

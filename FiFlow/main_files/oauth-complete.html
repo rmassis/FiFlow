@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-fiflow-version="3">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FiFlow — Autorização Open Finance</title>
+  <link rel="icon" href="./icons/icon-192.png" type="image/png">
+  <style>
+    :root {
+      --fi-ink: #12211C;
+      --fi-text-2: #5C6E66;
+      --fi-text-3: #8A9A93;
+      --fi-line: #E3EAE5;
+      --fi-line-strong: #D3DFD8;
+      --fi-surface: #FFFFFF;
+      --fi-surface-2: #F6F9F7;
+      --fi-green: #0C4F41;
+      --fi-green-bg: #E3EEE8;
+      --bg: #F6FAF7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+      background:
+        radial-gradient(ellipse 65% 55% at 10% 0%, rgba(63, 191, 160, 0.12), transparent 70%),
+        radial-gradient(ellipse 55% 50% at 95% 100%, rgba(12, 79, 65, 0.08), transparent 70%),
+        var(--bg);
+      color: var(--fi-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .card {
+      background: var(--fi-surface);
+      border: 1px solid var(--fi-line);
+      border-radius: 16px;
+      width: 100%;
+      max-width: 396px;
+      box-shadow:
+        0 1px 2px rgba(18, 33, 28, 0.04),
+        0 16px 40px rgba(18, 33, 28, 0.08);
+      overflow: hidden;
+    }
+    .card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 16px 20px;
+      border-bottom: 1px solid var(--fi-line);
+      background: var(--fi-surface);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .brand-logo {
+      width: 32px;
+      height: 32px;
+      border-radius: 8px;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .brand-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .brand-name {
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--fi-ink);
+      line-height: 1.15;
+    }
+    .brand-sub {
+      font-size: 8.5px;
+      font-weight: 750;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--fi-text-2);
+      margin-top: 2px;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 9px;
+      border-radius: 999px;
+      background: var(--fi-green-bg);
+      color: var(--fi-green);
+      font-size: 11px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .card-body {
+      padding: 28px 24px 24px;
+      text-align: center;
+    }
+    .status-icon {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: var(--fi-green-bg);
+      color: var(--fi-green);
+      display: grid;
+      place-items: center;
+      margin: 0 auto 16px;
+    }
+    .spinner-ring {
+      width: 24px;
+      height: 24px;
+      border: 2.5px solid rgba(12, 79, 65, 0.22);
+      border-top-color: var(--fi-green);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    h1 {
+      font-size: 17px;
+      font-weight: 750;
+      color: var(--fi-ink);
+      margin-bottom: 8px;
+      letter-spacing: -0.015em;
+    }
+    p {
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--fi-text-2);
+      margin-bottom: 20px;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      height: 36px;
+      padding: 0 18px;
+      background: var(--fi-green);
+      color: #FFFFFF;
+      border: 1px solid var(--fi-green);
+      border-radius: 10px;
+      font-weight: 650;
+      font-size: 12.5px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn:hover {
+      background: #083A30;
+    }
+    .card-foot {
+      padding: 11px 20px;
+      background: var(--fi-surface-2);
+      border-top: 1px solid var(--fi-line);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--fi-text-3);
+    }
+    .card-foot svg {
+      color: var(--fi-green);
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="card-top">
+      <div class="brand">
+        <div class="brand-logo"><img src="./icons/icon-192.png" alt="FiFlow"></div>
+        <div>
+          <div class="brand-name">FiFlow</div>
+          <div class="brand-sub">Gestão Financeira</div>
+        </div>
+      </div>
+      <span class="pill">Open Finance</span>
+    </div>
+
+    <div class="card-body">
+      <div class="status-icon" id="statusBadge">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>
+        </svg>
+      </div>
+      <h1 id="statusTitle">Autorização concluída!</h1>
+      <p id="statusDesc">Recebemos a confirmação segura da sua instituição. Sincronizando seus saldos e extratos no painel do FiFlow...</p>
+      <button class="btn" id="statusBtn" onclick="window.close()">Voltar ao FiFlow</button>
+    </div>
+
+    <div class="card-foot">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+      </svg>
+      <span>Conexão criptografada • Somente leitura</span>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search || '');
+      var mode = params.get('mode');
+
+      if (mode === 'preparing' || mode === 'refreshing') {
+        var badge = document.getElementById('statusBadge');
+        var title = document.getElementById('statusTitle');
+        var desc = document.getElementById('statusDesc');
+        var btn = document.getElementById('statusBtn');
+        if (badge) {
+          badge.innerHTML = '<div class="spinner-ring" aria-hidden="true"></div>';
+        }
+        if (btn) btn.style.display = 'none';
+        if (mode === 'refreshing') {
+          document.title = 'FiFlow — Atualizando Lista de Contas';
+          if (title) title.textContent = 'Atualizando lista de contas...';
+          if (desc) {
+            desc.textContent = 'Carregando seu novo banco em "SELECIONE A CONTA" para importar os dados no FiFlow.';
+            desc.style.marginBottom = '4px';
+          }
+        } else {
+          document.title = 'FiFlow — Conectando com Segurança';
+          if (title) title.textContent = 'Iniciando ambiente seguro...';
+          if (desc) {
+            desc.textContent = 'Aguarde um instante enquanto preparamos sua autorização criptografada Open Finance.';
+            desc.style.marginBottom = '4px';
+          }
+        }
+        return;
+      }
+
+      var payload = { type: 'FIFLOW_OPENFINANCE_OAUTH_DONE', ts: Date.now() };
+      try {
+        if (window.opener && !window.opener.closed) {
+          window.opener.postMessage(payload, window.location.origin);
+        }
+      } catch (e) {}
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          var bc = new BroadcastChannel('fiflow_openfinance_oauth');
+          bc.postMessage(payload);
+          bc.close();
+        }
+      } catch (e) {}
+      try {
+        localStorage.setItem('fiflow_oauth_ping', String(Date.now()));
+      } catch (e) {}
+      setTimeout(function () {
+        try { window.close(); } catch (e) {}
+      }, 900);
+    })();
+  </script>
+</body>
+</html>
