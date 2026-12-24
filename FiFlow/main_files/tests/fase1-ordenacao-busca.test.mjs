@@ -50,4 +50,17 @@ test('busca de regra por trecho encontra 47659919, rp3 e termos acentuados', () 
   assert.equal(S.ruleMatchesSearch({ pattern: 'NETFLIX', cat: 'Assinaturas Digitais' }, ''), true);
   assert.equal(S.ruleMatchesSearch({ pattern: 'UBER', cat: 'Transporte' }, 'uber', 'Conta Santander'), true);
   assert.equal(S.ruleMatchesSearch({ pattern: 'UBER', cat: 'Transporte' }, 'santander', 'Conta Santander'), true);
+  // Consulta digitada com a pontuação do padrão também encontra.
+  assert.equal(S.ruleMatchesSearch(antonia, '47.659.919'), true);
+  assert.equal(S.ruleMatchesSearch({ pattern: 'R.P.3 DISTRIBUIDORA', cat: 'Atacado' }, 'rp.3'), true);
+});
+
+test('foldSearchText é a dobra canônica: sem acento/caixa, espaços e pontuação colapsados', () => {
+  assert.equal(S.foldSearchText('TRANSFERÊNCIA  ENVIADA'), 'transferencia enviada');
+  assert.equal(S.foldSearchText('Mesada / Transferência Familiar'), 'mesada transferencia familiar');
+  assert.equal(S.foldSearchText('  47.659.919 Antonia '), '47 659 919 antonia');
+  assert.equal(S.foldSearchText('R.P.3'), 'r p 3');
+  assert.equal(S.foldSearchText('Alimentação'), 'alimentacao');
+  assert.equal(S.foldSearchText(null), '');
+  assert.equal(S.foldSearchText(undefined), '');
 });

@@ -144,7 +144,7 @@
     if (foldSearchText(tx.flowType) === 'neutral') return true;
     const reconciliation = String(tx.reconciliationType || '').toUpperCase();
     if (reconciliation === 'OWN_ACCOUNT_TRANSFER' || reconciliation === 'INVOICE_SETTLEMENT') return true;
-    const cat = foldSearchText(tx.cat || tx.categoriaId).replace(/\s+/g, ' ').trim();
+    const cat = foldSearchText(tx.cat || tx.categoriaId);
     if (
       cat === 'pagamento de fatura' ||
       cat === 'fatura de cartao' ||
@@ -156,11 +156,19 @@
     ) {
       return true;
     }
-    const desc = foldSearchText(tx.descricao || tx.description).replace(/\s+/g, ' ').trim();
+    const desc = foldSearchText(tx.descricao || tx.description);
     if (/\b(transferencia entre contas|mesma titularidade|mesmo titular|conta propria|contas proprias)\b/.test(desc)) return true;
     return false;
   }
 
+  // Dobra única de texto para busca/comparação (definição canônica — não
+  // duplicar: uma segunda definição posterior vence por hoisting e já
+  // quebrou este contrato uma vez): minúsculas, sem acento e qualquer
+  // sequência de espaços/pontuação vira um espaço só, sem sobras nas
+  // pontas. É o que faz "TRANSFERÊNCIA  ENVIADA" e "Mesada /
+  // Transferência Familiar" casarem com a lista exata de
+  // isTransferTransaction, e "47.659.919" / "R.P.3" virarem tokens
+  // comparáveis na busca de regras (ruleMatchesSearch, forma compacta).
   function foldSearchText(value) {
     return String(value || '')
       .toLowerCase()
@@ -2142,14 +2150,7 @@
 
   // ===== Fase 1 (itens 4 e 5): ordenação por valor, selo de contagem e busca de regras =====
 
-  // Dobra acentos/caixa para busca: "Alimentação" casa com "alimentacao".
-  function foldSearchText(str) {
-    return String(str || '')
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .trim();
-  }
+  // foldSearchText: definição canônica única no topo deste arquivo.
 
   // Busca de regra por trecho: cada termo digitado precisa aparecer (sem
   // acento/caixa) no padrão, na categoria ou na conta da regra. Também casa
