@@ -198,6 +198,14 @@ export function stripSensitiveSystemFields(store) {
 const userStoreCache = new Map();
 const USER_STORE_TTL_MS = 6 * 1000; // 6s cache em memória para navegação instantânea entre abas
 
+// O cache guarda e devolve CLONES: devolver a mesma referência fazia handlers
+// diferentes da mesma instância quente enxergarem mutações uns dos outros
+// (normalize/reconcile/apply mutam a store no lugar), e leituras como a
+// prévia de recategorização oscilavam conforme o handler anterior.
+function cloneStoreData(data) {
+  return data && typeof data === 'object' ? JSON.parse(JSON.stringify(data)) : data;
+}
+
 /**
  * Retorna o fiflow_store completo de um usuário (sem campos de configuração interna do sistema)
  */
@@ -207,7 +215,7 @@ export async function getUserStore(userId, force = false) {
   if (!force) {
     const cached = userStoreCache.get(userId);
     if (cached && now < cached.expiresAt) {
-      return cached.data;
+      return cloneStoreData(cached.data);
     }
   }
 
@@ -216,7 +224,7 @@ export async function getUserStore(userId, force = false) {
   const rows = await res.json();
   const data = rows && rows.length > 0 ? stripSensitiveSystemFields(rows[0].data) : null;
   if (data) {
-    userStoreCache.set(userId, { data, expiresAt: now + USER_STORE_TTL_MS });
+    userStoreCache.set(userId, { data: cloneStoreData(data), expiresAt: now + USER_STORE_TTL_MS });
   }
   return data;
 }

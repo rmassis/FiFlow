@@ -39,6 +39,56 @@
     return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
   }
   function isSoftDeleted(tx) { return Boolean(tx && tx.deletedAt); }
+
+  // Fingerprint determinístico da base que a prévia leu. A store inteira pode
+  // ser sobrescrita entre a prévia e a aplicação (sync Pluggy automático a
+  // cada poucos minutos, save de aba antiga), e a contagem pode coincidir
+  // (28 = 28 com itens diferentes). Sem fingerprint, a confirmação digitada
+  // aprovaria uma base que o usuário nunca viu. Hash FNV-1a 64-bit (dois
+  // trilhos de 32) sobre forma canônica ordenada: mesma base => mesmo valor,
+  // independente da ordem dos arrays.
+  function fnv1a(str, seed) {
+    let h = seed >>> 0;
+    for (let i = 0; i < str.length; i += 1) {
+      h ^= str.charCodeAt(i);
+      h = Math.imul(h, 0x01000193) >>> 0;
+    }
+    return h.toString(16).padStart(8, '0');
+  }
+  function canonicalTx(tx) {
+    return [
+      tx?.id || '', tx?.pluggyTransactionId || '', txDate(tx), txAmount(tx),
+      String(tx?.description || tx?.descricao || ''), txCategory(tx),
+      hasManualCategory(tx) ? 'manual' : '',
+      String(tx?.categorySource || ''), String(tx?.ruleAppliedId || ''),
+      tx?.deletedAt ? 'deleted' : '', tx?.isDemo ? 'demo' : '',
+      String(tx?.accountId || tx?.contaId || ''), String(tx?.status || '')
+    ].join('|');
+  }
+  function baseFingerprint(store) {
+    const txs = (Array.isArray(store?.transactions) ? store.transactions : [])
+      .map(canonicalTx).sort();
+    const rules = (Array.isArray(store?.userRules) ? store.userRules : [])
+      .map((r) => [r?.id || '', r?.pattern || '', r?.cat || r?.targetCategory || r?.category || '',
+        r?.priority ?? '', r?.accountId || '', r?.minAmount ?? '', r?.maxAmount ?? '',
+        r?.isRegex ? 'regex' : ''].join('|')).sort();
+    const canonical = `tx:${txs.length}\n${txs.join('\n')}\nrules:${rules.length}\n${rules.join('\n')}`;
+    return `bf-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
+  }
+  function assertFreshPreview(store, options) {
+    const expected = options?.baseFingerprint ? String(options.baseFingerprint) : '';
+    if (!expected) return;
+    const current = baseFingerprint(store);
+    if (expected !== current) {
+      const err = new Error(
+        'A base mudou desde a prévia (sync ou outra aba salvou por cima). ' +
+        'Nada foi aplicado. Reabra a prévia para ver os números atuais e confirme de novo.');
+      err.code = 'PREVIEW_STALE';
+      err.baseFingerprint = current;
+      err.previewBaseFingerprint = expected;
+      throw err;
+    }
+  }
   function activeTransactions(store) {
     return (Array.isArray(store?.transactions) ? store.transactions : [])
       .filter((t) => t && !t.isDemo && !isSoftDeleted(t));
@@ -135,9 +185,10 @@
       absoluteTotal: absolute,
       period: { from: minDate, to: maxDate },
       accounts: [...accounts.entries()].map(([accountId, count]) => ({ accountId, count }))
-        .sort((a, b) => b.count - a.count),
+        .sort((a, b) => b.count - a.count || String(a.accountId).localeCompare(String(b.accountId))),
       topDescriptions: [...descriptions.values()]
-        .sort((a, b) => b.count - a.count || b.absoluteTotal - a.absoluteTotal).slice(0, 10)
+        .sort((a, b) => b.count - a.count || b.absoluteTotal - a.absoluteTotal ||
+          a.description.localeCompare(b.description)).slice(0, 10)
     };
   }
 
@@ -237,7 +288,13 @@
         });
         map.set(key, agg);
       }
-      return [...map.values()].sort((a, b) => b.count - a.count || b.absoluteTotal - a.absoluteTotal);
+      for (const agg of map.values()) {
+        agg.items.sort((a, b) => String(a.date).localeCompare(String(b.date)) ||
+          String(a.id).localeCompare(String(b.id)));
+      }
+      return [...map.values()].sort((a, b) => b.count - a.count ||
+        b.absoluteTotal - a.absoluteTotal || a.from.localeCompare(b.from) ||
+        a.to.localeCompare(b.to));
     };
 
     const total = (items) => ({
@@ -246,8 +303,13 @@
       absoluteTotal: round2(items.reduce((s, i) => s + Math.abs(i.amount ?? txAmount(i)), 0))
     });
 
+    const byDateId = (a, b) => String(a.date).localeCompare(String(b.date)) ||
+      String(a.id).localeCompare(String(b.id));
+    applyChanges.sort(byDateId);
+    suggestions.sort(byDateId);
     return {
       kind: 'recategorization_preview',
+      baseFingerprint: baseFingerprint(store),
       executed: false,
       requiresConfirmation: true,
       generatedAt: options.now || new Date().toISOString(),
@@ -291,6 +353,7 @@
     }
     return {
       kind: 'deletion_preview',
+      baseFingerprint: baseFingerprint(store),
       executed: false,
       requiresConfirmation: true,
       generatedAt: options.now || new Date().toISOString(),
@@ -347,13 +410,15 @@
         summary: s.summary || null,
         restoredAt: s.restoredAt || null, restoredBy: s.restoredBy || null
       }))
-      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) ||
+        String(a.batchId).localeCompare(String(b.batchId)));
   }
 
   // ---------- Aplicar recategorização (só específicas) ----------
   // Recomputa a prévia no servidor; cliente só pode acrescentar sugestões
   // explicitamente selecionadas por ID. Confirmação amarrada ao número.
   function applyRecategorization(store, options = {}) {
+    assertFreshPreview(store, options);
     const now = options.now || new Date().toISOString();
     const preview = buildRecategorizationPreview(store, { now });
     const suggestionIds = new Set((options.suggestionIds || []).map(String));
@@ -389,6 +454,7 @@
       batchId, type: 'recategorization', createdAt: now,
       userId: options.userId || null,
       summary: {
+        baseFingerprint: preview.baseFingerprint,
         appliedCount: items.length,
         applyCount: preview.apply.count,
         suggestionCount: selectedSuggestions.length,
@@ -425,6 +491,7 @@
 
   // ---------- Soft-delete por balde (Pluggy nunca) ----------
   function softDeleteByBuckets(store, options = {}) {
+    assertFreshPreview(store, options);
     const now = options.now || new Date().toISOString();
     const requested = Array.isArray(options.buckets) && options.buckets.length
       ? options.buckets : [BUCKETS.MANUAL];
@@ -479,6 +546,7 @@
     recordSnapshot(store, {
       batchId, type: 'soft_delete', createdAt: now, userId: options.userId || null,
       summary: {
+        baseFingerprint: baseFingerprint(store),
         deletedCount: items.length, buckets: requested,
         byBucket: requested.map((b) => ({
           bucket: b, count: items.filter((i) => i.bucket === b).length
@@ -538,7 +606,7 @@
     BUCKETS, DELETABLE_BUCKETS, BUCKET_LABELS, GENERIC_CATEGORIES,
     APPLY_THRESHOLD, SUGGEST_THRESHOLD,
     isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
-    classifyOriginBucket, isSpecificCategory, previewScope,
+    classifyOriginBucket, isSpecificCategory, previewScope, baseFingerprint,
     buildRecategorizationPreview, buildDeletionPreview,
     applyRecategorization, softDeleteByBuckets, restoreBatch, listBatches
   };

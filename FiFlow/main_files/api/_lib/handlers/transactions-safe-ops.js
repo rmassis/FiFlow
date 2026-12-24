@@ -25,11 +25,24 @@ export default async function handler(req, res) {
 
     const body = req.body || {};
     const action = String(body.action || '');
-    const rawStore = await getUserStore(user.id);
+    // Fonte única autoritativa e fresca: nunca o cache em memória de 6s, que
+    // devolve a MESMA referência compartilhada entre handlers de uma instância
+    // quente — mutações de outro handler (ou uma versão anterior à última
+    // gravação) vazariam para a prévia e ela oscilaria entre chamadas.
+    const rawStore = await getUserStore(user.id, true);
     if (!rawStore || !Array.isArray(rawStore.transactions)) {
       return res.status(404).json({ error: 'Base de transações não encontrada.' });
     }
-    const store = normalizeStoreShape(rawStore, user.id);
+    const store = normalizeStoreShape(JSON.parse(JSON.stringify(rawStore)), user.id);
+
+    // Aplicar/apagar sem fingerprint da prévia é recusado: UI antiga em cache
+    // não pode aprovar uma base que mudou desde a leitura.
+    if (MUTATING.has(action) && action !== 'restore-batch' && !body.baseFingerprint) {
+      return res.status(409).json({
+        error: 'Prévia sem versão da base. Reabra a prévia e confirme de novo; nada foi aplicado.',
+        code: 'PREVIEW_STALE'
+      });
+    }
 
     let result;
     switch (action) {
@@ -48,6 +61,7 @@ export default async function handler(req, res) {
           ...safeOps.applyRecategorization(store, {
             userId: user.id,
             confirmationText: String(body.confirmationText || ''),
+            baseFingerprint: body.baseFingerprint ? String(body.baseFingerprint) : undefined,
             suggestionIds: Array.isArray(body.suggestionIds) ? body.suggestionIds : []
           })
         };
@@ -58,6 +72,7 @@ export default async function handler(req, res) {
           ...safeOps.softDeleteByBuckets(store, {
             userId: user.id,
             confirmationText: String(body.confirmationText || ''),
+            baseFingerprint: body.baseFingerprint ? String(body.baseFingerprint) : undefined,
             buckets: Array.isArray(body.buckets) ? body.buckets : undefined,
             transactionIds: Array.isArray(body.transactionIds) ? body.transactionIds : undefined,
             reason: body.reason ? String(body.reason).slice(0, 300) : undefined
@@ -105,14 +120,16 @@ export default async function handler(req, res) {
     }
     return res.status(200).json(result);
   } catch (err) {
-    const status = err?.code === 'CONFIRMATION_MISMATCH' || err?.code === 'BUCKET_NOT_DELETABLE'
+    const status = err?.code === 'CONFIRMATION_MISMATCH' || err?.code === 'BUCKET_NOT_DELETABLE' ||
+      err?.code === 'PREVIEW_STALE'
       ? 409
       : err?.code === 'BATCH_NOT_FOUND' ? 404 : 500;
     console.error('[Transactions Safe Ops Error]:', err);
     return res.status(status).json({
       error: err.message || 'Erro na operação segura',
       code: err.code || null,
-      expectedConfirmation: err.expectedConfirmation || null
+      expectedConfirmation: err.expectedConfirmation || null,
+      baseFingerprint: err.baseFingerprint || null
     });
   }
 }
