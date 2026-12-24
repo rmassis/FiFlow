@@ -108,6 +108,6 @@ test('Design tokens, contraste secundário, foco visível e acentos no Tailwind'
   assert.equal((tw.match(/220:/g) || []).length, 1);
 });
 
-test('build: ASSET_VERSION 2.88', () => {
-  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '2\.88'/);
+test('build: ASSET_VERSION 2.89', () => {
+  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '2\.89'/);
 });

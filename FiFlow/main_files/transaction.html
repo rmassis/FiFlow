@@ -25,6 +25,24 @@
         <!-- @include partials/header.html PAGE_TITLE="Transações" PAGE_SUBTITLE="Casa e Empresa, sem misturar: veja e organize seus lançamentos" HAS_HEADER_FILTERS="true" -->
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-[48px] xl:pb-[48px]">
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <!-- Casa + Empresa: abas por mundo, mesmo layout -->
+          <div class="mb-[24px] w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
+            <div id="fiflow-mundo-tabs" class="flex flex-wrap items-center gap-3" role="tablist" aria-label="Casa ou Empresa">
+              <a href="?mundo=casa" data-mundo-tab="casa" class="rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                <span>Casa</span>
+                <span data-mundo-total="casa" class="rounded-full bg-bgray-100 px-2 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50"></span>
+              </a>
+              <a href="?mundo=negocio" data-mundo-tab="negocio" class="rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                <span>Empresa</span>
+                <span data-mundo-total="negocio" class="rounded-full bg-bgray-100 px-2 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50"></span>
+              </a>
+              <a href="?mundo=all" data-mundo-tab="all" class="rounded-lg border border-bgray-300 px-5 py-2.5 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">
+                <span>Tudo</span>
+                <span data-mundo-total="all" class="rounded-full bg-bgray-100 px-2 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50"></span>
+              </a>
+              <span class="text-xs text-bgray-500 dark:text-bgray-50">Totais do mês por mundo. Mover um lançamento: seletor Casa/Empresa na linha dele.</span>
+            </div>
+          </div>
           <!-- write your code here-->
           <div class="fiflow-tx-layout">
             <section class="fiflow-tx-main mb-6 min-w-0">
@@ -630,8 +648,10 @@
   <script src="./assets/js/main.js?v=2.40"></script>
   <script src="./assets/js/supabase.js?v=2.40"></script>
   <script src="./assets/js/fiflow-selectors.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-spaces.js?v=2.40"></script>
   <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
   <script src="./assets/js/fiflow-data.js?v=2.40"></script>
+  <script src="./assets/js/fiflow-casa-empresa-ui.js?v=2.40"></script>
   <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
   <script src="./assets/js/fiflow-ai-chat.js?v=2.40"></script>
 </body>

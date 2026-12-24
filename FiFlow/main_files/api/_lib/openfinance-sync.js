@@ -684,7 +684,14 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
             ...(ownershipProfile.fingerprintsByAccountId.get(pa.id) || [])
           ])],
           openFinance: true,
-          isDemo: false
+          isDemo: false,
+          // Casa + Empresa: conector Pluggy Pessoal = Casa, Empresas =
+          // Empresa. So define na conta nova/sem atribuicao; movimentacao
+          // manual anterior (prevAcc.spaceId) e preservada pelo spread.
+          connectorType: item.connector?.type || prevAcc?.connectorType || null,
+          spaceId: prevAcc?.spaceId
+            || (String(item.connector?.type || '').toUpperCase().includes('BUSINESS') ? 'negocio' : 'casa'),
+          spaceSource: prevAcc?.spaceSource || 'conector'
         };
 
         if (prevAccIdx > -1) currentStore.accounts[prevAccIdx] = cleanAcc;

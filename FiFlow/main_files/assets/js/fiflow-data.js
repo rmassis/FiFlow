@@ -204,6 +204,67 @@
     return path.toLowerCase();
   }
 
+  // ---- Casa + Empresa: mundo da aba atual (?mundo=casa|empresa|tudo) ----
+  // Transacoes: Casa|Empresa|Tudo (padrao Tudo, como sempre). Contas a
+  // pagar/Orçamentos: Casa|Empresa (padrao Casa, totais atuais). Demais
+  // telas nao filtram: Painel une os dois mundos.
+  function currentSpaceFilter() {
+    const page = currentPageName();
+    let mundo = '';
+    try { mundo = String(new URLSearchParams(window.location.search).get('mundo') || '').toLowerCase(); } catch { }
+    if (mundo === 'casa' || mundo === 'pf') return 'casa';
+    if (mundo === 'empresa' || mundo === 'negocio' || mundo === 'pj') return 'negocio';
+    if (mundo === 'tudo' || mundo === 'all') return 'all';
+    if (page === 'bills.html' || page === 'budgets.html') return 'casa';
+    return 'all';
+  }
+  function accountsByIdForSpace(model) {
+    return new Map(((model && model.contas) || []).map((c) => [String(c.id), c]));
+  }
+  function txSpaceId(tx, model) {
+    const SP = global.FiFlowSpaces;
+    if (!SP) return 'casa';
+    if (SP.isBridgeTx(tx)) return 'ponte';
+    return SP.getTxSpace(tx, state.store, accountsByIdForSpace(model || state.analytics?.model)).spaceId;
+  }
+  function billSpaceId(item, model) {
+    const SP = global.FiFlowSpaces;
+    if (!SP) return 'casa';
+    return SP.getBillSpace(item, state.store, accountsByIdForSpace(model)).spaceId;
+  }
+  function budgetSpaceId(item) {
+    const SP = global.FiFlowSpaces;
+    if (!SP) return 'casa';
+    return SP.getBudgetSpace(item, state.store).spaceId;
+  }
+  function accountSpaceId(acc) {
+    const SP = global.FiFlowSpaces;
+    if (!SP) return 'casa';
+    return SP.getAccountSpace(acc, state.store).spaceId;
+  }
+  function categorySpaceId(cat) {
+    const SP = global.FiFlowSpaces;
+    if (!SP) return 'casa';
+    return SP.getCategorySpace(cat, state.store).spaceId;
+  }
+  function spaceBadgeHtml(spaceId) {
+    const empresa = spaceId === 'negocio';
+    return `<span class="fiflow-space-badge fiflow-space-badge--${empresa ? 'negocio' : 'casa'}">${empresa ? 'Empresa' : 'Casa'}</span>`;
+  }
+  // Modelo recortado por mundo para KPIs/listas de Contas e Orcamentos,
+  // reusando os mesmos seletores (nenhum total recalculado a mao).
+  function spaceFilteredModel(model) {
+    const mundo = currentSpaceFilter();
+    if (!model || mundo === 'all' || !global.FiFlowSpaces) return model;
+    return {
+      ...model,
+      lancamentos: (model.lancamentos || []).filter((tx) => txSpaceId(tx, model) === mundo),
+      contasPagar: (model.contasPagar || []).filter((b) => billSpaceId(b, model) === mundo),
+      contasPagarCanonicas: (model.contasPagarCanonicas || []).filter((b) => billSpaceId(b, model) === mundo),
+      orcamentos: (model.orcamentos || []).filter((o) => budgetSpaceId(o) === mundo)
+    };
+  }
+
   function getAuthHeaders(extra = {}) {
     const headers = { ...extra };
     const token = global.FiFlowSupabaseAuth?.getToken?.();
@@ -3352,7 +3413,15 @@
       if (accountItems.length === 0) {
         accountsListEl.innerHTML = `<p class="py-4 text-center text-sm text-bgray-500 dark:text-bgray-50">Nenhuma conta ou cartão por aqui ainda. Clique em "+ Nova conta" ou conecte um banco em Open Finance.</p>`;
       } else {
-        accountsListEl.innerHTML = accountItems.map((acc) => {
+        const groupedItems = accountItems.slice().sort((a, b) =>
+          (accountSpaceId(a) === 'negocio' ? 1 : 0) - (accountSpaceId(b) === 'negocio' ? 1 : 0));
+        let lastWalletSpace = null;
+        accountsListEl.innerHTML = groupedItems.map((acc) => {
+          const accSpace = accountSpaceId(acc);
+          const groupHeader = accSpace !== lastWalletSpace
+            ? `<p class="pt-2 text-xs font-bold uppercase tracking-wide text-bgray-500 dark:text-bgray-50">${accSpace === 'negocio' ? 'Empresa (PJ)' : 'Casa (PF)'}</p>`
+            : '';
+          lastWalletSpace = accSpace;
           const isSelected = String(acc.id) === String(state.selectedAccountId);
           const originBadgeClass = acc.isOpenFinance
             ? 'bg-success-50 text-success-300 dark:bg-success-300/10'
@@ -3374,7 +3443,7 @@
           const hasIdleBalance = isChecking && (Number(acc.displayAmount) > 500);
           const monthlyYield = hasIdleBalance ? Math.round(acc.displayAmount * (Math.pow(1 + 0.1125, 1 / 12) - 1) * 100) / 100 : 0;
 
-          return `
+          return groupHeader + `
             <button type="button" data-wallet-account-id="${escapeHtml(acc.id)}"
               class="fiflow-wallet-account-item flex-col items-stretch ${isSelected ? 'is-active' : ''}"
               style="padding: 12px 14px; gap: 8px;">
@@ -3388,6 +3457,10 @@
                 </div>
                 <div class="shrink-0 text-right">
                   <div class="flex items-center justify-end gap-1.5">
+                    ${spaceBadgeHtml(accSpace)}
+                    <span role="button" tabindex="0" data-account-space-move="${escapeHtml(acc.id)}" data-account-space-target="${accSpace === 'negocio' ? 'casa' : 'negocio'}"
+                      class="inline-flex items-center justify-center rounded-full border border-bgray-300 px-1.5 py-0.5 text-[10px] font-bold text-bgray-600 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:text-bgray-50"
+                      title="Mover esta conta (e os lançamentos dela) para ${accSpace === 'negocio' ? 'a Casa' : 'a Empresa'}">Mover p/ ${accSpace === 'negocio' ? 'Casa' : 'Empresa'}</span>
                     <span class="inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${originBadgeClass}">${escapeHtml(acc.originLabel)}</span>
                     ${!acc.isOpenFinance ? `
                       <span role="button" tabindex="0" data-delete-acc-id="${escapeHtml(acc.id)}"
@@ -4029,7 +4102,9 @@
     const hasCatSet = state.selectedCategories && state.selectedCategories.size > 0;
     const hasPeriodSet = state.selectedPeriods && state.selectedPeriods.size > 0;
     const statusMode = state.statusFilter || 'efetivado';
+    const mundo = currentPageName() === 'transaction.html' ? currentSpaceFilter() : 'all';
     return transactions.filter((t) => {
+      if (mundo !== 'all' && txSpaceId(t) !== mundo) return false;
       const txStatus = t.status === 'previsto' ? 'previsto' : 'efetivado';
       if (statusMode === 'efetivado' && txStatus !== 'efetivado') return false;
       if (statusMode === 'previsto' && txStatus !== 'previsto') return false;
@@ -5741,6 +5816,13 @@ ${userName}`;
                 <svg class="h-3 w-3 text-bgray-400 group-hover:text-success-300 transition" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path></svg>
               </button>
               ${catSourceBadgeHtml}
+              ${spaceBadgeHtml(txSpaceId(tx, analytics.model))}
+              <select data-tx-space-move="${escapeHtml(tx.id)}" aria-label="Mover lançamento entre Casa e Empresa"
+                class="rounded-lg border border-bgray-200 bg-white px-2 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50">
+                <option value="" ${tx.spaceId ? '' : 'selected'}>Segue a conta</option>
+                <option value="casa" ${tx.spaceId === 'casa' ? 'selected' : ''}>Casa</option>
+                <option value="negocio" ${tx.spaceId === 'negocio' ? 'selected' : ''}>Empresa</option>
+              </select>
               ${leakBadgeHtml}
             </div>
           </td>
@@ -7391,7 +7473,7 @@ ${userName}`;
 
   function hydrateBillsPage(store, analytics) {
     if (currentPageName() !== 'bills.html' || !global.FiFlowSelectors) return;
-    const model = analytics?.model || store;
+    const model = spaceFilteredModel(analytics?.model || store);
     const today = global.FiFlowSelectors.getTodayParts();
     const activePeriodo = state.billsPeriod === 'current' ? today.period : state.billsPeriod;
 
@@ -8571,7 +8653,7 @@ ${userName}`;
 
   function hydrateBudgetsPage(store, analytics) {
     if (currentPageName() !== 'budgets.html' || !global.FiFlowSelectors) return;
-    const model = analytics?.model || store;
+    const model = spaceFilteredModel(analytics?.model || store);
     const today = global.FiFlowSelectors.getTodayParts();
     const targetPeriod = state.budgetsPeriod === 'current' ? today.period : state.budgetsPeriod;
 
@@ -10068,6 +10150,7 @@ ${userName}`;
                   </div>
                   <div class="flex flex-col items-end gap-1 shrink-0">
                     <span class="rounded-lg border border-bgray-200 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-50">${escapeHtml(groupLabel)}</span>
+                    ${spaceBadgeHtml(categorySpaceId(c.nome))}
                     ${archivedBadge}
                   </div>
                 </div>
@@ -10082,6 +10165,10 @@ ${userName}`;
                   <button type="button" data-cat-edit="${escapeHtml(c.nome)}"
                     class="rounded-lg border border-bgray-300 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
                     Editar
+                  </button>
+                  <button type="button" data-cat-space-toggle="${escapeHtml(c.nome)}" data-cat-space-current="${categorySpaceId(c.nome)}"
+                    class="rounded-lg border border-bgray-300 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
+                    Mover p/ ${categorySpaceId(c.nome) === 'negocio' ? 'Casa' : 'Empresa'}
                   </button>
                   <button type="button" data-cat-archive="${escapeHtml(c.nome)}" data-cat-archived="${c.archived ? 'true' : 'false'}"
                     class="rounded-lg border border-bgray-300 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white dark:hover:bg-darkblack-500">
@@ -10238,6 +10325,7 @@ ${userName}`;
               <td class="px-4 py-3.5 text-xs font-medium text-bgray-600 dark:text-bgray-50">${escapeHtml(condText)}</td>
               <td class="px-4 py-3.5">
                 <span class="whitespace-nowrap rounded-lg bg-success-50 px-2.5 py-1 text-xs font-bold text-success-300 dark:bg-success-300/10">${escapeHtml(r.cat)}</span>
+                ${spaceBadgeHtml(categorySpaceId(r.cat))}
               </td>
               <td class="py-3.5 pl-4 text-right whitespace-nowrap">
                 <div class="inline-flex items-center justify-end gap-2">
@@ -10431,6 +10519,11 @@ ${userName}`;
             <svg class="pointer-events-none absolute left-4 top-3.5 h-4 w-4 text-bgray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
             <input type="text" id="fiflowOfSearch" placeholder="Buscar por banco ou corretora (ex: Santander, Itaú, Nubank, Bradesco, BB, Inter, XP...)"
               class="h-11 w-full rounded-xl border border-bgray-300 bg-bgray-50 pl-11 pr-4 text-sm text-bgray-900 focus:border-success-300 focus:bg-white focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white" />
+          </div>
+          <div class="flex flex-wrap items-center gap-2" role="tablist" aria-label="Tipo de conta">
+            <button type="button" data-of-segment="PERSONAL_BANK" class="rounded-lg bg-success-300 px-4 py-2 text-sm font-bold text-white transition">Pessoal — Casa</button>
+            <button type="button" data-of-segment="BUSINESS_BANK" class="rounded-lg border border-bgray-300 px-4 py-2 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500">Empresas — Empresa</button>
+            <span class="text-xs text-bgray-500 dark:text-bgray-50">A conta nova cai no mundo do conector; dá para mover depois na Carteira.</span>
           </div>
           <div id="fiflowOfConnectorsList" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 max-h-[62vh] overflow-y-auto p-1 pr-2">
             <div class="col-span-full py-10 text-center text-sm text-bgray-500">Carregando instituições autorizadas via Pluggy...</div>
@@ -10775,9 +10868,26 @@ ${userName}`;
       }
 
       const connectors = data.connectors || [];
+      let ofSegment = 'PERSONAL_BANK';
+      const segmentBtns = modal.querySelectorAll('[data-of-segment]');
+      segmentBtns.forEach((btn) => {
+        btn.onclick = () => {
+          ofSegment = btn.getAttribute('data-of-segment');
+          segmentBtns.forEach((b) => {
+            const active = b === btn;
+            b.className = active
+              ? 'rounded-lg bg-success-300 px-4 py-2 text-sm font-bold text-white transition'
+              : 'rounded-lg border border-bgray-300 px-4 py-2 text-sm font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500';
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          renderList(searchEl.value);
+        };
+      });
       const renderList = (query = '') => {
         const q = query.trim().toLowerCase();
-        const filtered = connectors.filter((c) => !q || String(c.name || '').toLowerCase().includes(q));
+        const filtered = connectors.filter((c) =>
+          String(c.type || 'PERSONAL_BANK').toUpperCase() === ofSegment
+          && (!q || String(c.name || '').toLowerCase().includes(q)));
         const displayList = q ? filtered : filtered.slice(0, 60);
 
         if (displayList.length === 0) {
@@ -10802,7 +10912,7 @@ ${userName}`;
               <div class="min-w-0 flex-1">
                 <p class="truncate text-sm font-bold text-bgray-900 dark:text-white">${escapeHtml(c.name)}</p>
                 <p class="truncate text-xs ${hasManualConflict ? 'text-amber-600 dark:text-amber-400 font-medium' : 'text-bgray-500 dark:text-bgray-50'}">
-                  ${hasManualConflict ? 'Exclua a conta manual para conectar' : (c.isOpenFinance ? 'Open Finance Regulado' : 'Conector Pluggy')}
+                  ${hasManualConflict ? 'Exclua a conta manual para conectar' : ((String(c.type || '').toUpperCase().includes('BUSINESS') ? 'Empresas — vai para a Empresa' : 'Pessoal — vai para a Casa') + (c.isOpenFinance ? ' • Open Finance Regulado' : ' • Conector Pluggy'))}
                 </p>
               </div>
             </div>

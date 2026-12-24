@@ -70,7 +70,7 @@ test('módulo Empresa: estado vazio claro, atribuição e ponte; espaco.html com
 
 test('build: asset version sobe e rotas hash casa/negocio/empresa/hoje existem', () => {
   const build = read('build-vercel.mjs');
-  assert.match(build, /ASSET_VERSION = '2\.88'/);
+  assert.match(build, /ASSET_VERSION = '2\.89'/);
   assert.match(build, /'casa': 'transaction\.html\?mundo=casa'/);
   assert.match(build, /'negocio': 'empresa\.html'/);
   assert.match(build, /'empresa': 'empresa\.html'/);

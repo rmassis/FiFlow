@@ -100,13 +100,25 @@
   }
 
   // Retorna { spaceId, source } — source explica de onde veio (rastreável).
+  // Pluggy: conector Pessoal (PERSONAL_BANK) = Casa; Empresas
+  // (BUSINESS_BANK) = Empresa. Conta nova cai no mundo do conector;
+  // movimentacao manual do usuario sempre vence (spaceId/mapa acima).
+  function connectorSpaceId(connectorType) {
+    const t = String(connectorType || '').toUpperCase();
+    if (t.includes('BUSINESS') || t.includes('EMPRESA') || t === 'PJ') return 'negocio';
+    if (t.includes('PERSONAL') || t.includes('PESSOAL') || t === 'PF') return 'casa';
+    return null;
+  }
+
   function getAccountSpace(account, store) {
     if (!account) return { spaceId: DEFAULT_SPACE_ID, source: 'padrao' };
     const own = normalizeSpaceId(account.spaceId);
-    if (own) return { spaceId: own, source: 'conta' };
+    if (own) return { spaceId: own, source: account.spaceSource || 'conta' };
     const cfg = getSpacesConfig(store);
     const mapped = cfg.accountMap[String(account.id || '')];
     if (mapped) return { spaceId: mapped, source: 'mapa-contas' };
+    const fromConnector = connectorSpaceId(account.connectorType || account.connector_type);
+    if (fromConnector) return { spaceId: fromConnector, source: 'conector' };
     return { spaceId: DEFAULT_SPACE_ID, source: 'padrao' };
   }
 
@@ -390,7 +402,13 @@
       if (!accounts.some((a) => a && String(a.id) === accountId)) {
         throw spacesError('CONTA_NAO_ENCONTRADA', 'Conta não encontrada.');
       }
-      next.accounts = accounts.map((a) => (a && String(a.id) === accountId ? { ...a, spaceId } : a));
+      next.accounts = accounts.map((a) => {
+        if (!a || String(a.id) !== accountId) return a;
+        const from = getAccountSpace(a, store).spaceId;
+        const history = Array.isArray(a.spaceHistory) ? a.spaceHistory.slice(-9) : [];
+        history.push({ from, to: spaceId, at: now, source: 'manual' });
+        return { ...a, spaceId, spaceSource: 'manual', spaceMovedAt: now, spaceHistory: history };
+      });
       nextSpaces.accountMap[accountId] = spaceId;
       changed = { op, accountId, spaceId };
     } else if (op === 'set-tx-space') {
@@ -408,6 +426,10 @@
         if (spaceId) copy.spaceId = spaceId;
         else delete copy.spaceId;
         copy.spaceSource = spaceId ? 'manual' : undefined;
+        const history = Array.isArray(copy.spaceHistory) ? copy.spaceHistory.slice(-9) : [];
+        history.push({ from: normalizeSpaceId(t.spaceId) || null, to: spaceId, at: now, source: 'manual' });
+        copy.spaceHistory = history;
+        copy.spaceMovedAt = now;
         if (!spaceId) delete copy.spaceSource;
         return copy;
       });
@@ -495,6 +517,7 @@
     SPACE_IDS,
     DEFAULT_CATEGORY_SPACE,
     normalizeSpaceId,
+    connectorSpaceId,
     isSpaceId,
     spaceName,
     getSpacesConfig,
