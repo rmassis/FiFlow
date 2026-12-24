@@ -317,8 +317,12 @@ function buildWritableStoreShape(rawStore, userId) {
 
 export async function getUserAiContextStats(user, reqJwt = null) {
   const ctx = await loadUserFinancialContext(user, reqJwt);
-  const fullName = String(user?.user_metadata?.full_name || user?.user_metadata?.name || '').trim();
-  const userFirstName = fullName ? fullName.split(/\s+/)[0] : 'Titular';
+  const fullName = String(
+    user?.user_metadata?.full_name || user?.user_metadata?.name || user?.user_metadata?.given_name
+    || ctx.store?.userProfile?.fname || ''
+  ).trim();
+  // Sem nome conhecido, devolve vazio: o front saúda sem nome, nunca "Titular".
+  const userFirstName = fullName ? fullName.split(/\s+/)[0] : '';
   return {
     userFirstName,
     transactionsCount: ctx.transactions.length,
