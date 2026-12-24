@@ -330,10 +330,6 @@
     'Jogos e Hobbies',
     'Streaming (Música)',
     'Streaming (Vídeo)',
-    'Bebidas',
-    'Restaurante',
-    'Fast Food',
-    'Café / Lanchonete',
     'Presente / Doação',
     'Roupas e Calçados',
     'Salão / Barbearia'
@@ -4102,7 +4098,7 @@
       group: '🍔 Alimentação',
       items: [
         'Supermercado', 'Atacado / Atacarejo', 'Feira Livre / Sacolão', 'Açougue / Hortifruti',
-        'Padaria', 'Restaurante', 'Fast Food', 'Delivery de Comida', 'Café / Lanchonete',
+        'Padaria', 'Restaurante', 'Pizzaria', 'Fast Food', 'Delivery de Comida', 'Café / Lanchonete',
         'Conveniência / Lanches', 'Bebidas'
       ]
     },
@@ -4150,7 +4146,7 @@
     {
       group: '🛒 Compras & Marketplace',
       items: [
-        'Compras Online', 'Eletrônicos', 'Móveis e Decoração'
+        'Compras Online', 'Eletrônicos', 'Móveis e Decoração', 'Joalheria e Relógios'
       ]
     },
     {
@@ -4407,8 +4403,8 @@
     amtEl.className = `shrink-0 text-sm font-bold ${isPos ? 'text-success-300' : 'text-bgray-900 dark:text-white'}`;
 
     const rawDesc = String(tx.description || '').trim();
-    const cleanPattern = rawDesc.replace(/\s*\(Parcela\s*\d+\s*de\s*\d+\)/i, '').replace(/[\(\)\[\]]/g, '').trim();
-    const displayPattern = cleanPattern.length >= 3 ? cleanPattern : rawDesc;
+    const learned = global.FiFlowCategorization?.learnFromCorrection?.(tx, tx.cat);
+    const displayPattern = learned?.pattern || rawDesc;
     ruleHelpEl.innerHTML = `Cria uma regra inteligente para categorizar outros lançamentos e futuros contendo "<strong>${escapeHtml(displayPattern)}</strong>".`;
     applyChk.checked = true;
 
@@ -4444,20 +4440,25 @@
         // Atualiza in-memory store
         tx.cat = newCat;
         tx.userEditedCat = true;
+        tx.categorySource = 'manual';
+        tx.categoryLayer = 'manual';
 
         if (state.store && Array.isArray(state.store.transactions)) {
           const storeTx = state.store.transactions.find((t) => String(t.id) === String(tx.id));
           if (storeTx) {
             storeTx.cat = newCat;
             storeTx.userEditedCat = true;
+            storeTx.categorySource = 'manual';
+            storeTx.categoryLayer = 'manual';
           }
 
           if (applyChk.checked && displayPattern) {
             const patLower = displayPattern.toLowerCase();
             state.store.transactions.forEach((t) => {
-              if (String(t.description || '').toLowerCase().includes(patLower)) {
+              if (String(t.description || '').toLowerCase().includes(patLower) && String(t.id) !== String(tx.id) && t.userEditedCat !== true) {
                 t.cat = newCat;
-                t.userEditedCat = true;
+                t.categorySource = 'rule';
+                t.categoryLayer = 'rule';
               }
             });
           }
@@ -4469,14 +4470,17 @@
           if (aTx) {
             aTx.cat = newCat;
             aTx.userEditedCat = true;
+            aTx.categorySource = 'manual';
+            aTx.categoryLayer = 'manual';
           }
 
           if (applyChk.checked && displayPattern) {
             const patLower = displayPattern.toLowerCase();
             state.analytics.transactions.forEach((t) => {
-              if (String(t.description || '').toLowerCase().includes(patLower)) {
+              if (String(t.description || '').toLowerCase().includes(patLower) && String(t.id) !== String(tx.id) && t.userEditedCat !== true) {
                 t.cat = newCat;
-                t.userEditedCat = true;
+                t.categorySource = 'rule';
+                t.categoryLayer = 'rule';
               }
             });
           }
@@ -9809,16 +9813,40 @@ ${userName}`;
         summaryBar.className = 'mb-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-bgray-200 bg-bgray-50 px-4 py-2.5 text-xs text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50';
         catPanel.parentElement?.insertBefore(summaryBar, catPanel);
       }
-      const autoCombined = (stats.auto || 0) + (stats.bank || 0);
       summaryBar.innerHTML = `
         <span class="font-semibold text-bgray-900 dark:text-white">Rastreabilidade da classificação (${formatCount(stats.total)} lançamentos efetivados):</span>
         <div class="flex flex-wrap items-center gap-3 font-medium">
-          <span>Manual: <strong class="text-bgray-900 dark:text-white">${formatCount(stats.manual)}</strong></span>
+          <span>Manual: <strong>${formatCount(stats.manual)}</strong></span>
           <span>Regras: <strong class="text-success-300">${formatCount(stats.rule)}</strong></span>
+          <span>Histórico: <strong>${formatCount(stats.history || 0)}</strong></span>
+          <span>Dicionário: <strong>${formatCount(stats.dictionary || 0)}</strong></span>
+          <span>Palavra-chave: <strong>${formatCount(stats.keyword || 0)}</strong></span>
           <span>IA: <strong class="text-purple">${formatCount(stats.ai)}</strong></span>
-          <span>Automática / Banco: <strong class="text-bgray-900 dark:text-white">${formatCount(autoCombined)}</strong></span>
+          <span>Banco: <strong>${formatCount(stats.bank)}</strong></span>
+          <span>Identificar: <strong>${formatCount(stats.identification || 0)}</strong></span>
+          <span>Automática antiga: <strong>${formatCount(stats.auto)}</strong></span>
+          <button type="button" id="fiflow-cat-preview-btn" class="rounded-lg border border-success-300 px-2.5 py-1 font-bold text-success-300 hover:bg-success-50">Prévia do motor</button>
         </div>
       `;
+      const previewBtn = summaryBar.querySelector('#fiflow-cat-preview-btn');
+      if (previewBtn && !previewBtn.__fiflowBound) {
+        previewBtn.__fiflowBound = true;
+        previewBtn.onclick = async () => {
+          const engine = global.FiFlowCategorization;
+          if (!engine) { showToast('Motor de categorização indisponível', 'error'); return; }
+          const txs = (analytics?.transactions || store.transactions || []).filter((t) => t.status !== 'previsto');
+          const history = txs.filter((t) => t.cat && !['Outros','Outros Recebimentos','Serviços'].includes(t.cat));
+          const preview = engine.buildCategorizationPreview(txs, { rules: store.userRules || [], history });
+          const lines = preview.byFromTo.slice(0, 12).map((x) => `${x.from} → ${x.to}: ${formatCount(x.count)} (${formatBRL(x.total)})`).join('\n');
+          await confirmActionDialog({
+            title: 'Prévia retroativa do motor (não executada)',
+            message: `${formatCount(preview.changeCount)} lançamento(s) mudariam de categoria; ${formatCount(preview.questionCount)} precisam de identificação; ${formatCount(preview.skippedManualCount)} manuais preservados.\n${lines || 'Nenhuma mudança proposta.'}\n\nNada foi aplicado. A aplicação em massa exige sua aprovação separada.`,
+            confirmLabel: 'Entendi',
+            cancelLabel: 'Fechar',
+            danger: false
+          });
+        };
+      }
     }
 
     if (catTabBtn && !catTabBtn.__fiflowBound) {
@@ -10009,12 +10037,16 @@ ${userName}`;
 
     const catGrid = document.getElementById('fiflow-categories-grid');
     const periodLabel = getCategoriesPeriodLabel(state.categoriesPeriod);
+    const statusModeForZero = state.categoriesStatusFilter || 'ativas';
+    const hideZeroCategories = !state.categoriesSearch && statusModeForZero === 'ativas';
+    const visibleCatalog = hideZeroCategories ? catalog.filter((c) => c.txCount > 0) : catalog;
+    const hiddenZeroCount = catalog.length - visibleCatalog.length;
     syncFloatingFiltersUi();
     if (catGrid) {
-      if (catalog.length === 0) {
+      if (visibleCatalog.length === 0) {
         catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">Nenhuma categoria encontrada para os filtros selecionados. Ajuste a busca ou clique em "+ Nova categoria".</div>`;
       } else {
-        catGrid.innerHTML = catalog.map((c) => {
+        catGrid.innerHTML = (hiddenZeroCount > 0 ? `<div class="rounded-lg border border-bgray-200 bg-white p-3 text-xs text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-50" style="grid-column: 1 / -1;">${formatCount(hiddenZeroCount)} categoria(s) sem movimento no período recolhida(s). Busque pelo nome para ver ou editar; nada foi apagado.</div>` : '') + visibleCatalog.map((c) => {
           const isNeutral = c.grupo === 'neutras';
           const groupLabel = EXPENSE_GROUP_DISPLAY_LABELS[c.grupo] || 'Despesas variáveis';
           const isPositive = !isNeutral && ((c.grupo === 'receitas' && c.signedSum >= 0) || c.signedSum > 0);

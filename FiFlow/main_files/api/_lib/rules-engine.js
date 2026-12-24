@@ -1,5 +1,6 @@
 // api/_lib/rules-engine.js
 // Motor único de regras de categorização automática (usado por Categorias/Regras, Sync Open Finance e Copiloto IA)
+import categorizationEngine from '../../assets/js/fiflow-categorization-engine.js';
 
 export function normalizeRuleText(s = '') {
   return String(s)
@@ -47,6 +48,7 @@ export function normalizeRule(rawRule, fallbackIdx = 0) {
     priority,
     isRegex: Boolean(rawRule.isRegex),
     isTransfer,
+    origin: rawRule.origin || null,
     created_at: rawRule.created_at || new Date().toISOString(),
     updated_at: rawRule.updated_at || new Date().toISOString()
   };
@@ -96,47 +98,60 @@ export function matchesRule(tx, rule, extraText = '') {
 }
 
 export function previewRuleMatches(store, candidateRule) {
-  const normalizedCandidate = normalizeRule(candidateRule, 0);
-  if (!normalizedCandidate) {
-    return { affectedCount: 0, skippedManualCount: 0, sample: [] };
-  }
-
   const existingOrdered = sortRulesByPriority(store?.userRules || []);
+  const existing = candidateRule?.id
+    ? existingOrdered.find((r) => String(r.id) === String(candidateRule.id))
+    : null;
+  const prospectivePriority = candidateRule?.priority !== undefined
+    ? Number(candidateRule.priority)
+    : (existing ? existing.priority : existingOrdered.reduce((m, r) => Math.max(m, Number(r.priority) || 0), 0) + 10);
+  const normalizedCandidate = normalizeRule({ ...candidateRule, priority: prospectivePriority }, existingOrdered.length);
+  if (!normalizedCandidate) {
+    return { executed: false, affectedCount: 0, skippedManualCount: 0, alreadyInCategoryCount: 0, blockedByRule: [], byFromCategory: [], totalAmount: 0, sample: [] };
+  }
   const txs = Array.isArray(store?.transactions) ? store.transactions : [];
   let affectedCount = 0;
   let skippedManualCount = 0;
+  let alreadyInCategoryCount = 0;
+  let totalAmount = 0;
+  const blocked = new Map();
+  const byFrom = new Map();
   const sample = [];
-
   for (const tx of txs) {
-    if (!tx || tx.isDemo) continue;
-    if (!matchesRule(tx, normalizedCandidate)) continue;
-
-    if (tx.userEditedCat === true) {
-      skippedManualCount++;
-      continue;
+    if (!tx || tx.isDemo || !matchesRule(tx, normalizedCandidate)) continue;
+    if (tx.userEditedCat === true) { skippedManualCount++; continue; }
+    const blocker = existingOrdered.find((other) =>
+      String(other.id) !== String(normalizedCandidate.id) &&
+      other.priority < normalizedCandidate.priority &&
+      matchesRule(tx, other));
+    if (blocker) {
+      const agg = blocked.get(blocker.id) || { ruleId: blocker.id, pattern: blocker.pattern, count: 0 };
+      agg.count++; blocked.set(blocker.id, agg); continue;
     }
-
-    // Respeita regras existentes com prioridade estritamente maior (menor número) que a candidata
-    const blockedByHigher = existingOrdered.some(
-      (other) => String(other.id) !== String(normalizedCandidate.id) &&
-        other.priority < normalizedCandidate.priority &&
-        matchesRule(tx, other)
-    );
-    if (blockedByHigher) continue;
-
+    const from = tx.cat || 'Outros';
+    if (from === normalizedCandidate.cat) { alreadyInCategoryCount++; continue; }
     affectedCount++;
-    if (sample.length < 5) {
-      sample.push({
-        id: tx.id,
-        description: tx.description,
-        date: String(tx.date || tx.period || '').slice(0, 10),
-        amount: Number(tx.amount) || 0,
-        currentCategory: tx.cat || 'Outros'
-      });
-    }
+    const amount = Math.abs(Number(tx.amount ?? tx.valor) || 0);
+    totalAmount = Math.round((totalAmount + amount) * 100) / 100;
+    const agg = byFrom.get(from) || { category: from, count: 0, total: 0 };
+    agg.count++; agg.total = Math.round((agg.total + amount) * 100) / 100; byFrom.set(from, agg);
+    if (sample.length < 5) sample.push({
+      id: tx.id, description: tx.description, date: String(tx.date || tx.period || '').slice(0, 10),
+      amount: Number(tx.amount) || 0, currentCategory: from, fromCategory: from,
+      toCategory: normalizedCandidate.cat
+    });
   }
-
-  return { affectedCount, skippedManualCount, sample };
+  return {
+    executed: false,
+    requiresApproval: true,
+    affectedCount,
+    skippedManualCount,
+    alreadyInCategoryCount,
+    blockedByRule: [...blocked.values()],
+    byFromCategory: [...byFrom.values()].sort((a, b) => b.count - a.count),
+    totalAmount,
+    sample
+  };
 }
 
 export function applyRulesToTransactions(transactions = [], rules = [], options = {}) {
@@ -170,8 +185,12 @@ export function applyRulesToTransactions(transactions = [], rules = [], options 
     );
     const isInvestment = matchedRule.cat === 'Investimento / Aplicação' || matchedRule.cat === 'Rendimento Financeiro';
 
+    if (tx.cat === matchedRule.cat && tx.categorySource === 'rule' && String(tx.ruleAppliedId || '') === String(matchedRule.id)) continue;
     tx.cat = matchedRule.cat;
     tx.categorySource = 'rule';
+    tx.categoryLayer = 'rule';
+    tx.categoryConfidence = 0.99;
+    tx.categoryJustification = 'Regra manual do usuário.';
     tx.isTransfer = isTransfer;
     tx.isInvestment = isInvestment;
     tx.excludedFromAnalytics = Boolean(isTransfer || matchedRule.cat === 'Investimento / Aplicação');
@@ -196,6 +215,10 @@ export function upsertRule(store, rawRule, options = {}) {
   if (!candidate) {
     throw new Error('Informe padrão da descrição e categoria destino.');
   }
+  const customCategories = Array.isArray(store.userCategories) ? store.userCategories : [];
+  const isValidCategory = categorizationEngine.VALID_CATEGORIES.some((c) => normalizeRuleText(c) === normalizeRuleText(candidate.cat)) ||
+    customCategories.some((c) => !c.archived && normalizeRuleText(c.nome || c.name) === normalizeRuleText(candidate.cat));
+  if (!isValidCategory) throw new Error('Categoria fora da taxonomia FiFlow e das categorias personalizadas ativas.');
 
   const nowIso = new Date().toISOString();
   const normPattern = normalizeRuleText(candidate.pattern);

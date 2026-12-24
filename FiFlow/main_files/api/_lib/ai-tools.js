@@ -48,15 +48,9 @@ const EXPENSE_GROUP_LAZER = new Set([
   'Clube e Lazer',
   'Viagem e Turismo',
   'Hospedagem',
-  'Restaurante',
-  'Delivery de Comida',
-  'Conveniência / Lanches',
-  'Cafeteria / Lanche',
   'Entretenimento',
   'Cinema / Teatro / Shows',
   'Jogos e Hobbies',
-  'Fast Food',
-  'Café / Lanchonete',
   'Bebidas'
 ]);
 
@@ -86,6 +80,10 @@ const CATEGORY_SYNONYMS = {
   acougue: 'Açougue / Hortifruti',
   padaria: 'Padaria',
   restaurante: 'Restaurante',
+  pizzaria: 'Pizzaria',
+  pizza: 'Pizzaria',
+  joalheria: 'Joalheria e Relógios',
+  joalheiros: 'Joalheria e Relógios',
   almoco: 'Restaurante',
   jantar: 'Restaurante',
   comida: 'Delivery de Comida',
@@ -292,8 +290,8 @@ export function resolveCanonicalCategory(rawInput) {
     if (bestCat) return bestCat;
   }
 
-  // 6. Preserva nome limpo se explícito (>= 3 caracteres)
-  return raw.length >= 3 ? raw.charAt(0).toUpperCase() + raw.slice(1) : 'Outros';
+  // 6. Nunca inventa categoria fora da taxonomia.
+  return 'Outros';
 }
 
 function buildWritableStoreShape(rawStore, userId) {
@@ -1296,6 +1294,9 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
         if (t.cat) prevCatsSet.add(t.cat);
         t.cat = targetCategory;
         t.categorySource = 'ai';
+        t.categoryLayer = 'ai';
+        t.categoryConfidence = 0.9;
+        t.categoryJustification = 'Recategorização solicitada pelo usuário ao Copiloto.';
         t.isTransfer = targetCategory.toLowerCase().includes('transferência') || targetCategory === 'Pagamento de Fatura';
         t.isInvestment = targetCategory === 'Investimento / Aplicação' || targetCategory === 'Rendimento Financeiro';
         t.excludedFromAnalytics = Boolean(t.isTransfer || t.isInvestment);
