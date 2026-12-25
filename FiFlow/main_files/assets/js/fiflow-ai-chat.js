@@ -60,7 +60,7 @@
   let messages = [];
   let isSending = false;
   let quickChips = [...DEFAULT_CHIPS];
-  let currentMode = 'analytical';
+  const currentMode = 'agent'; // Copiloto único: agente sempre ativo, sem seletor de modo
   let selectedModel = 'fiflow-analytical';
   let toastTimer = null;
   let lastCapLoadTs = 0;
@@ -333,20 +333,11 @@
   }
 
   function syncModeButtonsUI() {
-    const btnA = document.getElementById('fiflow-ai-mode-analytical');
-    const btnG = document.getElementById('fiflow-ai-mode-agent');
     const input = document.getElementById('fiflow-ai-input');
-    if (btnA) btnA.classList.toggle('is-active', currentMode === 'analytical');
-    if (btnG) btnG.classList.toggle('is-active', currentMode === 'agent');
-    if (input) {
-      input.placeholder = currentMode === 'agent'
-        ? 'Peça uma tarefa, regra automática ou consulta SQL...'
-        : 'Pergunte aos seus dados ou peça um gráfico/tarefa...';
-    }
+    if (input) input.placeholder = 'Peça uma tarefa, regra automática ou consulta...';
   }
 
   async function loadEngineCapabilities(force = false) {
-    const sel = document.getElementById('fiflow-ai-model-select');
     const now = Date.now();
     if (!force && now - lastCapLoadTs < 800) return;
     lastCapLoadTs = now;
@@ -367,22 +358,9 @@
         }
       }
 
-      if (!sel) return;
-      const models = Array.isArray(data.availableModels) && data.availableModels.length > 0
-        ? data.availableModels
-        : [{ id: 'fiflow-analytical', label: 'FiFlow Analítico' }];
-
-      sel.innerHTML = models
-        .map((m) => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.label)}</option>`)
-        .join('');
-
+      const models = Array.isArray(data.availableModels) ? data.availableModels : [];
       const validIds = new Set(models.map((m) => m.id));
-      if (!validIds.has(selectedModel)) {
-        selectedModel = (data.defaultModel && validIds.has(data.defaultModel))
-          ? data.defaultModel
-          : models[0].id;
-      }
-      sel.value = selectedModel;
+      if (data.defaultModel && validIds.has(data.defaultModel)) selectedModel = data.defaultModel;
     } catch { }
   }
 
@@ -1305,9 +1283,6 @@
     const clearBtn = document.getElementById('fiflow-ai-clear-btn');
     const expandBtn = document.getElementById('fiflow-ai-expand-btn');
     const backdrop = document.getElementById('fiflow-ai-backdrop');
-    const modelSel = document.getElementById('fiflow-ai-model-select');
-    const btnAnalytical = document.getElementById('fiflow-ai-mode-analytical');
-    const btnAgent = document.getElementById('fiflow-ai-mode-agent');
 
     if (form && !form.__fiflowBound) {
       form.__fiflowBound = true;
@@ -1331,26 +1306,6 @@
       });
     }
 
-    if (modelSel && !modelSel.__fiflowBound) {
-      modelSel.__fiflowBound = true;
-      modelSel.addEventListener('change', () => {
-        selectedModel = modelSel.value || 'fiflow-analytical';
-        const label = modelSel.options[modelSel.selectedIndex]?.text || selectedModel;
-        showAiToast(`Motor ativo: ${label}`);
-      });
-    }
-
-    const bindModeBtn = (btn, modeVal, label) => {
-      if (!btn || btn.__fiflowBound) return;
-      btn.__fiflowBound = true;
-      btn.addEventListener('click', () => {
-        currentMode = modeVal;
-        syncModeButtonsUI();
-        showAiToast(`${label} ativado`);
-      });
-    };
-    bindModeBtn(btnAnalytical, 'analytical', 'Modo Analítico');
-    bindModeBtn(btnAgent, 'agent', 'Modo Agente');
 
     if (expandBtn && !expandBtn.__fiflowBound) {
       expandBtn.__fiflowBound = true;
