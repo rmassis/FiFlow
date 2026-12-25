@@ -358,24 +358,6 @@
                   </div>
                 </div>
 
-                <!-- Barra de Tecnologia: Seletor de Motor & Alternador Analítico / Agente -->
-                <div class="fiflow-ai-toolbar">
-                  <div class="fiflow-ai-model-wrap">
-                    <label for="fiflow-ai-model-select" class="sr-only">Motor de IA</label>
-                    <select id="fiflow-ai-model-select" class="fiflow-ai-model-select" title="Motor de processamento">
-                      <option value="fiflow-analytical">FiFlow Analítico</option>
-                    </select>
-                  </div>
-                  <div class="fiflow-ai-mode-switch" role="group" aria-label="Modo de operação">
-                    <button type="button" id="fiflow-ai-mode-analytical" class="fiflow-ai-mode-btn is-active" data-mode="analytical" title="Respostas visuais interativas">
-                      Analítico
-                    </button>
-                    <button type="button" id="fiflow-ai-mode-agent" class="fiflow-ai-mode-btn" data-mode="agent" title="Consultas SQL, regras automáticas e ações em lote">
-                      Agente
-                    </button>
-                  </div>
-                </div>
-
                 <div id="fiflow-ai-messages" class="fiflow-ai-messages" role="log" aria-live="polite"></div>
 
                 <div id="fiflow-ai-quick-chips" class="fiflow-ai-quick-chips"></div>
@@ -386,7 +368,7 @@
                   <div class="fiflow-ai-input-row">
                     <textarea id="fiflow-ai-input" class="fiflow-ai-input" rows="1"
                       aria-label="Pergunte ao Copiloto financeiro"
-                      placeholder="Pergunte aos seus dados ou peça um gráfico/tarefa..."></textarea>
+                      placeholder="Peça uma tarefa, regra automática ou consulta..."></textarea>
                     <button type="submit" id="fiflow-ai-send-btn" class="fiflow-ai-send-btn" title="Enviar mensagem" aria-label="Enviar mensagem ao Copiloto">
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M22 2L11 13" />
@@ -626,7 +608,7 @@
   <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
   <script src="./assets/js/fiflow-data.js?v=2.40"></script>
   <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
-  <script src="./assets/js/fiflow-ai-chat.js?v=2.84"></script>
+  <script src="./assets/js/fiflow-ai-chat.js?v=2.85"></script>
 </body>
 
 </html>
