@@ -54,8 +54,8 @@ function isRecurringMessage(message) {
 }
 
 // Resposta degradada por tipo de rota/método, sempre HTTP 200: o front do
-// Copiloto exibe `reply`; o de capacidades (GET) mantém o modelo analítico
-// selecionável; o ai-config cai para o motor local, como já fazia no catch.
+// Copiloto exibe `reply`; o de capacidades (GET) mantém o motor local como
+// padrão; o ai-config cai para o motor local, como já fazia no catch.
 function degradedPayload(req, action, errorCode) {
   if (action === 'config' && req.method === 'POST') {
     return { useLocalEngine: true, degraded: true, errorCode };
@@ -73,11 +73,17 @@ function degradedPayload(req, action, errorCode) {
       contextStats: null
     };
   }
-  const recurring = isRecurringMessage(requestMessage(req));
+  const message = requestMessage(req);
+  const recurring = isRecurringMessage(message);
+  const summary = /\bresumo\b/.test(message.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''));
   return {
+    // Copiloto único, sem seletor de modelo: o erro só pede para tentar de
+    // novo, nunca manda escolher um modelo que não existe na tela.
     reply: recurring
       ? 'Não consegui consultar suas assinaturas e parcelamentos agora. Tente novamente em instantes; enquanto isso, você pode ver suas assinaturas e próximas cobranças na aba "Assinaturas e recorrências", em Contas a pagar.'
-      : 'Não consegui consultar o Copiloto agora. Tente novamente em instantes; se persistir, selecione o modelo FiFlow Analítico e tente de novo.',
+      : summary
+        ? 'Não consegui montar o resumo do mês agora. Tente novamente em instantes.'
+        : 'Não consegui consultar o Copiloto agora. Tente novamente em instantes.',
     engineMode: 'native-agent',
     activeModel: 'fiflow-analytical',
     rlsEnforced: true,

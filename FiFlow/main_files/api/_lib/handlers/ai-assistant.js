@@ -85,6 +85,30 @@ function isRecurringIntent(message) {
   return RECURRING_INTENT_RE.test(normalizeText(message));
 }
 
+// Leitura determinística do Copiloto ("resumo do mês", contas a pagar,
+// pendências...): deadline curto para carregar a store, com fallback para a
+// cópia em cache (ver getUserStore). Antes essa leitura forçava bypass do
+// cache de 6s + clone profundo via JSON da store inteira (~1,6MB) a cada
+// pergunta e, se a rota travava, o usuário recebia a mensagem degradada
+// genérica em vez do resumo que o motor local já sabia montar.
+const COPILOT_READ_STORE_TIMEOUT_MS = 4000;
+function copilotReadStoreTimeoutMs() {
+  const fromEnv = Number(process.env.FIFLOW_COPILOT_READ_STORE_TIMEOUT_MS);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : COPILOT_READ_STORE_TIMEOUT_MS;
+}
+
+// Normaliza para leitura sem clone profundo: normalizeStoreShape já copia o
+// nível superior; só as transações ganham cópia rasa item a item porque a
+// deduplicação dentro da normalização pode anotar metadados no registro
+// canônico — e a store de leitura pode ser a referência compartilhada do
+// cache, que não pode ser mutada. Os demais arrays são só lidos.
+function copilotReadStore(rawStore, userId) {
+  const transactions = Array.isArray(rawStore?.transactions)
+    ? rawStore.transactions.map((t) => (t && typeof t === 'object' ? { ...t } : t))
+    : [];
+  return normalizeStoreShape({ ...rawStore, transactions }, userId);
+}
+
 function formatDateBR(isoDate) {
   const m = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
@@ -1539,6 +1563,37 @@ export default async function handler(req, res) {
           if (intent.tool === 'needs_clarity') {
             return respond({ reply: 'Entendi que você quer uma ação, mas preciso do pedido completo para mostrar a prévia exata. Exemplos: recategorize "Hostinger" para "Assinaturas Digitais"; defina o orçamento de Supermercado em R$ 800; marque a conta Luz como paga.' });
           }
+          // Leitura conhecida é sempre do motor local/agente, mesmo que o
+          // cliente ainda mande model cloud de uma sessão antiga: IA externa
+          // nunca é o padrão e nem é consultada aqui. Leitura usa o cache
+          // (sem force), sem clone profundo e com timeout curto + fallback
+          // para a cópia em cache. Escrita/prévia/confirmação mantém base
+          // fresca (force) e clone profundo, porque muta e persiste.
+          const isWritePath = Boolean(copilotAction) || COPILOT_WRITE_TOOLS.has(intent.tool);
+          if (!isWritePath) {
+            let rawReadStore = null;
+            try {
+              rawReadStore = await getUserStore(user.id, false, {
+                sharedReadOnly: true,
+                staleFallback: true,
+                timeoutMs: copilotReadStoreTimeoutMs()
+              });
+            } catch (readStoreErr) {
+              console.error('[FiFlow Copiloto IA] Leitura determinística sem store:', readStoreErr?.message || readStoreErr);
+            }
+            if (!rawReadStore || typeof rawReadStore !== 'object') {
+              return respond({
+                reply: 'Não consegui carregar seus dados agora para responder. Tente novamente em instantes.',
+                degraded: true, errorCode: 'COPILOT_READ_STORE_UNAVAILABLE'
+              });
+            }
+            const readStore = copilotReadStore(rawReadStore, user.id);
+            if (!checkCopilotRateLimit(readStore)) {
+              return res.status(429).json({ error: 'Muitas ações do Copiloto em pouco tempo. Aguarde um minuto e tente de novo.' });
+            }
+            const read = runCopilotRead(readStore, intent.tool, intent.args);
+            return respond({ reply: read.reply, copilotData: read.data || null });
+          }
           const rawAgentStore = await getUserStore(user.id, true);
           if (!rawAgentStore || typeof rawAgentStore !== 'object') {
             return respond({ reply: 'Não encontrei sua base de dados agora. Tente novamente em instantes.', degraded: true });
@@ -1587,8 +1642,7 @@ export default async function handler(req, res) {
               copilotAction: publicCopilotAction(action)
             });
           }
-          const read = runCopilotRead(agentStore, intent.tool, intent.args);
-          return respond({ reply: read.reply, copilotData: read.data || null });
+          return respond({ reply: 'Não reconheci essa tarefa do Copiloto. Posso resumir o mês, buscar lançamentos, listar contas a pagar e organizar pendências.', degraded: true });
         } catch (agentErr) {
           const status = ['PREVIEW_STALE', 'CONFIRMATION_MISMATCH', 'EXPIRED', 'NOT_PENDING', 'AMBIGUOUS'].includes(agentErr.code) ? 409
             : agentErr.code === 'NOT_FOUND' ? 404 : agentErr.code === 'FORBIDDEN' ? 403 : 400;
@@ -1689,13 +1743,17 @@ export default async function handler(req, res) {
           badge: byokActive ? 'BYOK Ilimitado' : 'Nuvem'
         });
       }
-      const defaultModel = hasProviderReady ? `cloud:${cloudModel}` : 'fiflow-analytical';
+      // Copiloto único, sem seletor: o padrão é sempre o motor local/agente.
+      // IA externa configurada continua listada em availableModels, mas
+      // nunca vira o padrão (era isso que fazia o front mandar model cloud
+      // até para leitura conhecida como "resumo do mês").
+      const defaultModel = 'fiflow-analytical';
 
       return res.status(200).json({
         active: true,
         rlsEnforced: true,
         userIdMasked: `${rawId.slice(0, 6)}...${rawId.slice(-4)}`,
-        engineMode: hasProviderReady ? 'llm-agent' : 'native-agent',
+        engineMode: 'native-agent',
         defaultModel,
         availableModels,
         plan: effectiveSub.effectivePlan,
@@ -1733,8 +1791,11 @@ export default async function handler(req, res) {
     // Recorrências/assinaturas é consulta determinística: vai direto ao motor
     // nativo (passo 2), sem depender do provedor externo estar configurado,
     // responder a tempo ou acertar o loop de ferramentas.
-    const allowCloud = requestedModel !== 'fiflow-analytical' && hasProviderReady && !isRecurringIntent(message);
-    if (allowCloud && (requestedModel.startsWith('cloud:') || !requestedModel || byokActive)) {
+    // IA externa só com pedido explícito cloud:* — nunca por padrão, nem
+    // quando o cliente omite o modelo ou tem BYOK ativo. Sem isso, o
+    // Copiloto único responde pelo motor local/agente.
+    const allowCloud = hasProviderReady && !isRecurringIntent(message) && requestedModel.startsWith('cloud:');
+    if (allowCloud) {
       try {
         const llmRes = await runExternalLlmAgent(
           user,
@@ -1823,7 +1884,7 @@ export default async function handler(req, res) {
       return res.status(200).json({
         reply: isRecurringIntent(outerMessage)
           ? 'Não consegui consultar suas assinaturas e parcelamentos agora porque não foi possível carregar seus lançamentos. Tente novamente em instantes; se persistir, sincronize suas contas e tente de novo.'
-          : 'Não consegui consultar o Copiloto agora. Tente novamente em instantes; se persistir, selecione o modelo FiFlow Analítico e tente de novo.',
+          : 'Não consegui consultar o Copiloto agora. Tente novamente em instantes.',
         engineMode: 'native-agent',
         activeModel: 'fiflow-analytical',
         rlsEnforced: true,

@@ -360,9 +360,10 @@
         }
       }
 
-      const models = Array.isArray(data.availableModels) ? data.availableModels : [];
-      const validIds = new Set(models.map((m) => m.id));
-      if (data.defaultModel && validIds.has(data.defaultModel)) selectedModel = data.defaultModel;
+      // Copiloto único, sem seletor: o padrão é sempre o motor local/agente.
+      // Ignora defaultModel cloud vindo de API antiga em cache/deploy —
+      // IA externa nunca é o padrão, nem para leitura conhecida.
+      selectedModel = 'fiflow-analytical';
     } catch { }
   }
 
