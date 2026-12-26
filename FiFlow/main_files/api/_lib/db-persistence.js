@@ -3,9 +3,38 @@
 // Sincroniza user_profiles, user_settings, categories, categorization_rules,
 // financial_goals, budgets, accounts, transactions, synced_transactions e fiflow_stores.
 
-import { supabaseRequest, saveUserStore } from './supabase.js';
+import { supabaseRequest, saveUserStore, hashStoreData } from './supabase.js';
 import { normalizeHexColor } from './categorizer.js';
 import { cleanBankDescription } from './oaas-engine.js';
+
+// Perf: pool de concorrência limitada p/ patches N+1 (antes sequenciais:
+// cada RTT iad1->us-west-1 somava no save). 6 em voo, sem rajada.
+async function runPatchPool(tasks, limit = 6) {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(limit, tasks.length) }, async () => {
+    while (i < tasks.length) {
+      const task = tasks[i++];
+      await task().catch(() => {});
+    }
+  });
+  await Promise.all(workers);
+}
+function queuePatch(tasks, path, body) {
+  tasks.push(() => supabaseRequest(path, { method: 'PATCH', body: JSON.stringify(body) }));
+}
+
+// Perf: skip de seção inalterada no save completo (instância quente, TTL
+// 5min p/ não mascarar divergência externa por muito tempo).
+const _sectionSyncCache = new Map();
+const SECTION_SKIP_TTL_MS = 5 * 60 * 1000;
+function sectionUnchanged(userId, section, value) {
+  const key = `${userId}:${section}`;
+  const hash = hashStoreData(value ?? null);
+  const hit = _sectionSyncCache.get(key);
+  if (hit && hit.hash === hash && Date.now() - hit.at < SECTION_SKIP_TTL_MS) return true;
+  _sectionSyncCache.set(key, { hash, at: Date.now() });
+  return false;
+}
 
 function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
@@ -287,28 +316,30 @@ export async function syncUserCategories(userId, categoryNames = []) {
   const map = new Map();
   if (!userId) return map;
 
-  let offset = 0;
-  while (offset < 25000) {
-    const existingRes = await supabaseRequest(
-      `/categories?user_id=eq.${encodeURIComponent(userId)}&select=id,name&order=id.asc&limit=1000&offset=${offset}`
-    );
-    if (!existingRes.ok) break;
-    const existingRows = await existingRes.json();
-    if (!Array.isArray(existingRows) || existingRows.length === 0) break;
-    for (const row of existingRows) {
-      if (row.name && !map.has(row.name)) {
-        map.set(row.name, row.id);
-      }
-    }
-    if (existingRows.length < 1000) break;
-    offset += 1000;
-  }
-
   const uniqueNeeded = [...new Set(
     (categoryNames || [])
       .map(c => String(c || '').trim())
       .filter(Boolean)
   )];
+
+  // Perf: só categorias referenciadas (name=in.(...)), em lotes paralelos.
+  // Antes paginava TODAS as categorias do usuário (4.275 linhas, 5 req/save).
+  const chunks = [];
+  for (let i = 0; i < uniqueNeeded.length; i += 80) chunks.push(uniqueNeeded.slice(i, i + 80));
+  const chunkRows = await Promise.all(chunks.map(async (chunk) => {
+    const quoted = chunk.map(n => `"${n.replace(/"/g, '\\"')}"`).join(',');
+    const res = await supabaseRequest(
+      `/categories?user_id=eq.${encodeURIComponent(userId)}&name=in.(${encodeURIComponent(quoted)})&select=id,name`
+    ).catch(() => null);
+    if (!res || !res.ok) return [];
+    const rows = await res.json().catch(() => []);
+    return Array.isArray(rows) ? rows : [];
+  }));
+  for (const rows of chunkRows) {
+    for (const row of rows) {
+      if (row.name && !map.has(row.name)) map.set(row.name, row.id);
+    }
+  }
 
   const missing = uniqueNeeded.filter(name => !map.has(name));
   if (missing.length > 0) {
@@ -384,6 +415,7 @@ export async function syncCategorizationRules(userId, userRules = []) {
   }
 
   const toInsert = [];
+  const patchTasks = [];
   for (const rule of cleanRules) {
     const cur = existingByKeyword.get(rule.keyword);
     if (!cur) {
@@ -396,17 +428,15 @@ export async function syncCategorizationRules(userId, userRules = []) {
         updated_at: now
       });
     } else if (cur.category_name !== rule.category_name || cur.priority !== rule.priority) {
-      await supabaseRequest(`/categorization_rules?id=eq.${cur.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          category_name: rule.category_name,
-          priority: rule.priority,
-          is_active: true,
-          updated_at: now
-        })
+      queuePatch(patchTasks, `/categorization_rules?id=eq.${cur.id}`, {
+        category_name: rule.category_name,
+        priority: rule.priority,
+        is_active: true,
+        updated_at: now
       });
     }
   }
+  await runPatchPool(patchTasks);
 
   if (toInsert.length > 0) {
     await supabaseRequest('/categorization_rules', {
@@ -451,6 +481,7 @@ export async function syncFinancialGoals(userId, savingsGoals = []) {
 
   const desiredKeys = new Set();
   const toInsert = [];
+  const patchTasks = [];
 
   for (const g of goals) {
     const key = g.id ? String(g.id) : `name:${g.name}`;
@@ -475,16 +506,13 @@ export async function syncFinancialGoals(userId, savingsGoals = []) {
         Boolean(cur.is_achieved) !== isAchieved ||
         cur.description !== descJson
       ) {
-        await supabaseRequest(`/financial_goals?id=eq.${cur.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            name: g.name,
-            description: descJson,
-            target_amount: targetAmount,
-            current_amount: currentAmount,
-            is_achieved: isAchieved,
-            updated_at: now
-          })
+        queuePatch(patchTasks, `/financial_goals?id=eq.${cur.id}`, {
+          name: g.name,
+          description: descJson,
+          target_amount: targetAmount,
+          current_amount: currentAmount,
+          is_achieved: isAchieved,
+          updated_at: now
         });
       }
     } else {
@@ -501,6 +529,8 @@ export async function syncFinancialGoals(userId, savingsGoals = []) {
       });
     }
   }
+
+  await runPatchPool(patchTasks);
 
   const toDeleteIds = [
     ...duplicateIds,
@@ -546,6 +576,7 @@ export async function syncBudgets(userId, budgetsObj = {}, categoryIdByName = ne
 
   const desiredCatIds = new Set();
   const toInsert = [];
+  const patchTasks = [];
 
   for (const [catName, rawLimit] of Object.entries(budgetsObj)) {
     const limit = round2(rawLimit);
@@ -565,15 +596,13 @@ export async function syncBudgets(userId, budgetsObj = {}, categoryIdByName = ne
         updated_at: now
       });
     } else if (round2(cur.monthly_limit) !== limit) {
-      await supabaseRequest(`/budgets?id=eq.${cur.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
-          monthly_limit: limit,
-          updated_at: now
-        })
+      queuePatch(patchTasks, `/budgets?id=eq.${cur.id}`, {
+        monthly_limit: limit,
+        updated_at: now
       });
     }
   }
+  await runPatchPool(patchTasks);
 
   const toDeleteIds = [
     ...duplicateIds,
@@ -663,6 +692,24 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
 
   const activeExtKeys = new Set();
   const matchedExistingIds = new Set();
+  const patchTasks = [];
+  // Perf: movimento por conta em 1 passada (antes filter O(N) por conta).
+  const todayISO = getTodayBrazilISO();
+  const movementByAccount = new Map();
+  for (const t of storeTransactions || []) {
+    if (!t || !t.accountId || t.excludeFromBalance) continue;
+    const d = String(t.date || '').slice(0, 10);
+    if (t.status === 'previsto' || (d && d > todayISO)) continue;
+    movementByAccount.set(t.accountId, (movementByAccount.get(t.accountId) || 0) + (Number(t.amount) || 0));
+  }
+  const balanceOf = (acc) => {
+    if (typeof acc.pluggyBalance === 'number' && Number.isFinite(acc.pluggyBalance) && acc.openFinance) {
+      return round2(acc.pluggyBalance);
+    }
+    const movement = movementByAccount.get(acc.id) || 0;
+    const initial = Number(acc.initialBalance) || 0;
+    return round2(initial + (acc.type === 'credit' ? -movement : movement));
+  };
   const toInsert = [];
   const toInsertStoreIds = [];
   const currentExtKeys = new Set(
@@ -675,7 +722,7 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
 
     const accType = acc.type === 'credit' ? 'credit' : acc.type === 'savings' ? 'savings' : 'checking';
     const dbAccountType = accType === 'credit' ? 'credit' : 'debit';
-    const balance = computeStoreAccountBalance(acc, storeTransactions);
+    const balance = balanceOf(acc);
     const creditLimit = round2(acc.creditLimit || 0);
     const cleanName = String(acc.name || acc.bank || 'Conta').trim();
 
@@ -711,19 +758,16 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
         cur.pluggy_account_id !== extKey ||
         Boolean(acc.itemId && cur.item_id !== acc.itemId)
       ) {
-        await supabaseRequest(`/accounts?id=eq.${cur.id}`, {
-          method: 'PATCH',
-          body: JSON.stringify({
-            name: cleanName,
-            type: accType,
-            account_type: dbAccountType,
-            balance,
-            credit_limit: creditLimit,
-            is_active: true,
-            item_id: acc.itemId || cur.item_id || null,
-            pluggy_account_id: extKey,
-            updated_at: now
-          })
+        queuePatch(patchTasks, `/accounts?id=eq.${cur.id}`, {
+          name: cleanName,
+          type: accType,
+          account_type: dbAccountType,
+          balance,
+          credit_limit: creditLimit,
+          is_active: true,
+          item_id: acc.itemId || cur.item_id || null,
+          pluggy_account_id: extKey,
+          updated_at: now
         });
       }
     } else {
@@ -746,6 +790,8 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
       });
     }
   }
+
+  await runPatchPool(patchTasks);
 
   if (toInsert.length > 0) {
     const postRes = await supabaseRequest('/accounts', {
@@ -1169,21 +1215,29 @@ export async function persistFullUserDataToSupabase(user, store, options = {}) {
   ]);
 
   // 2. Sincronizar contas, metas, regras e orçamentos em paralelo
+  // (seção inalterada desde o último save desta instância é pulada)
   const [dbAccountIdByStoreAccId] = await Promise.all([
     syncAccountsRelational(userId, store.accounts || [], store.transactions || []),
-    syncFinancialGoals(userId, store.savingsGoals || []),
-    syncCategorizationRules(userId, store.userRules || []),
-    syncBudgets(userId, store.budgets || {}, categoryIdByName)
+    sectionUnchanged(userId, 'goals', store.savingsGoals || []) ? Promise.resolve() : syncFinancialGoals(userId, store.savingsGoals || []),
+    sectionUnchanged(userId, 'rules', store.userRules || []) ? Promise.resolve() : syncCategorizationRules(userId, store.userRules || []),
+    sectionUnchanged(userId, 'budgets', store.budgets || {}) ? Promise.resolve() : syncBudgets(userId, store.budgets || {}, categoryIdByName)
   ]);
 
-  // 3. Sincronizar lançamentos relacionais vinculados às contas e categorias
-  const txSyncResult = await syncRelationalTransactions(
-    userId,
-    store.accounts || [],
-    store.transactions || [],
-    dbAccountIdByStoreAccId,
-    categoryIdByName
-  );
+  // 3. Lançamentos relacionais: se transações+contas+categorias não
+  // mudaram, pula fetchAll (1.789 linhas) + comparação inteira.
+  const txSection = {
+    tx: (store.transactions || []).map(t => [t?.id, t?.pluggyTransactionId, t?.amount, t?.cat, t?.date, t?.description, t?.deletedAt || '']),
+    acc: (store.accounts || []).map(a => a?.id)
+  };
+  const txSyncResult = sectionUnchanged(userId, 'transactions', txSection)
+    ? { insertedCount: 0, updatedCount: 0, deletedCount: 0, dbTxIdByExtKey: new Map(), skippedUnchanged: true }
+    : await syncRelationalTransactions(
+      userId,
+      store.accounts || [],
+      store.transactions || [],
+      dbAccountIdByStoreAccId,
+      categoryIdByName
+    );
 
   // 4. Se houver mapa de conexões Open Finance, registrar auditoria em synced_transactions
   if (options.connIdByItemId) {
@@ -1198,10 +1252,10 @@ export async function persistFullUserDataToSupabase(user, store, options = {}) {
 
   // 5. Sincronizar entidades OaaS (Cofre de Economia, Raio-X Snapshots, Insights Proativos, Contas Recorrentes)
   await Promise.all([
-    syncSavingsVault(userId, store.savingsVault || []),
-    syncFinancialXraySnapshots(userId, store.financialXraySnapshots || []),
-    syncProactiveInsights(userId, store.proactiveInsights || []),
-    syncRecurringBills(userId, store.recurringBills || []),
+    sectionUnchanged(userId, 'vault', store.savingsVault || []) ? Promise.resolve() : syncSavingsVault(userId, store.savingsVault || []),
+    sectionUnchanged(userId, 'xray', store.financialXraySnapshots || []) ? Promise.resolve() : syncFinancialXraySnapshots(userId, store.financialXraySnapshots || []),
+    sectionUnchanged(userId, 'insights', store.proactiveInsights || []) ? Promise.resolve() : syncProactiveInsights(userId, store.proactiveInsights || []),
+    sectionUnchanged(userId, 'recurring', store.recurringBills || []) ? Promise.resolve() : syncRecurringBills(userId, store.recurringBills || []),
     reconcileInternalTransfersRpc(userId)
   ]);
 

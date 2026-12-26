@@ -431,7 +431,7 @@ export async function assertNoCrossUserOpenFinanceConflict(userId, {
   // Consulta conexões e stores para verificar propriedade existente
   const [allConnsRes, otherStoresRes] = await Promise.all([
     supabaseRequest('/bank_connections?is_active=eq.true&select=id,user_id,item_id,bank_name,bank_code,connector_id,metadata,created_at&order=created_at.asc'),
-    supabaseRequest(`/fiflow_stores?user_id=neq.${encodeURIComponent(userId)}&select=user_id,data,updated_at`)
+    supabaseRequest(`/fiflow_stores?user_id=neq.${encodeURIComponent(userId)}&select=user_id,updated_at,accounts:data->accounts`)
   ]);
 
   const allActiveConns = (allConnsRes.ok ? await allConnsRes.json() : []) || [];
@@ -497,7 +497,7 @@ export async function assertNoCrossUserOpenFinanceConflict(userId, {
       continue;
     }
 
-    const otherAccs = Array.isArray(row.data?.accounts) ? row.data.accounts : [];
+    const otherAccs = Array.isArray(row.accounts) ? row.accounts : (Array.isArray(row.data?.accounts) ? row.data.accounts : []);
     const otherDocs = docHashesByOtherUser.get(otherUserId) || [];
 
     for (const acc of otherAccs) {
@@ -561,9 +561,35 @@ export async function assertNoCrossUserStoreImportConflict(userId, {
     return { ok: true };
   }
 
+  // Perf: cache por (candidato + updated_at das outras stores). Save
+  // repetido sem mudança de contas/transações e sem outra store mexer
+  // não baixa stores alheias inteiras de novo. 1ª vez / mudou algo:
+  // projeção mínima via PostgREST (só accounts e, se preciso, transactions),
+  // nunca o data completo (categorias/regras/snapshots/etc).
+  let sigHash = 0;
+  for (const sig of candidateTxSigs) {
+    for (let i = 0; i < sig.length; i++) sigHash = ((sigHash * 31) + sig.charCodeAt(i)) | 0;
+  }
+  let fitidHash = 0;
+  for (const fk of candidateFitids) {
+    for (let i = 0; i < fk.length; i++) fitidHash = ((fitidHash * 31) + fk.charCodeAt(i)) | 0;
+  }
+  const candidateKey = [
+    [...candidateAccountFps].sort().join(','),
+    candidateFitids.size, fitidHash, candidateTxSigs.size, sigHash
+  ].join('|');
+  const metaRes = await supabaseRequest(
+    `/fiflow_stores?user_id=neq.${encodeURIComponent(userId)}&select=user_id,updated_at`
+  ).catch(() => null);
+  const otherMeta = (metaRes && metaRes.ok ? await metaRes.json().catch(() => []) : []) || [];
+  const metaKey = otherMeta.map(r => `${r.user_id}:${r.updated_at || ''}`).sort().join('|');
+  const guardCacheKey = `${userId}|${candidateKey}|${metaKey}`;
+  if (_storeImportGuardCache.has(guardCacheKey)) return { ok: true, cached: true };
+
+  const needTx = candidateFitids.size > 0 || candidateTxSigs.size > 0;
   const [allConnsRes, otherStoresRes] = await Promise.all([
     supabaseRequest('/bank_connections?is_active=eq.true&select=id,user_id,item_id,bank_name,metadata,created_at&order=created_at.asc'),
-    supabaseRequest(`/fiflow_stores?user_id=neq.${encodeURIComponent(userId)}&select=user_id,data`)
+    supabaseRequest(`/fiflow_stores?user_id=neq.${encodeURIComponent(userId)}&select=user_id,updated_at,accounts:data->accounts${needTx ? ',transactions:data->transactions' : ''}`)
   ]);
 
   const allActiveConns = (allConnsRes.ok ? await allConnsRes.json() : []) || [];
@@ -604,7 +630,7 @@ export async function assertNoCrossUserStoreImportConflict(userId, {
     const otherEarliestTime = otherEarliestConn?.created_at ? new Date(otherEarliestConn.created_at).getTime() : Infinity;
     if (myEarliestConn && myEarliestTime < otherEarliestTime) continue;
 
-    const otherAccs = Array.isArray(row.data?.accounts) ? row.data.accounts : [];
+    const otherAccs = Array.isArray(row.accounts) ? row.accounts : (Array.isArray(row.data?.accounts) ? row.data.accounts : []);
     const activeOtherAccIds = new Set();
 
     for (const acc of otherAccs) {
@@ -633,7 +659,7 @@ export async function assertNoCrossUserStoreImportConflict(userId, {
 
     // 3. Checar FITIDs e sobreposição de lote de transações (essencial para extratos CSV sem número da conta)
     if (candidateFitids.size > 0 || candidateTxSigs.size > 0) {
-      const otherTxs = Array.isArray(row.data?.transactions) ? row.data.transactions : [];
+      const otherTxs = Array.isArray(row.transactions) ? row.transactions : (Array.isArray(row.data?.transactions) ? row.data.transactions : []);
       let fitidMatches = 0;
       let txSigMatches = 0;
       let matchedAccId = null;
@@ -682,8 +708,12 @@ export async function assertNoCrossUserStoreImportConflict(userId, {
     }
   }
 
+  if (_storeImportGuardCache.size >= 64) _storeImportGuardCache.clear();
+  _storeImportGuardCache.add(guardCacheKey);
   return { ok: true };
 }
+
+const _storeImportGuardCache = new Set();
 
 export class ManualOpenFinanceConflictError extends Error {
   constructor({ message, conflictingBank = null, conflictingAccounts = [] } = {}) {

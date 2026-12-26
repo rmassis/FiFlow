@@ -69,6 +69,27 @@ export function isLocalDevRequest(req) {
  * DEFAULT_USER_ID caso não haja Bearer válido e o cliente não tenha feito logout explícito.
  * Em produção, exige JWT válido e nunca faz fallback para uma conta padrão.
  */
+// Perf: cache curto de validação de JWT (30s, chave = hash do token, nunca
+// o token). Elimina 1 RTT ao GoTrue por request em rajadas da mesma aba.
+// TTL limitado também pelo exp do token; logout explícito continua barrado
+// antes do cache. Revogação pode levar até 30s p/ refletir nesta instância.
+const _authCache = new Map();
+const AUTH_CACHE_TTL_MS = 30 * 1000;
+function authCacheKey(token) {
+  let h = 0;
+  for (let i = 0; i < token.length; i++) h = ((h * 31) + token.charCodeAt(i)) | 0;
+  return `${token.length}:${h}`;
+}
+function tokenExpMs(token) {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return 0;
+    const json = Buffer.from(part.replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8');
+    const exp = Number(JSON.parse(json)?.exp) || 0;
+    return exp ? exp * 1000 : 0;
+  } catch { return 0; }
+}
+
 export async function getAuthenticatedUser(req) {
   // Em chamadas com logout explícito, encerra sessão
   if (req.headers?.['x-fiflow-signed-out'] === 'true') {
@@ -79,6 +100,9 @@ export async function getAuthenticatedUser(req) {
   if (authHeader && authHeader.startsWith('Bearer ')) {
     const token = authHeader.slice(7).trim();
     if (token) {
+      const cacheKey = token.split('.').length === 3 ? authCacheKey(token) : null;
+      const hit = cacheKey ? _authCache.get(cacheKey) : null;
+      if (hit && Date.now() < hit.expiresAt) return hit.user;
       try {
         const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
           signal: defaultTimeoutSignal(8000),
@@ -90,7 +114,15 @@ export async function getAuthenticatedUser(req) {
 
         if (res.ok) {
           const user = await res.json();
-          if (user && user.id) return user;
+          if (user && user.id) {
+            const expMs = tokenExpMs(token);
+            const ttl = expMs ? Math.min(AUTH_CACHE_TTL_MS, Math.max(0, expMs - Date.now())) : AUTH_CACHE_TTL_MS;
+            if (ttl > 0 && cacheKey) {
+              if (_authCache.size >= 128) _authCache.clear();
+              _authCache.set(cacheKey, { user, expiresAt: Date.now() + ttl });
+            }
+            return user;
+          }
         }
       } catch (err) {
         console.warn('[Supabase Auth] Falha ao validar token JWT:', err.message);
@@ -203,7 +235,20 @@ const USER_STORE_TTL_MS = 6 * 1000; // 6s cache em memória para navegação ins
 // (normalize/reconcile/apply mutam a store no lugar), e leituras como a
 // prévia de recategorização oscilavam conforme o handler anterior.
 function cloneStoreData(data) {
-  return data && typeof data === 'object' ? JSON.parse(JSON.stringify(data)) : data;
+  if (!data || typeof data !== 'object') return data;
+  return typeof structuredClone === 'function' ? structuredClone(data) : JSON.parse(JSON.stringify(data));
+}
+
+// Hash barato (FNV-1a 64-bit via BigInt) p/ skip de save idêntico e ETag.
+// Não é segurança: só detecção de mudança dentro da instância quente.
+export function hashStoreData(value) {
+  const str = typeof value === 'string' ? value : JSON.stringify(value || null);
+  let h = 1469598103934665603n;
+  for (let i = 0; i < str.length; i++) {
+    h ^= BigInt(str.charCodeAt(i));
+    h = (h * 1099511628211n) & 18446744073709551615n;
+  }
+  return `${str.length.toString(36)}-${h.toString(36)}`;
 }
 
 /**
@@ -224,7 +269,7 @@ export async function getUserStore(userId, force = false) {
   const rows = await res.json();
   const data = rows && rows.length > 0 ? stripSensitiveSystemFields(rows[0].data) : null;
   if (data) {
-    userStoreCache.set(userId, { data: cloneStoreData(data), expiresAt: now + USER_STORE_TTL_MS });
+    userStoreCache.set(userId, { data: cloneStoreData(data), hash: hashStoreData(data), expiresAt: now + USER_STORE_TTL_MS });
   }
   return data;
 }
@@ -239,46 +284,54 @@ export function invalidateUserStoreCache(userId) {
  */
 export async function saveUserStore(userId, rawStore) {
   if (!userId || !rawStore || typeof rawStore !== 'object') return false;
-  invalidateUserStoreCache(userId);
   const store = stripSensitiveSystemFields(rawStore);
+  const hash = hashStoreData(store);
+
+  // Skip idêntico: mesma store já gravada/lida nesta instância quente não
+  // precisa de PATCH de 1.6MB de novo (save repetido de aba/boot).
+  const cached = userStoreCache.get(userId);
+  if (cached && cached.hash === hash) {
+    cached.expiresAt = Date.now() + USER_STORE_TTL_MS;
+    return true;
+  }
 
   const totalTx = Array.isArray(store.transactions) ? store.transactions.length : 0;
   const totalAcc = Array.isArray(store.accounts) ? store.accounts.length : 0;
   const now = new Date().toISOString();
+  const payload = {
+    data: store,
+    total_transactions: totalTx,
+    total_accounts: totalAcc,
+    last_synced_at: now,
+    updated_at: now
+  };
 
-  const checkRes = await supabaseRequest(`/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&select=id`);
-  const rows = checkRes.ok ? await checkRes.json() : [];
-
-  if (Array.isArray(rows) && rows.length > 0) {
-    const res = await supabaseRequest(`/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        data: store,
-        total_transactions: totalTx,
-        total_accounts: totalAcc,
-        last_synced_at: now,
-        updated_at: now
-      })
-    });
-    if (!res.ok) {
-      console.error('[Supabase saveUserStore PATCH Error]:', res.status, await res.text().catch(() => ''));
+  // 1 chamada no caminho comum: PATCH com return=representation; só faz
+  // POST se nenhuma linha existia (antes: GET check + PATCH sempre = 2 RTT).
+  const patchRes = await supabaseRequest(`/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify(payload)
+  });
+  if (patchRes.ok) {
+    const rows = await patchRes.json().catch(() => []);
+    if (Array.isArray(rows) && rows.length > 0) {
+      userStoreCache.set(userId, { data: cloneStoreData(store), hash, expiresAt: Date.now() + USER_STORE_TTL_MS });
+      return true;
     }
-    return res.ok;
+  } else {
+    console.error('[Supabase saveUserStore PATCH Error]:', patchRes.status, await patchRes.text().catch(() => ''));
+    return false;
   }
 
   const res = await supabaseRequest('/fiflow_stores', {
     method: 'POST',
-    body: JSON.stringify({
-      user_id: userId,
-      data: store,
-      total_transactions: totalTx,
-      total_accounts: totalAcc,
-      last_synced_at: now,
-      updated_at: now
-    })
+    body: JSON.stringify({ user_id: userId, ...payload })
   });
   if (!res.ok) {
     console.error('[Supabase saveUserStore POST Error]:', res.status, await res.text().catch(() => ''));
+  } else {
+    userStoreCache.set(userId, { data: cloneStoreData(store), hash, expiresAt: Date.now() + USER_STORE_TTL_MS });
   }
   return res.ok;
 }
