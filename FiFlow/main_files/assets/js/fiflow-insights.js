@@ -955,9 +955,11 @@
   // =========================================================================
   // SELETOR DO INSIGHT PRIORITÁRIO DO DIA (PARA O COPILOTO IA)
   // =========================================================================
-  function getPriorityInsight(inputModel, options = {}) {
-    const analysis = runProactiveAnalysis(inputModel, options);
-    const active = analysis.insights || [];
+  // Escolhe o prioritário de uma lista já analisada. renderRadar chamava
+  // getPriorityInsight(model), que rodava a análise INTEIRA de novo
+  // (detectores O(N) + órfãos) só p/ escolher 1 item do banner.
+  function pickPriorityInsight(activeInsights) {
+    const active = activeInsights || [];
     if (active.length === 0) return null;
 
     // 1. Prioridade Crítica (Perigo imediato)
@@ -985,14 +987,33 @@
     return active.find((i) => insightSection(i) === 'action') || active[0];
   }
 
+  function getPriorityInsight(inputModel, options = {}) {
+    // Sem input, usa o modelo já computado pelo boot (não reconstrói).
+    const input = inputModel || global.FiFlowApp?.getState?.()?.analytics?.model || undefined;
+    const analysis = runProactiveAnalysis(input, options);
+    return pickPriorityInsight(analysis.insights);
+  }
+
   // =========================================================================
   // SERVIÇO / HOOK CENTRAL: useProactiveFinancialInsights
   // Executa os detectores determinísticos, sincroniza com localStorage e
   // expõe interface reativa para a UI e o Copiloto IA.
   // =========================================================================
+  // Memo por identidade do modelo: boot disparava a análise 2-3x sobre o
+  // mesmo modelo (autoHydrate + store-updated cache + store-updated fresh).
+  // Assinatura cobre dispensados/settings; modelo novo = análise nova.
+  const _analysisMemo = new WeakMap();
   function runProactiveAnalysis(storeOrModel, options = {}) {
     const model = resolveModel(storeOrModel, options.referenceDate);
     const dismissedMap = getDismissedMap();
+    const memoizable = !options.referenceDate && model && typeof model === 'object';
+    const memoSig = memoizable
+      ? `${Object.keys(dismissedMap).sort().join(',')}|${JSON.stringify(getStoredSettings())}|${(options.rules || storeOrModel?.userRules || model.userRules || []).length}`
+      : null;
+    if (memoizable) {
+      const hit = _analysisMemo.get(model);
+      if (hit && hit.sig === memoSig) return hit.result;
+    }
 
     const burnInsights = detectBurnRate(model, options);
     const dupeOrIncreaseInsights = detectDuplicateOrIncreasedCharges(model, options);
@@ -1021,7 +1042,7 @@
 
     const actionInsights = activeInsights.filter((ins) => insightSection(ins) === 'action');
     const organizationInsights = activeInsights.filter((ins) => insightSection(ins) === 'organization');
-    return {
+    const result = {
       model,
       allInsights,
       insights: activeInsights,
@@ -1033,10 +1054,13 @@
       resolvedCount: resolvedInsights.length,
       timestamp: Date.now()
     };
+    if (memoizable) _analysisMemo.set(model, { sig: memoSig, result });
+    return result;
   }
 
   function useProactiveFinancialInsights(options = {}) {
-    const store = options.store || global.FiFlowApp?.getState?.()?.store || {};
+    // Modelo já normalizado pelo boot evita rebuild completo por chamada.
+    const store = options.store || global.FiFlowApp?.getState?.()?.analytics?.model || global.FiFlowApp?.getState?.()?.store || {};
     const result = runProactiveAnalysis(store, options);
 
     return {
@@ -1554,6 +1578,7 @@
     }
 
     if (!container) return;
+    container.removeAttribute('aria-busy');
 
     const data = insightsResult || useProactiveFinancialInsights();
     const activeInsights = data.insights || [];
@@ -1615,7 +1640,7 @@
     }
 
     // Identifica o insight prioritário para exibir no banner resumido
-    const priority = getPriorityInsight(data.model) || activeInsights[0];
+    const priority = pickPriorityInsight(activeInsights) || activeInsights[0];
     const hasDanger = activeInsights.some((i) => i.severity === 'danger');
 
     container.innerHTML = `
@@ -1751,6 +1776,24 @@
   // =========================================================================
   // BOOTSTRAP E ESCUTA DE EVENTOS AUTOMÁTICOS
   // =========================================================================
+  // Radar em idle e coalescido: análise é o bloco mais pesado do boot e
+  // não pode competir com a pintura dos KPIs. Sem dados ainda, mantém o
+  // skeleton "Carregando análise…" — nunca o falso "Em dia" pré-boot.
+  let _radarScheduleToken = 0;
+  function scheduleRadarRender(modelOrStore) {
+    const token = ++_radarScheduleToken;
+    const run = () => {
+      if (token !== _radarScheduleToken) return;
+      const res = runProactiveAnalysis(modelOrStore);
+      renderRadar(null, res);
+    };
+    if (typeof global.requestIdleCallback === 'function') {
+      global.requestIdleCallback(run, { timeout: 1500 });
+    } else {
+      setTimeout(run, 200);
+    }
+  }
+
   function autoHydrateRadar() {
     if (typeof window === 'undefined') return;
     const isDashboard = window.location.pathname.endsWith('index.html') ||
@@ -1760,9 +1803,11 @@
 
     const radarContainer = document.getElementById('fiflow-proactive-radar') ||
       document.querySelector('[data-fiflow-radar="true"]');
-    if (radarContainer || document.querySelector('[data-fiflow-kpi-row="true"]')) {
-      renderRadar(radarContainer);
-    }
+    if (!radarContainer && !document.querySelector('[data-fiflow-kpi-row="true"]')) return;
+    const state = global.FiFlowApp?.getState?.();
+    const model = state?.analytics?.model;
+    if (!model && !(state?.store?.transactions?.length > 0)) return; // skeleton até o store-updated
+    scheduleRadarRender(model || state.store);
   }
 
   if (typeof window !== 'undefined') {
@@ -1770,8 +1815,7 @@
     window.addEventListener('fiflow:store-updated', (e) => {
       const store = e?.detail?.store;
       const analytics = e?.detail?.analytics;
-      const res = runProactiveAnalysis(analytics?.model || store);
-      renderRadar(null, res);
+      scheduleRadarRender(analytics?.model || store);
     });
 
     window.addEventListener('fiflow:privacy-change', () => {
@@ -1799,6 +1843,7 @@
     inferSuggestedCategory,
     insightSection,
     getPriorityInsight,
+    pickPriorityInsight,
     getConfirmedAiSavings,
     addConfirmedAiSavings,
     approveOrphanRule,

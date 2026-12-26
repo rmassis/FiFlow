@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '2.86';
+const ASSET_VERSION = '2.87';
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -127,6 +127,16 @@ function optimizeHtmlAssets(content) {
   };
   dropScript('d3\\.min\\.js');
   dropScript('quill\\.min\\.js');
+  // Boot do Painel (2.87): ECharts (1 MB) e Insights/Radar saem do caminho
+  // crítico — fiflow-data.js carrega em idle/IntersectionObserver depois
+  // dos KPIs, na mesma versão ?v= (cache immutable). O motor de
+  // categorização só é usado pelo Radar na página que tem o container
+  // dele (index); em categories.html ele continua síncrono/defer normal.
+  dropScript('echarts\\.min\\.js');
+  dropScript('fiflow-insights\\.js');
+  if (/id="fiflow-proactive-radar"/.test(html)) {
+    dropScript('fiflow-categorization-engine\\.js');
+  }
   if (!hasAos) {
     dropScript('aos\\.js');
     html = html.replace(/\s*<link[^>]*href=(["'])(?:\.\/|\/)?assets\/css\/aos\.css(?:\?v=[^"']*)?\1[^>]*>/gi, '');
