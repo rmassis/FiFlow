@@ -30,7 +30,19 @@
             <!-- Bloco de métricas superiores (Radar + 3 KPIs) -->
             <div class="fiflow-dash-metrics">
               <!-- Radar Financeiro FiFlow (Análise Proativa Open Finance) -->
-              <div id="fiflow-proactive-radar" class="w-full" data-fiflow-radar="true"></div>
+              <div id="fiflow-proactive-radar" class="w-full" data-fiflow-radar="true" aria-busy="true">
+                <div class="w-full rounded-lg bg-white p-5 dark:bg-darkblack-600 dark:border dark:border-darkblack-400">
+                  <div class="flex items-center space-x-3">
+                    <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-bgray-100 dark:bg-darkblack-500 text-bgray-500 dark:text-bgray-50">
+                      <span class="h-2 w-2 rounded-full bg-bgray-400 animate-pulse"></span>
+                    </div>
+                    <div>
+                      <h3 class="text-base font-bold text-bgray-900 dark:text-white">Radar Financeiro FiFlow</h3>
+                      <p class="text-xs text-bgray-500 dark:text-bgray-50 mt-0.5">Carregando análise…</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
               <!-- total widget-->
               <div data-fiflow-kpi-row="true" class="w-full">
@@ -53,7 +65,7 @@
                       </div>
                       <div class="flex items-end justify-between gap-3">
                         <div class="flex-1 min-w-0">
-                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> R$ 0,00
+                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> —
                           </p>
                           <div class="flex items-center space-x-1">
                             <span>
@@ -67,9 +79,7 @@
                                   fill="#22C55E" />
                               </svg>
                             </span>
-                            <span class="text-sm font-medium text-success-300" style="white-space: nowrap;">
-                              0,0%
-                            </span>
+                            <span data-fiflow-kpi-delta="true" class="text-sm font-medium text-success-300" style="white-space: nowrap;">—</span>
                             <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50" style="white-space: nowrap;">
                               vs. mês anterior
                             </span>
@@ -102,7 +112,7 @@
                       </div>
                       <div class="flex items-end justify-between gap-3">
                         <div class="flex-1 min-w-0">
-                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> R$ 0,00
+                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> —
                           </p>
                           <div class="flex items-center space-x-1">
                             <span>
@@ -116,9 +126,7 @@
                                   fill="#22C55E" />
                               </svg>
                             </span>
-                            <span class="text-sm font-medium text-success-300" style="white-space: nowrap;">
-                              0,0%
-                            </span>
+                            <span data-fiflow-kpi-delta="true" class="text-sm font-medium text-success-300" style="white-space: nowrap;">—</span>
                             <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50" style="white-space: nowrap;">
                               vs. mês anterior
                             </span>
@@ -151,7 +159,7 @@
                       </div>
                       <div class="flex items-end justify-between gap-3">
                         <div class="flex-1 min-w-0">
-                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> R$ 0,00
+                          <p class="text-3xl font-bold leading-[48px] tabular-nums text-bgray-900 dark:text-white"> —
                           </p>
                           <div class="flex items-center space-x-1">
                             <span>
@@ -165,9 +173,7 @@
                                   fill="#22C55E" />
                               </svg>
                             </span>
-                            <span class="text-sm font-medium text-success-300" style="white-space: nowrap;">
-                              0,0%
-                            </span>
+                            <span data-fiflow-kpi-delta="true" class="text-sm font-medium text-success-300" style="white-space: nowrap;">—</span>
                             <span class="truncate text-sm font-medium text-bgray-700 dark:text-bgray-50" style="white-space: nowrap;">
                               vs. mês anterior
                             </span>
@@ -187,7 +193,7 @@
                         </svg>
                         Cofre FiFlow IA:
                       </span>
-                      <span id="fiflow-ai-savings-vault" data-money="true" class="font-bold tabular-nums text-success-300">R$ 0,00</span>
+                      <span id="fiflow-ai-savings-vault" data-money="true" class="font-bold tabular-nums text-success-300">—</span>
                     </div>
                   </div>
                 </div>
@@ -214,7 +220,7 @@
 
                 <!-- Container do Gráfico Apache ECharts -->
                 <div class="fiflow-cashflow-plot-wrap">
-                  <div id="fiflowCashflowChartContainer" class="fiflow-cashflow-chart-el"></div>
+                  <div id="fiflowCashflowChartContainer" class="fiflow-cashflow-chart-el"><div data-fiflow-chart-loading="true" class="flex h-full min-h-[280px] items-center justify-center text-sm text-bgray-500 dark:text-bgray-400">Carregando gráfico…</div></div>
                 </div>
 
                 <!-- Rodapé nativo de resumo do período -->
@@ -224,7 +230,7 @@
                 <!-- Container do Novo Card de Eficiência Financeira (Rosca SVG + Consumo + Composição) -->
                 <div id="fiflowEfficiencyContainer"
                   class="flex h-full w-full min-w-0 flex-col justify-between overflow-hidden rounded-lg bg-white dark:border dark:border-darkblack-400 dark:bg-darkblack-600">
-                  <!-- Hidratado dinamicamente via fiflow-data.js -->
+                  <div class="flex h-full min-h-[280px] items-center justify-center text-sm text-bgray-500 dark:text-bgray-400">Carregando…</div>
                 </div>
               </div>
             </div>

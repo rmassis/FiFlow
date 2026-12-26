@@ -333,22 +333,36 @@
       (needleCompact.length >= 4 && normalized.merchantKey.includes(needleCompact))
     );
   }
-  function historyCategory(normalized, history) {
-    if (!Array.isArray(history)) return null;
-    const counts = new Map();
+  // Índice do histórico por merchantKey, cacheado pela identidade do array.
+  // Antes cada classifyTransaction renormalizava TODO o histórico
+  // (clusters do Radar × 1,6 mil lançamentos = bloco dominante do boot).
+  // Chamadores montam o array 1x por análise/prévia e reusam nas chamadas.
+  const _historyIndexCache = new WeakMap();
+  function historyIndex(history) {
+    let index = _historyIndexCache.get(history);
+    if (index) return index;
+    index = new Map();
     for (const item of history) {
       const desc = item?.description || item?.descricao || '';
       const cat = item?.cat || item?.categoria || item?.categoriaId || item?.category;
       if (!desc || !cat || GENERIC_CATEGORIES.has(cat)) continue;
       const other = normalizeDescription(desc);
-      if (other.merchantKey && other.merchantKey === normalized.merchantKey) {
-        const manual = Boolean(item.userEditedCat || item.categorySource === 'manual');
-        const info = counts.get(cat) || { score: 0, manualCount: 0 };
-        info.score += manual ? 3 : 1;
-        if (manual) info.manualCount += 1;
-        counts.set(cat, info);
-      }
+      if (!other.merchantKey) continue;
+      if (!index.has(other.merchantKey)) index.set(other.merchantKey, new Map());
+      const counts = index.get(other.merchantKey);
+      const manual = Boolean(item.userEditedCat || item.categorySource === 'manual');
+      const info = counts.get(cat) || { score: 0, manualCount: 0 };
+      info.score += manual ? 3 : 1;
+      if (manual) info.manualCount += 1;
+      counts.set(cat, info);
     }
+    _historyIndexCache.set(history, index);
+    return index;
+  }
+  function historyCategory(normalized, history) {
+    if (!Array.isArray(history)) return null;
+    const counts = historyIndex(history).get(normalized.merchantKey);
+    if (!counts) return null;
     const ranked = [...counts.entries()].sort((a, b) => b[1].score - a[1].score);
     if (!ranked.length) return null;
     const [category, info] = ranked[0];

@@ -5,6 +5,9 @@
 
   const CACHE_KEY = 'fiflow_v2_store_cache_v5';
   const CACHE_TTL_MS = 60 * 1000;
+  // URL deste script (com ?v= do build) p/ derivar os assets lazy na mesma
+  // versão/cache immutable, sem hardcode de versão aqui.
+  const SELF_SCRIPT_SRC = (typeof document !== 'undefined' && document.currentScript?.src) || '';
 
   function purgeLegacyCaches() {
     const legacyKeys = [
@@ -202,6 +205,87 @@
   function currentPageName() {
     const path = window.location.pathname.split('/').pop() || 'index.html';
     return path.toLowerCase();
+  }
+
+  // ---------------------------------------------------------------------
+  // Boot em fases (Painel): KPIs/header primeiro, resto em idle.
+  // scheduleIdle roda depois da pintura dos valores críticos; o timeout
+  // garante execução mesmo sem folga real (aba ocupada, Safari sem rIC).
+  // ---------------------------------------------------------------------
+  function scheduleIdle(fn, timeout = 900) {
+    if (typeof global.requestIdleCallback === 'function') {
+      return global.requestIdleCallback(() => fn(), { timeout });
+    }
+    return setTimeout(fn, Math.min(timeout, 300));
+  }
+
+  function lazyAssetUrl(fileName) {
+    if (SELF_SCRIPT_SRC && SELF_SCRIPT_SRC.includes('fiflow-data.js')) {
+      return SELF_SCRIPT_SRC.replace(/fiflow-data\.js/, fileName);
+    }
+    return `./assets/js/${fileName}`;
+  }
+
+  const _lazyScriptPromises = new Map();
+  function loadScriptOnce(fileName) {
+    if (!_lazyScriptPromises.has(fileName)) {
+      _lazyScriptPromises.set(fileName, new Promise((resolve) => {
+        try {
+          const script = document.createElement('script');
+          script.src = lazyAssetUrl(fileName);
+          script.async = true;
+          script.onload = () => resolve(true);
+          script.onerror = () => resolve(false);
+          (document.head || document.body).appendChild(script);
+        } catch {
+          resolve(false);
+        }
+      }));
+    }
+    return _lazyScriptPromises.get(fileName);
+  }
+
+  // ECharts (1 MB) fora do caminho crítico: carrega quando o gráfico se
+  // aproxima da viewport (IntersectionObserver) ou em idle como rede de
+  // segurança. O build remove a tag síncrona/defer do index.
+  let _echartsLoadStarted = false;
+  function ensureEchartsLoaded() {
+    if (typeof global.echarts !== 'undefined' || _echartsLoadStarted) return;
+    _echartsLoadStarted = true;
+    const load = () => loadScriptOnce('echarts.min.js').then((ok) => {
+      if (ok && _lastCashflowAnalytics) renderCashflowStackedChart(_lastCashflowAnalytics);
+    });
+    const chartDom = document.getElementById('fiflowCashflowChartContainer');
+    if (chartDom && typeof global.IntersectionObserver === 'function') {
+      const io = new global.IntersectionObserver((entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          io.disconnect();
+          load();
+        }
+      }, { rootMargin: '600px 0px' });
+      io.observe(chartDom);
+      scheduleIdle(load, 4000);
+    } else {
+      scheduleIdle(load, 1200);
+    }
+  }
+
+  // Insights/Radar fora do caminho crítico nas páginas que o incluíam
+  // (index/my-wallet/transaction). No Painel o motor de categorização vai
+  // antes (insights captura FiFlowCategorization na carga), como no HTML
+  // original; nas demais páginas ele não era incluído e segue ausente.
+  const INSIGHTS_PAGES = new Set(['index.html', 'my-wallet.html', 'transaction.html']);
+  let _insightsLoadStarted = false;
+  function ensureInsightsLoaded() {
+    if (global.FiFlowInsights || _insightsLoadStarted) return;
+    if (!INSIGHTS_PAGES.has(currentPageName())) return;
+    _insightsLoadStarted = true;
+    scheduleIdle(async () => {
+      if (currentPageName() === 'index.html' && !global.FiFlowCategorization) {
+        await loadScriptOnce('fiflow-categorization-engine.js');
+      }
+      await loadScriptOnce('fiflow-insights.js');
+    }, 1500);
   }
 
   function getAuthHeaders(extra = {}) {
@@ -1122,32 +1206,46 @@
     };
   }
 
+  // Cache da store (~1,6 MB): parse/stringify uma vez por versão. O boot
+  // lia o cache, o fetchStore relia p/ ETag e o write relia p/ preservar o
+  // ETag — 3 parses + stringify + 2 setItem (local+session) do mesmo blob.
+  // Memo por string bruta; escrita só no localStorage (session é fallback
+  // de quota/privado e legado de leitura).
+  let _cacheMemo = null; // { raw, parsed }
   function readStoredCache() {
     try {
       const raw = localStorage.getItem(CACHE_KEY) || sessionStorage.getItem(CACHE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed?.store && Array.isArray(parsed.store.transactions) && parsed.store.transactions.length > 0) {
-          return parsed;
-        }
-      }
+      if (!raw) return null;
+      if (_cacheMemo && _cacheMemo.raw === raw) return _cacheMemo.parsed;
+      const parsed = JSON.parse(raw);
+      const valid = parsed?.store && Array.isArray(parsed.store.transactions) && parsed.store.transactions.length > 0
+        ? parsed
+        : null;
+      _cacheMemo = { raw, parsed: valid };
+      return valid;
     } catch { }
     return null;
   }
 
   function writeStoredCache(store, etag = null) {
     if (!store) return;
+    const parsed = { ts: Date.now(), store, etag: etag || _cacheMemo?.parsed?.etag || null };
     let payload = '';
     try {
-      payload = JSON.stringify({ ts: Date.now(), store, etag: etag || readStoredCache()?.etag || null });
+      payload = JSON.stringify(parsed);
     } catch {
       return;
     }
-    try { localStorage.setItem(CACHE_KEY, payload); } catch { }
-    try { sessionStorage.setItem(CACHE_KEY, payload); } catch { }
+    _cacheMemo = { raw: payload, parsed };
+    try {
+      localStorage.setItem(CACHE_KEY, payload);
+    } catch {
+      try { sessionStorage.setItem(CACHE_KEY, payload); } catch { }
+    }
   }
 
   function clearStoredCache() {
+    _cacheMemo = null;
     try { localStorage.removeItem(CACHE_KEY); } catch { }
     try { sessionStorage.removeItem(CACHE_KEY); } catch { }
   }
@@ -1155,13 +1253,14 @@
   // Disparador central de reidratação reativa de filtros para Cards, Gráficos e Tabela
   function applyFiltersAndRehydrate(options = {}) {
     const effectiveAnalytics = getEffectiveAnalytics(state.store, state.analytics);
-    hydrateWalletPage(state.store, effectiveAnalytics);
-    hydrateTransactionTable(state.store, effectiveAnalytics);
-    hydrateKPIsAndSidebarWidgets(state.store, effectiveAnalytics);
+    const page = currentPageName();
+    if (page === 'my-wallet.html') hydrateWalletPage(state.store, effectiveAnalytics);
+    if (TABLE_CONTROL_PAGES.has(page)) hydrateTransactionTable(state.store, effectiveAnalytics);
+    if (KPI_PAGES.has(page)) hydrateKPIsAndSidebarWidgets(state.store, effectiveAnalytics);
     // Busca por tecla não redesenha gráficos (ECharts/Chart são o custo
     // dominante); eles atualizam no debounce final / troca de filtro.
-    if (!options.skipCharts) hydrateCharts(effectiveAnalytics);
-    hydrateCalendarPage(effectiveAnalytics);
+    if (!options.skipCharts && page === 'index.html') hydrateCharts(effectiveAnalytics);
+    if (page === 'calender.html') hydrateCalendarPage(effectiveAnalytics);
     syncAllFilterTriggerLabels();
     syncFloatingFiltersUi();
   }
@@ -1170,8 +1269,11 @@
     if (!forceRefresh && !syncPluggy) {
       const cached = readStoredCache();
       if (cached?.ts && Date.now() - cached.ts < CACHE_TTL_MS && cached.store && cached.store.transactions?.length > 0) {
-        state.store = cached.store;
-        state.analytics = computeAnalytics(cached.store);
+        // Boot já computou analytics deste mesmo objeto: não recomputar.
+        if (state.store !== cached.store || !state.analytics) {
+          state.store = cached.store;
+          state.analytics = computeAnalytics(cached.store);
+        }
         return state.store;
       }
     }
@@ -1216,10 +1318,13 @@
     }
 
     if (res.status === 304 && cachedForEtag?.store) {
-      // Nada mudou no servidor: reaproveita cache local, zero download.
-      state.store = cachedForEtag.store;
-      state.analytics = computeAnalytics(cachedForEtag.store);
-      writeStoredCache(cachedForEtag.store, cachedForEtag.etag);
+      // Nada mudou no servidor: reaproveita cache local, zero download,
+      // sem recomputar analytics nem re-stringify de 1,6 MB só p/ bump de ts
+      // (o próximo boot refaz o 304 barato se o ts estiver velho).
+      if (state.store !== cachedForEtag.store || !state.analytics) {
+        state.store = cachedForEtag.store;
+        state.analytics = computeAnalytics(cachedForEtag.store);
+      }
       return state.store;
     }
 
@@ -1268,8 +1373,10 @@
     const initials = global.FiFlowSelectors?.getUserInitials
       ? global.FiFlowSelectors.getUserInitials(fullName, email)
       : 'RM';
+    // analytics.model já é o modelo normalizado: passar a store crua fazia
+    // selectHeaderSubtitle reconstruir o modelo inteiro (1789 tx) no boot.
     const headerSubtitle = global.FiFlowSelectors?.selectHeaderSubtitle
-      ? global.FiFlowSelectors.selectHeaderSubtitle(store, analytics)
+      ? global.FiFlowSelectors.selectHeaderSubtitle(analytics?.model || store)
       : (analytics.connections.length > 0 ? `Open Finance • ${analytics.connections.length} bancos` : email);
 
     // Substitui textos padrão do perfil no cabeçalho desktop e mobile
@@ -1628,7 +1735,12 @@
     if (!chartDom) return;
 
     if (typeof echarts === 'undefined') {
-      console.warn('Apache ECharts ainda não foi carregado.');
+      // Lazy: mantém o skeleton "Carregando gráfico…" (sem valores falsos)
+      // e dispara a carga; ao chegar, re-renderiza com o analytics atual.
+      if (!chartDom.querySelector('[data-fiflow-chart-loading="true"]')) {
+        chartDom.innerHTML = '<div data-fiflow-chart-loading="true" class="flex h-full min-h-[280px] items-center justify-center text-sm text-bgray-500 dark:text-bgray-400">Carregando gráfico…</div>';
+      }
+      ensureEchartsLoaded();
       return;
     }
 
@@ -2188,7 +2300,7 @@
 
     cardEl.querySelectorAll('span').forEach((sp) => {
       const text = sp.textContent.trim();
-      if (text === '0,0%' || text === '0%' || /^[+-]?\d+([.,]\d+)?%$/.test(text)) {
+      if (sp.hasAttribute('data-fiflow-kpi-delta') || text === '0,0%' || text === '0%' || /^[+-]?\d+([.,]\d+)?%$/.test(text)) {
         sp.textContent = formattedPct;
         sp.classList.remove('text-success-300', 'text-error-300', 'text-warning-300');
         sp.classList.add(colorClass);
@@ -3233,7 +3345,7 @@
 
     const accSel = document.getElementById('fiflowWalletTxAccount');
     const items = global.FiFlowSelectors?.selectWalletAccountItems
-      ? global.FiFlowSelectors.selectWalletAccountItems(store, analytics)
+      ? global.FiFlowSelectors.selectWalletAccountItems(analytics?.model || store)
       : (analytics.accounts || []);
     accSel.innerHTML = items.map((a) => `
       <option value="${escapeHtml(a.id)}" ${String(a.id) === String(state.selectedAccountId) ? 'selected' : ''}>
@@ -13547,27 +13659,67 @@ ${userName}`;
     }
   }
 
-  function renderAllPageComponents(store, analytics) {
+  // Render por página em duas fases. Antes TODOS os hydrators rodavam em
+  // toda página (bindTableControls 2x, gráficos ECharts e o dispatch que
+  // dispara a análise do Radar no mesmo bloco síncrono dos KPIs), então os
+  // valores do Painel só pintavam depois de tudo. Agora:
+  // - Crítico (síncrono): header + KPIs + componentes da página atual.
+  // - Deferred (idle, coalescido — só o mais recente roda): gráficos,
+  //   filtros do Painel (popover fechado), eventos de orçamento e o
+  //   fiflow:store-updated (Radar/Copiloto), sem mudar o layout final.
+  // Cards Receita/Despesa/Economia + slider da carteira: Painel; distribuição
+  // por instituição: Carteira. Resumo de Transações é do hydrator da tabela.
+  const KPI_PAGES = new Set(['index.html', 'my-wallet.html']);
+  const TABLE_CONTROL_PAGES = new Set(['index.html', 'transaction.html', 'my-wallet.html', 'bills.html', 'history.html']);
+  let _deferredRenderToken = 0;
+
+  function renderAllPageComponents(store, analytics, options = {}) {
     if (!store || !analytics) return;
     try {
+      const page = currentPageName();
       const effectiveAnalytics = getEffectiveAnalytics(store, analytics);
+
+      // --- Fase crítica: valores visíveis primeiro ---
       hydrateHeaderAndNav(store, analytics);
-      hydrateWalletPage(store, effectiveAnalytics);
-      hydrateKPIsAndSidebarWidgets(store, effectiveAnalytics);
-      hydrateCharts(effectiveAnalytics);
-      bindTableControls(analytics);
-      hydrateTransactionTable(store, effectiveAnalytics);
-      hydrateCalendarPage(effectiveAnalytics);
-      hydrateBillsPage(store, effectiveAnalytics);
-      hydrateBudgetsPage(store, effectiveAnalytics);
-      hydrateCategoriesAndRulesPage(store, effectiveAnalytics);
-      emitBudgetThresholdEvents(effectiveAnalytics?.model || store);
-      hydrateIntegrationsPage(store, analytics);
-      hydrateSettingsPage(store, analytics);
-      hydrateNotificationsPage(store, effectiveAnalytics);
-      global.dispatchEvent(new CustomEvent('fiflow:store-updated', {
-        detail: { store, analytics: effectiveAnalytics }
-      }));
+      if (KPI_PAGES.has(page)) {
+        hydrateKPIsAndSidebarWidgets(store, effectiveAnalytics, options);
+      }
+      if (page === 'my-wallet.html') hydrateWalletPage(store, effectiveAnalytics);
+      else if (page === 'bills.html') hydrateBillsPage(store, effectiveAnalytics);
+      else if (page === 'budgets.html') hydrateBudgetsPage(store, effectiveAnalytics);
+      else if (page === 'categories.html') hydrateCategoriesAndRulesPage(store, effectiveAnalytics);
+      else if (page === 'integrations.html') hydrateIntegrationsPage(store, analytics);
+      else if (page === 'settings.html') hydrateSettingsPage(store, analytics);
+      else if (page === 'notifications.html') hydrateNotificationsPage(store, effectiveAnalytics);
+      else if (page === 'calender.html') hydrateCalendarPage(effectiveAnalytics);
+
+      // Tabela/controles 1x (hydrateTransactionTable já chama
+      // bindTableControls). No Painel não há tabela e os filtros ficam num
+      // popover fechado: vão p/ a fase deferred.
+      if (TABLE_CONTROL_PAGES.has(page) && page !== 'index.html') {
+        hydrateTransactionTable(store, effectiveAnalytics);
+      }
+
+      // --- Fase deferred: gráficos/insights/eventos em idle ---
+      const token = ++_deferredRenderToken;
+      const runDeferred = () => {
+        if (token !== _deferredRenderToken) return; // supersedido
+        try {
+          if (page === 'index.html') {
+            bindTableControls(analytics);
+            hydrateCharts(effectiveAnalytics);
+          }
+          emitBudgetThresholdEvents(effectiveAnalytics?.model || store);
+          ensureInsightsLoaded();
+          global.dispatchEvent(new CustomEvent('fiflow:store-updated', {
+            detail: { store, analytics: effectiveAnalytics }
+          }));
+        } catch (err) {
+          console.warn('[FiFlow Render Error]:', err.message);
+        }
+      };
+      if (options.immediate) runDeferred();
+      else scheduleIdle(runDeferred, 900);
     } catch (err) {
       console.warn('[FiFlow Render Error]:', err.message);
     }
@@ -13654,10 +13806,14 @@ ${userName}`;
       if (!res.ok) return;
       const data = await res.json().catch(() => null);
       if (data?.store && typeof data.store === 'object') {
+        const changed = storeFingerprint(data.store) !== storeFingerprint(state.store);
         state.store = data.store;
         writeStoredCache(data.store);
-        state.analytics = computeAnalytics(data.store);
-        renderAllPageComponents(state.store, state.analytics);
+        // Sync sem mudança: sem recomputo de analytics nem re-render total.
+        if (changed || !state.analytics) {
+          state.analytics = computeAnalytics(data.store);
+          renderAllPageComponents(state.store, state.analytics);
+        }
         const newCount = Number(data.newTransactionsCount) || 0;
         if (newCount > 0) {
           showToast(`${newCount} ${newCount === 1 ? 'nova transação sincronizada' : 'novas transações sincronizadas'} via Open Finance.`);
@@ -13684,9 +13840,11 @@ ${userName}`;
         }
       }, 2 * 60 * 1000);
     }
-    setTimeout(() => {
+    // Auto-sync em idle (antes: 1,2s fixo competindo com o boot/gráficos).
+    // Cooldown de 3min dentro da função continua valendo.
+    scheduleIdle(() => {
       runSilentNearRealtimeOpenFinanceSync();
-    }, 1200);
+    }, 6000);
   }
 
   function getActiveFilters() {
@@ -13777,19 +13935,9 @@ ${userName}`;
       maskInitialPlaceholdersIfHidden();
       return;
     }
-    const effectiveAnalytics = getEffectiveAnalytics(state.store, state.analytics);
-    hydrateHeaderAndNav(state.store, state.analytics);
-    hydrateWalletPage(state.store, effectiveAnalytics);
-    hydrateKPIsAndSidebarWidgets(state.store, effectiveAnalytics, { preserveSlider: true });
-    hydrateCharts(effectiveAnalytics);
-    hydrateTransactionTable(state.store, effectiveAnalytics);
-    hydrateCalendarPage(effectiveAnalytics);
-    hydrateBillsPage(state.store, effectiveAnalytics);
-    hydrateBudgetsPage(state.store, effectiveAnalytics);
-    hydrateCategoriesAndRulesPage(state.store, effectiveAnalytics);
-    hydrateIntegrationsPage(state.store, state.analytics);
-    hydrateSettingsPage(state.store, state.analytics);
-    hydrateNotificationsPage(state.store, effectiveAnalytics);
+    // Mesmo render escopado por página, mas imediato: gráfico/Radar não
+    // podem ficar com valor visível esperando idle após ocultar valores.
+    renderAllPageComponents(state.store, state.analytics, { immediate: true, preserveSlider: true });
     global.FiFlowPrivacy?.applyMoneyMasks?.(document.querySelector('main') || document.body);
   }
 
@@ -13819,7 +13967,9 @@ ${userName}`;
 
   function initPrivacyBoot() {
     maskInitialPlaceholdersIfHidden();
-    setTimeout(() => bootHydration(false), 60);
+    // Sem o atraso fixo de 60ms: scripts defer já executaram e o DOM está
+    // pronto; valores do cache pintam no mesmo frame do boot.
+    bootHydration(false);
   }
 
   if (document.readyState === 'loading') {
