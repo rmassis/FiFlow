@@ -136,6 +136,20 @@ const defaultImporters = {
   config: () => import('./_lib/handlers/ai-config.js')
 };
 
+// Regressão 26/12/2026 ("resumo do mês" degradado em produção, log Vercel:
+// "mod.default is not a function" em TODA chamada /api/ai/assistant, GET e
+// POST): o builder da Vercel emite CommonJS (package.json da raiz sem
+// "type": "module" — ver tests/vercel-module-format.test.mjs) e o import()
+// dinâmico de um arquivo CommonJS devolve namespace cujo `default` é o
+// module.exports inteiro: { default: handler }. Localmente os testes
+// importam a fonte ESM direto, onde `default` já é a função — por isso a
+// suíte passava e produção não. Desembrulhar todas as formas conhecidas
+// (ESM, CJS via import(), handler nomeado) antes de chamar.
+export function resolveHandler(mod) {
+  const candidates = [mod?.default?.default, mod?.default, mod?.handler, mod];
+  return candidates.find((c) => typeof c === 'function') || null;
+}
+
 // Exportado para teste com importers injetáveis (falha de import/handler).
 export async function dispatchAiRoute(req, res, importers = defaultImporters) {
   const { guard, state } = createGuardedRes(res);
@@ -176,8 +190,13 @@ export async function dispatchAiRoute(req, res, importers = defaultImporters) {
     } catch (err) {
       return sendDegraded('AI_ROUTE_IMPORT_FAILED', err);
     }
+    const handlerFn = resolveHandler(mod);
+    if (!handlerFn) {
+      const shape = mod && typeof mod === 'object' ? Object.keys(mod).join(',') : typeof mod;
+      return sendDegraded('AI_ROUTE_HANDLER_FAILED', new Error(`handler não resolvido no módulo importado (chaves: ${shape})`));
+    }
     try {
-      return await mod.default(req, guard);
+      return await handlerFn(req, guard);
     } catch (err) {
       return sendDegraded('AI_ROUTE_HANDLER_FAILED', err);
     }

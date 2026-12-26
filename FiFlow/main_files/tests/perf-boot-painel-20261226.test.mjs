@@ -11,7 +11,7 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 test('boot painel: build 2.87 tira echarts/insights/engine-do-radar do caminho crítico', () => {
   const build = read('build-vercel.mjs');
-  assert.match(build, /ASSET_VERSION = '2\.87'/);
+  assert.match(build, /ASSET_VERSION = '2\.88'/); // 2.88: fallback local resumo do mês no chat
   assert.ok(build.includes("dropScript('echarts\\\\.min\\\\.js')"));
   assert.ok(build.includes("dropScript('fiflow-insights\\\\.js')"));
   assert.ok(build.includes('fiflow-proactive-radar'));

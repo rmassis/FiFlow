@@ -1046,6 +1046,67 @@
     }
   }
 
+  // Fallback determinístico do "resumo do mês" (26/12/2026): se o servidor
+  // degradar/falhar, o front monta o resumo com a store já carregada na
+  // tela, com os MESMOS critérios do motor do servidor
+  // (api/_lib/copilot-agent.js runCopilotRead 'summary': período = último
+  // mês com lançamento até o mês atual; cartão inverte sinal; previsto/
+  // transferência/excluído/demo fora). Só devolve null sem dados locais —
+  // aí sim o usuário vê a mensagem tratada de erro.
+  function isMonthSummaryPrompt(text) {
+    const norm = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return /\b(resumo|como estou|como esta meu mes|visao geral|saude financeira)\b/.test(norm);
+  }
+
+  function buildLocalMonthSummaryText(store, nowISO) {
+    if (!store || !Array.isArray(store.transactions) || store.transactions.length === 0) return null;
+    const txs = store.transactions.filter((t) => t && !t.deletedAt && !t.isDemo);
+    if (txs.length === 0) return null;
+    const accountMap = new Map((store.accounts || []).map((a) => [a && a.id, a]));
+    const periodOf = (t) => String(t.period || String(t.date || '').slice(0, 7));
+    const nowPeriod = String(nowISO || new Date().toISOString()).slice(0, 7);
+    const periods = txs.map(periodOf).filter((p) => /^\d{4}-\d{2}$/.test(p)).sort();
+    const past = periods.filter((p) => p <= nowPeriod);
+    const period = past[past.length - 1] || nowPeriod;
+    let income = 0;
+    let expense = 0;
+    const byCat = new Map();
+    for (const t of txs) {
+      if (periodOf(t) !== period) continue;
+      if (t.status === 'previsto' || t.isTransfer) continue;
+      const amount = Number(t.amount) || 0;
+      const acc = accountMap.get(t.accountId);
+      const credit = acc && (acc.type === 'credit' || acc.type === 'CREDIT');
+      const isIncome = credit ? amount < 0 : amount > 0;
+      if (amount === 0) continue;
+      if (isIncome) income += Math.abs(amount);
+      else {
+        expense += Math.abs(amount);
+        const cat = t.cat || 'Outros';
+        byCat.set(cat, (byCat.get(cat) || 0) + Math.abs(amount));
+      }
+    }
+    const top = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return [
+      `Resumo de **${period}** (fonte: Painel Principal):`,
+      `- Entrou: **${formatBRL(income)}**`,
+      `- Saiu: **${formatBRL(expense)}**`,
+      `- Sobrou: **${formatBRL(income - expense)}**`,
+      top.length ? `- Maiores gastos: ${top.map(([c, v]) => `${c} ${formatBRL(v)}`).join(' · ')}` : '- Sem gastos no período.',
+      'Posso detalhar uma categoria, buscar um lançamento ou organizar pendências — é só pedir.'
+    ].join('\n');
+  }
+
+  function tryLocalMonthSummary() {
+    try {
+      const store = global.FiFlowApp?.getState?.()?.store;
+      return buildLocalMonthSummaryText(store);
+    } catch (err) {
+      console.warn('[FiFlow Copiloto IA] Resumo local do mês indisponível:', err?.message || err);
+      return null;
+    }
+  }
+
   async function sendMessage(rawText) {
     const text = String(rawText || '').trim();
     if (!text || isSending) return;
@@ -1122,6 +1183,12 @@
         const localSummary = tryLocalRecurringSummary();
         if (localSummary) replyText = localSummary;
       }
+      // Idem para "resumo do mês": servidor degradado não vira mensagem de
+      // erro se a store já está carregada na tela.
+      if (data.degraded && isMonthSummaryPrompt(text)) {
+        const localSummary = tryLocalMonthSummary();
+        if (localSummary) replyText = localSummary;
+      }
 
       messages.push({
         role: 'assistant',
@@ -1160,15 +1227,20 @@
       // aba Assinaturas); sem dados locais, mensagem útil com o caminho
       // alternativo na tela. O detalhe fica no console para diagnóstico.
       const isRecurringPrompt = /assinatur|recorren|parcel/i.test(text);
-      if (isRecurringPrompt) {
-        console.warn('[FiFlow Copiloto IA] Recorrências falhou:', err.message);
+      const isSummaryPrompt = isMonthSummaryPrompt(text);
+      if (isRecurringPrompt || isSummaryPrompt) {
+        console.warn('[FiFlow Copiloto IA] Consulta falhou, tentando resumo local:', err.message);
       }
-      const localSummary = isRecurringPrompt ? tryLocalRecurringSummary() : null;
+      const localSummary = isRecurringPrompt
+        ? tryLocalRecurringSummary()
+        : (isSummaryPrompt ? tryLocalMonthSummary() : null);
       messages.push({
         role: 'assistant',
         text: localSummary || (isRecurringPrompt
           ? 'Não consegui consultar suas assinaturas e parcelamentos agora. Tente novamente em instantes; enquanto isso, você pode ver suas assinaturas e próximas cobranças na aba "Assinaturas e recorrências", em Contas a pagar.'
-          : `Não consegui concluir agora: ${err.message}`),
+          : isSummaryPrompt
+            ? 'Não consegui montar o resumo do mês agora porque seus dados ainda não carregaram nesta tela. Aguarde o Painel carregar e tente novamente em instantes.'
+            : `Não consegui concluir agora: ${err.message}`),
         actions: [],
         uiBlocks: [],
         ts: Date.now()
@@ -1393,7 +1465,7 @@
     initAiChatWidget();
   }
 
-  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText };
+  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText, buildLocalMonthSummaryText, isMonthSummaryPrompt };
 
   global.FiFlowAiChat = {
     sendMessage,

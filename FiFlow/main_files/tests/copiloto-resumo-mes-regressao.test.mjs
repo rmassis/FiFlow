@@ -187,3 +187,100 @@ test('nenhuma string "selecione o modelo" resta em api/ nem no chat do Copiloto'
   const chat = readFileSync(join(root, 'assets/js/fiflow-ai-chat.js'), 'utf8');
   assert.ok(!chat.includes('selectedModel = data.defaultModel'), 'front não adota defaultModel cloud');
 });
+
+// Regressão 26/12/2026 12:11-12:12 (produção): "resumo do mês" respondia
+// "Não consegui montar o resumo do mês agora..." em ~862ms. Log runtime da
+// Vercel: AI_ROUTE_HANDLER_FAILED "mod.default is not a function" em toda
+// chamada /api/ai/assistant. Causa: builder emite CommonJS e o import()
+// dinâmico devolve { default: { default: handler } }; o teste local importa
+// ESM direto ({ default: handler }) e não via. Estes testes simulam a forma
+// de produção ponta a ponta.
+test('produção (forma CommonJS do import dinâmico): resumo do mês responde, sem degradar', async () => {
+  const assistantNs = await import('../api/_lib/handlers/ai-assistant.js');
+  const configNs = await import('../api/_lib/handlers/ai-config.js');
+  const { res, calls } = mockRes();
+  await dispatchAiRoute(resumoReq(), res, {
+    // module.exports inteiro vira o `default` do namespace em produção
+    assistant: async () => ({ default: { default: assistantNs.default } }),
+    config: async () => ({ default: { default: configNs.default } })
+  });
+  assert.equal(calls.status, 200);
+  assert.equal(calls.payload.degraded, undefined, 'forma CJS não pode degradar');
+  assert.match(calls.payload.reply, /Resumo de/);
+  assert.deepEqual(calls.payload.copilotData, { period, income: 8000, expense: 262.31, net: 7737.69 });
+});
+
+test('resolveHandler aceita ESM, CJS embrulhado e handler nomeado; recusa forma desconhecida', async () => {
+  const { resolveHandler } = route;
+  const fn = async () => {};
+  assert.equal(resolveHandler({ default: fn }), fn);
+  assert.equal(resolveHandler({ default: { default: fn } }), fn);
+  assert.equal(resolveHandler({ handler: fn }), fn);
+  assert.equal(resolveHandler(fn), fn);
+  assert.equal(resolveHandler({ default: {} }), null);
+  assert.equal(resolveHandler(null), null);
+  const { res, calls } = mockRes();
+  await dispatchAiRoute(resumoReq(), res, {
+    assistant: async () => ({ default: {} }),
+    config: async () => ({ default: fn })
+  });
+  assert.equal(calls.payload.degraded, true);
+  assert.equal(calls.payload.errorCode, 'AI_ROUTE_HANDLER_FAILED');
+});
+
+// Fallback do front: servidor degradado/falho + store já carregada =>
+// resumo local idêntico ao do motor do servidor, mesmo com store grande no
+// formato real (1.789 transações, conta/cartão, previsto/transferência fora).
+test('fallback local do chat: resumo igual ao do servidor com store grande formato real', async () => {
+  const vm = (await import('node:vm')).default;
+  const chatSrc = readFileSync(new URL('../assets/js/fiflow-ai-chat.js', import.meta.url), 'utf8');
+  const sandbox = {
+    console, setTimeout, clearTimeout,
+    localStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    sessionStorage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
+    document: { readyState: 'loading', addEventListener: () => {}, querySelector: () => null },
+    navigator: {}, URLSearchParams
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.addEventListener = () => {};
+  vm.createContext(sandbox);
+  vm.runInContext(chatSrc, sandbox);
+  const { buildLocalMonthSummaryText, isMonthSummaryPrompt } = sandbox.FiFlowAiChatText;
+  assert.equal(isMonthSummaryPrompt('resumo do mês'), true);
+  assert.equal(isMonthSummaryPrompt('como estou?'), true);
+  assert.equal(isMonthSummaryPrompt('contas a pagar'), false);
+
+  const txs = [];
+  for (let i = 0; i < 1789; i++) {
+    const m = String((i % 12) + 1).padStart(2, '0');
+    const p = i < 1700 ? `2025-${m}` : period;
+    txs.push({
+      id: `tx-${i}`, accountId: i % 7 === 0 ? 'card1' : 'acc1',
+      date: `${p}-${String((i % 27) + 1).padStart(2, '0')}`, period: p,
+      description: `LANCAMENTO ${i}`, cat: ['Supermercado', 'Transporte', 'Salário', 'Outros'][i % 4],
+      amount: i % 5 === 0 ? 100 + i % 50 : -(10 + (i % 90)),
+      status: i % 31 === 0 ? 'previsto' : 'efetivado',
+      isTransfer: i % 37 === 0
+    });
+  }
+  const bigStore = {
+    accounts: [
+      { id: 'acc1', name: 'Conta', type: 'checking' },
+      { id: 'card1', name: 'Cartão', type: 'credit' }
+    ],
+    transactions: txs, contasPagar: [], userRules: [], userCategories: [],
+    budgets: {}, savingsGoals: [], copilotActions: [], copilotAudit: []
+  };
+  const { runCopilotRead } = await import('../api/_lib/copilot-agent.js');
+  const server = runCopilotRead(JSON.parse(JSON.stringify(bigStore)), 'summary', {});
+  const local = buildLocalMonthSummaryText(bigStore, new Date().toISOString());
+  assert.ok(local, 'fallback local deve montar o resumo');
+  const brl = (v) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  assert.match(local, new RegExp(`Resumo de \\*\\*${server.data.period}\\*\\*`));
+  assert.ok(local.includes(`Entrou: **${brl(server.data.income)}**`), `entrou local != servidor (${server.data.income})`);
+  assert.ok(local.includes(`Saiu: **${brl(server.data.expense)}**`), `saiu local != servidor (${server.data.expense})`);
+  assert.ok(local.includes(`Sobrou: **${brl(server.data.net)}**`), `sobrou local != servidor (${server.data.net})`);
+  assert.equal(buildLocalMonthSummaryText({ transactions: [] }), null, 'sem dados locais => null (erro específico)');
+  assert.equal(buildLocalMonthSummaryText(null), null);
+});
