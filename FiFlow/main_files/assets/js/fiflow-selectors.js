@@ -2223,6 +2223,16 @@
     const gruposMap = model?.gruposMap || new Map();
     const result = [];
     const seenGroups = new Set();
+    // Perf: 1 passada pré-agrupa parcelas do filtro (antes: filter O(N) por
+    // grupo => O(grupos*N) a cada render da tabela).
+    const matchingByGroup = new Map();
+    for (const item of transactions) {
+      const g = item.grupoParcelaId ? String(item.grupoParcelaId) : null;
+      if (g && gruposMap.has(g)) {
+        if (!matchingByGroup.has(g)) matchingByGroup.set(g, []);
+        matchingByGroup.get(g).push(item);
+      }
+    }
 
     for (const tx of transactions) {
       const gid = tx.grupoParcelaId ? String(tx.grupoParcelaId) : null;
@@ -2230,7 +2240,7 @@
         if (seenGroups.has(gid)) continue;
         seenGroups.add(gid);
         const group = gruposMap.get(gid);
-        const matchingInFilter = transactions.filter((item) => String(item.grupoParcelaId || '') === gid);
+        const matchingInFilter = matchingByGroup.get(gid) || [];
         const allParcelas = group.parcelas.length > 0 ? group.parcelas : matchingInFilter;
         result.push({
           rowType: 'installment_group',
@@ -2554,7 +2564,18 @@
   // Remove prefixos bancários poluídos, datas embutidas, códigos e sufixos,
   // destacando o nome limpo do estabelecimento e preservando a descrição original.
   // =========================================================================
+  const _cleanDescCache = new Map();
   function cleanBankDescription(rawDesc) {
+    const cacheKey = String(rawDesc || '');
+    const hit = _cleanDescCache.get(cacheKey);
+    if (hit) return { ...hit };
+    const result = cleanBankDescriptionUncached(rawDesc);
+    if (_cleanDescCache.size >= 4096) _cleanDescCache.clear();
+    _cleanDescCache.set(cacheKey, result);
+    return { ...result };
+  }
+
+  function cleanBankDescriptionUncached(rawDesc) {
     const raw = String(rawDesc || '').trim();
     if (!raw) return { cleanName: 'Movimentação', rawName: '', wasCleaned: false };
 
@@ -2627,6 +2648,30 @@
   // =========================================================================
   // DETECTOR DE ASSINATURAS, TARIFAS BANCÁRIAS E JUROS/IOF (VAZAMENTOS FINANCEIROS)
   // =========================================================================
+  const _recurrenceIndexCache = new WeakMap();
+  function getRecurrenceMonthsIndex(allTransactions) {
+    const cached = _recurrenceIndexCache.get(allTransactions);
+    const fingerprint = `${allTransactions.length}:${allTransactions[0]?.id || ''}:${allTransactions[allTransactions.length - 1]?.id || ''}`;
+    if (cached && cached.fingerprint === fingerprint) return cached.index;
+    const index = new Map();
+    const cleanByRaw = new Map();
+    for (const t of allTransactions) {
+      if (!t || t.isTransfer || t.tipo === 'receita' || t.tipo === 'transferencia' || t.flowType === 'income' || t.flowType === 'neutral') continue;
+      const raw = String(t.description || t.descricao || '');
+      let c = cleanByRaw.get(raw);
+      if (c === undefined) {
+        c = cleanBankDescription(raw).cleanName.toLowerCase();
+        cleanByRaw.set(raw, c);
+      }
+      const month = String(t.date || t.dateStr || '').slice(0, 7);
+      if (!index.has(c)) index.set(c, new Map());
+      const months = index.get(c);
+      months.set(month, (months.get(month) || 0) + 1);
+    }
+    _recurrenceIndexCache.set(allTransactions, { fingerprint, index });
+    return index;
+  }
+
   function detectFinancialLeak(tx, allTransactions = []) {
     if (!tx) return null;
     const desc = String(tx.description || tx.descricao || '').trim();
@@ -2701,16 +2746,16 @@
     // Verifica também se o merchant se repete em múltiplos meses (só despesas)
     let isRecurrentSub = isKnownSub;
     if (!isRecurrentSub && Array.isArray(allTransactions) && allTransactions.length > 0) {
-      const sameMerchantTxs = allTransactions.filter((t) => {
-        if (t.id === tx.id) return false;
-        if (t.isTransfer || t.tipo === 'receita' || t.tipo === 'transferencia' || t.flowType === 'income' || t.flowType === 'neutral') return false;
-        const d = String(t.description || t.descricao || '');
-        const c = cleanBankDescription(d).cleanName.toLowerCase();
-        return c === cleanLower;
-      });
-      const distinctMonths = new Set(sameMerchantTxs.map((t) => String(t.date || t.dateStr || '').slice(0, 7)));
-      if (distinctMonths.size >= 2) {
-        isRecurrentSub = true;
+      // Perf: índice merchant->meses construído 1x por array (WeakMap).
+      // Antes cada linha da página varria N transações limpando descrição
+      // (O(perPage*N) + regex) — ~110ms p/ 25 linhas com N=1781.
+      const months = getRecurrenceMonthsIndex(allTransactions).get(cleanLower);
+      if (months) {
+        // Exclui o próprio tx da contagem, como o filtro original fazia.
+        const ownMonth = String(tx.date || tx.dateStr || '').slice(0, 7);
+        let distinct = months.size;
+        if (ownMonth && months.has(ownMonth) && (months.get(ownMonth) || 0) <= 1) distinct -= 1;
+        if (distinct >= 2) isRecurrentSub = true;
       }
     }
 
