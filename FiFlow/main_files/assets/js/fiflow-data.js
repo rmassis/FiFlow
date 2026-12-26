@@ -604,7 +604,10 @@
         accountType: acc?.type || l.accountType || 'checking',
         flowType,
         flowValue,
-        signedDisplayAmount: l.signedDisplayAmount
+        signedDisplayAmount: l.signedDisplayAmount,
+        // Perf: chave de busca 1x por transação (antes: montar+lowercase
+        // a cada tecla, em 3 passadas separadas).
+        searchKey: `${l.description || l.descricao || ''} ${l.cat || ''} ${acc?.bankLabel || l.bankName || instName} ${l.operationType || ''}`.toLowerCase()
       };
     });
 
@@ -874,6 +877,7 @@
     const hasAmount = state.amountFilter && state.amountFilter !== 'all';
     const hasType = state.typeFilter && state.typeFilter !== 'all';
     const hasSearch = Boolean(state.searchQuery);
+    const searchLower = hasSearch ? state.searchQuery.toLowerCase() : '';
     const hasAccount = state.selectedAccountId && state.selectedAccountId !== 'all';
 
     const activePeriodsList = hasPeriodSet
@@ -908,8 +912,8 @@
       if (state.amountFilter === 'low' && amt >= 500) return false;
 
       if (hasSearch) {
-        const hay = `${t.description || ''} ${t.cat || ''} ${t.bankName || ''} ${t.operationType || ''}`.toLowerCase();
-        if (!hay.includes(state.searchQuery.toLowerCase())) return false;
+        const hay = t.searchKey || `${t.description || ''} ${t.cat || ''} ${t.bankName || ''} ${t.operationType || ''}`.toLowerCase();
+        if (!hay.includes(searchLower)) return false;
       }
       return true;
     });
@@ -1131,11 +1135,11 @@
     return null;
   }
 
-  function writeStoredCache(store) {
+  function writeStoredCache(store, etag = null) {
     if (!store) return;
     let payload = '';
     try {
-      payload = JSON.stringify({ ts: Date.now(), store });
+      payload = JSON.stringify({ ts: Date.now(), store, etag: etag || readStoredCache()?.etag || null });
     } catch {
       return;
     }
@@ -1149,12 +1153,14 @@
   }
 
   // Disparador central de reidratação reativa de filtros para Cards, Gráficos e Tabela
-  function applyFiltersAndRehydrate() {
+  function applyFiltersAndRehydrate(options = {}) {
     const effectiveAnalytics = getEffectiveAnalytics(state.store, state.analytics);
     hydrateWalletPage(state.store, effectiveAnalytics);
     hydrateTransactionTable(state.store, effectiveAnalytics);
     hydrateKPIsAndSidebarWidgets(state.store, effectiveAnalytics);
-    hydrateCharts(effectiveAnalytics);
+    // Busca por tecla não redesenha gráficos (ECharts/Chart são o custo
+    // dominante); eles atualizam no debounce final / troca de filtro.
+    if (!options.skipCharts) hydrateCharts(effectiveAnalytics);
     hydrateCalendarPage(effectiveAnalytics);
     syncAllFilterTriggerLabels();
     syncFloatingFiltersUi();
@@ -1171,10 +1177,12 @@
     }
 
     const endpoint = syncPluggy ? '/api/store?sync=true' : '/api/store';
+    const cachedForEtag = !syncPluggy ? readStoredCache() : null;
+    const etagHeaders = cachedForEtag?.etag ? { 'If-None-Match': cachedForEtag.etag } : {};
     let res;
     try {
       res = await fetch(apiUrl(endpoint), {
-        headers: getAuthHeaders()
+        headers: getAuthHeaders(etagHeaders)
       });
     } catch (netErr) {
       // Fallback se estiver usando file:// ou localhost
@@ -1207,6 +1215,14 @@
       }
     }
 
+    if (res.status === 304 && cachedForEtag?.store) {
+      // Nada mudou no servidor: reaproveita cache local, zero download.
+      state.store = cachedForEtag.store;
+      state.analytics = computeAnalytics(cachedForEtag.store);
+      writeStoredCache(cachedForEtag.store, cachedForEtag.etag);
+      return state.store;
+    }
+
     if (!res.ok) {
       throw new Error(`Erro ao carregar dados (${res.status})`);
     }
@@ -1216,7 +1232,7 @@
 
     state.store = store;
     state.analytics = computeAnalytics(store);
-    writeStoredCache(store);
+    writeStoredCache(store, res.headers?.get?.('ETag') || null);
     global.PlanGuard?.syncFromStore?.(store);
 
     return store;
@@ -4069,7 +4085,7 @@
       }
 
       if (q) {
-        const hay = `${t.description || ''} ${t.cat || ''} ${t.bankName || ''} ${t.operationType || ''}`.toLowerCase();
+        const hay = t.searchKey || `${t.description || ''} ${t.cat || ''} ${t.bankName || ''} ${t.operationType || ''}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -6551,10 +6567,13 @@ ${userName}`;
         searchInput.value = urlQ;
         state.searchQuery = urlQ;
       }
+      let searchDebounce = null;
       searchInput.addEventListener('input', () => {
         state.searchQuery = searchInput.value.trim();
         state.page = 1;
-        applyFiltersAndRehydrate();
+        // Debounce 160ms: digitar não dispara 3 passadas + gráficos/tecla.
+        clearTimeout(searchDebounce);
+        searchDebounce = setTimeout(() => applyFiltersAndRehydrate(), 160);
       });
     }
 
@@ -13554,6 +13573,19 @@ ${userName}`;
     }
   }
 
+  // Fingerprint leve p/ detectar store idêntica sem stringify de 1.6MB:
+  // contagens + soma de valores + último sync + ids das pontas.
+  function storeFingerprint(store) {
+    if (!store || typeof store !== 'object') return '';
+    const txs = Array.isArray(store.transactions) ? store.transactions : [];
+    const accs = Array.isArray(store.accounts) ? store.accounts : [];
+    let sum = 0;
+    for (const t of txs) sum += Number(t?.amount ?? t?.valor) || 0;
+    return [txs.length, accs.length, Math.round(sum * 100),
+      store.meta?.lastSyncedAt || store.meta?.lastCloudSavedAt || '',
+      txs[0]?.id || '', txs[txs.length - 1]?.id || ''].join('|');
+  }
+
   async function bootHydration(forceRefresh = false) {
     const page = currentPageName();
     if (page === 'signin.html' || page === 'signup.html') {
@@ -13572,9 +13604,11 @@ ${userName}`;
     // 2. FRESH PATH: Sincronização em segundo plano com Supabase / Pluggy
     const isStale = !cached || (Date.now() - (cached.ts || 0) > 45 * 1000);
     if (!state.store || forceRefresh || isStale) {
+      const renderedFingerprint = storeFingerprint(state.store);
       try {
         const store = await fetchStore(forceRefresh);
-        if (store) {
+        // Sem re-render idêntico: cache local == servidor => boot 1x só.
+        if (store && storeFingerprint(store) !== renderedFingerprint) {
           renderAllPageComponents(store, state.analytics);
         }
       } catch (err) {
@@ -13756,7 +13790,7 @@ ${userName}`;
     hydrateIntegrationsPage(state.store, state.analytics);
     hydrateSettingsPage(state.store, state.analytics);
     hydrateNotificationsPage(state.store, effectiveAnalytics);
-    global.FiFlowPrivacy?.applyMoneyMasks?.(document.body);
+    global.FiFlowPrivacy?.applyMoneyMasks?.(document.querySelector('main') || document.body);
   }
 
   global.FiFlowApp = {

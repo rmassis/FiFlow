@@ -339,7 +339,9 @@
 
   async function loadEngineCapabilities(force = false) {
     const now = Date.now();
-    if (!force && now - lastCapLoadTs < 800) return;
+    // Perf: capabilities com TTL 60s mesmo com force (abrir/fechar o chat
+    // não refaz GET /api/ai/assistant a cada vez).
+    if (now - lastCapLoadTs < (force ? 60000 : 800)) return;
     lastCapLoadTs = now;
     try {
       const headers = global.FiFlowApp?.getAuthHeaders ? global.FiFlowApp.getAuthHeaders() : {};
