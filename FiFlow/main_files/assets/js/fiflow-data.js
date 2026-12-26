@@ -565,7 +565,9 @@
   // Motor analítico centralizado via FiFlowSelectors (camada única de dados)
   function computeAnalytics(store) {
     const rawTransactions = Array.isArray(store?.transactions) ? store.transactions : [];
-    const dedupResult = deduplicateTransactions(rawTransactions);
+    // Dedupe canônico (fiflow-selectors.js): Painel e Copiloto deduplicam
+    // igual; a cópia local abaixo é só fallback se os seletores não carregarem.
+    const dedupResult = (global.FiFlowSelectors?.deduplicateTransactions || deduplicateTransactions)(rawTransactions);
     const dedupStore = { ...(store || {}), transactions: dedupResult.deduplicated };
     const selectors = global.FiFlowSelectors;
     const model = selectors ? selectors.buildNormalizedModel(dedupStore) : null;

@@ -1591,7 +1591,19 @@ export default async function handler(req, res) {
             if (!checkCopilotRateLimit(readStore)) {
               return res.status(429).json({ error: 'Muitas ações do Copiloto em pouco tempo. Aguarde um minuto e tente de novo.' });
             }
-            const read = runCopilotRead(readStore, intent.tool, intent.args);
+            // Dispensas/ajustes do Radar (localStorage do cliente) para a
+            // contagem de pendências bater com a tela; validação/limites
+            // ficam em runCopilotRead.
+            const radarContext = agentBody.radarContext && typeof agentBody.radarContext === 'object'
+              ? agentBody.radarContext
+              : {};
+            const read = runCopilotRead(readStore, intent.tool, {
+              ...intent.args,
+              radarDismissedIds: Array.isArray(radarContext.dismissedIds) ? radarContext.dismissedIds : undefined,
+              radarSettings: radarContext.settings && typeof radarContext.settings === 'object'
+                ? radarContext.settings
+                : undefined
+            });
             return respond({ reply: read.reply, copilotData: read.data || null });
           }
           const rawAgentStore = await getUserStore(user.id, true);

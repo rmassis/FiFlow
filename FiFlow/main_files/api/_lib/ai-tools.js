@@ -18,7 +18,6 @@ import {
 import {
   VALID_CATEGORIES,
   DEFAULT_USER_RULES,
-  deduplicateTransactions,
   reconcileInterAccountTransfers
 } from './categorizer.js';
 import {
@@ -26,6 +25,7 @@ import {
   deleteRule,
   sortRulesByPriority
 } from './rules-engine.js';
+import { selectors, buildCanonicalModel, canonicalPeriod } from './canonical-model.js';
 
 const EXPENSE_GROUP_FIXAS = new Set([
   'Aluguel',
@@ -355,141 +355,84 @@ export async function loadUserFinancialContext(user, reqJwt = null) {
   }
 
   const store = buildWritableStoreShape(rawStore, user.id);
-  const dedup = deduplicateTransactions(store.transactions);
-  // Copiloto ignora soft-deletados na leitura; a store os mantém p/ restauração.
-  const transactions = dedup.deduplicated.filter((t) => t && !t.deletedAt);
 
-  const todayISO = new Date().toISOString().slice(0, 10);
-  const accountMap = new Map();
-  const txSumByAccount = new Map();
-  for (const t of transactions) {
-    if (!t || t.excludeFromBalance) continue;
-    const dStr = String(t.date || t.period || '').slice(0, 10);
-    if (t.status === 'previsto' || (dStr && dStr > todayISO)) continue;
-    const aid = t.accountId || 'unassigned';
-    txSumByAccount.set(aid, (txSumByAccount.get(aid) || 0) + (Number(t.amount) || 0));
-  }
+  // Fonte única (26/12/2026): mesmo modelo canônico das telas (dedupe do
+  // Painel + buildNormalizedModel + seletores). A classificação própria
+  // anterior (só flag isTransfer, cartão só 'credit' exato, rendimento por
+  // substring) divergia do Painel; agora receita/despesa/categoria/saldo
+  // das ferramentas do Copiloto são os da tela.
+  const model = buildCanonicalModel(store);
+  const period = canonicalPeriod(model);
 
-  let consolidatedBalance = 0;
-  let totalCreditBills = 0;
-  const enrichedAccounts = store.accounts.map((acc) => {
-    const isCredit = acc.type === 'credit' || acc.type === 'CREDIT';
-    let balance = 0;
-    if (acc.openFinance && acc.pluggyBalance !== undefined && acc.pluggyBalance !== null && !Number.isNaN(Number(acc.pluggyBalance))) {
-      balance = Number(acc.pluggyBalance);
-    } else {
-      const init = Number(acc.initialBalance || 0);
-      const sum = txSumByAccount.get(acc.id) || 0;
-      balance = isCredit ? init - sum : init + sum;
-    }
-    if (isCredit) {
-      totalCreditBills += acc.openFinance ? Math.max(0, balance) : (balance < 0 ? Math.abs(balance) : Math.max(0, balance));
-    } else {
-      consolidatedBalance += balance;
-    }
-    const enriched = {
-      ...acc,
-      isCredit,
-      computedBalance: round2(balance),
-      bankLabel: acc.bank || acc.institution || 'Instituição'
-    };
-    accountMap.set(acc.id, enriched);
-    return enriched;
-  });
+  const enrichedAccounts = (model.contas || []).map((c) => ({
+    ...c,
+    isCredit: c.tipo === 'cartao',
+    type: c.tipo === 'cartao' ? 'credit' : (c.type || 'checking'),
+    computedBalance: c.tipo === 'cartao' ? (c.faturaAberta > 0 ? -c.faturaAberta : 0) : c.saldo,
+    bankLabel: c.bankLabel || c.bank || c.institution || 'Instituição'
+  }));
+  const consolidatedBalance = selectors.getSaldoContas(model);
+  const totalCreditBills = selectors.getFaturasAbertas(model);
+
+  const classifyExpenseGroup = (cat) => {
+    const userCats = Array.isArray(store?.userCategories) ? store.userCategories : [];
+    const custom = userCats.find((c) => String(c.nome || '').trim().toLowerCase() === String(cat || '').trim().toLowerCase());
+    if (custom && ['fixas', 'variaveis', 'lazer'].includes(custom.grupo)) return custom.grupo;
+    if (EXPENSE_GROUP_FIXAS.has(cat)) return 'fixas';
+    if (EXPENSE_GROUP_LAZER.has(cat)) return 'lazer';
+    return 'variaveis';
+  };
 
   const monthlyMap = new Map();
   const periodsSet = new Set();
-
-  const normalizedTx = transactions.map((t) => {
-    const acc = accountMap.get(t.accountId);
-    const isCredit = Boolean(acc?.isCredit);
-    const rawAmount = Number(t.amount) || 0;
-    const dateStr = String(t.date || t.period || '').slice(0, 10);
-    const period = String(t.period || dateStr.slice(0, 7) || '');
-    const isPrevisto = t.status === 'previsto' || (Boolean(dateStr) && dateStr > todayISO);
-    const catLower = normalizeText(t.cat || '');
-    const isYield = catLower.includes('rendimento') || catLower.includes('dividendo') || catLower.includes('juros') || normalizeText(t.description || '').includes('remuneracao aplicacao');
-    const excluded = isPrevisto || Boolean(t.excludedFromAnalytics || t.isTransfer || (t.isInvestment && !isYield));
-
-    let flowType = 'neutral';
-    let flowValue = Math.abs(rawAmount);
-    if (!excluded) {
-      if (isCredit) {
-        if (rawAmount > 0) {
-          flowType = 'expense';
-          flowValue = rawAmount;
-        } else if (rawAmount < 0) {
-          flowType = 'income';
-          flowValue = Math.abs(rawAmount);
-        }
-      } else {
-        if (rawAmount > 0) {
-          flowType = 'income';
-          flowValue = rawAmount;
-        } else if (rawAmount < 0) {
-          flowType = 'expense';
-          flowValue = Math.abs(rawAmount);
-        }
-      }
-    }
-
-    if (period && /^\d{4}-\d{2}$/.test(period) && !isPrevisto) {
-      periodsSet.add(period);
-      if (!monthlyMap.has(period)) {
-        monthlyMap.set(period, {
-          period,
-          income: 0,
-          expense: 0,
-          net: 0,
-          count: 0,
-          fixas: 0,
-          variaveis: 0,
-          lazer: 0
+  const normalizedTx = (model.lancamentos || []).map((l) => {
+    const isRealized = l.status === 'efetivado';
+    if (isRealized && l.period && /^\d{4}-\d{2}$/.test(l.period)) {
+      periodsSet.add(l.period);
+      if (!monthlyMap.has(l.period)) {
+        monthlyMap.set(l.period, {
+          period: l.period, income: 0, expense: 0, net: 0, count: 0,
+          fixas: 0, variaveis: 0, lazer: 0
         });
       }
-      const m = monthlyMap.get(period);
+      const m = monthlyMap.get(l.period);
       m.count += 1;
-      if (flowType === 'income') {
-        m.income += flowValue;
-      } else if (flowType === 'expense') {
-        m.expense += flowValue;
-        const catName = t.cat || 'Outros';
-        if (EXPENSE_GROUP_FIXAS.has(catName)) m.fixas += flowValue;
-        else if (EXPENSE_GROUP_LAZER.has(catName)) m.lazer += flowValue;
-        else m.variaveis += flowValue;
+      if (l.flowType === 'income') {
+        m.income = round2(m.income + l.flowValue);
+      } else if (l.flowType === 'expense') {
+        m.expense = round2(m.expense + l.flowValue);
+        const grp = classifyExpenseGroup(l.cat);
+        if (grp === 'fixas') m.fixas = round2(m.fixas + l.flowValue);
+        else if (grp === 'lazer') m.lazer = round2(m.lazer + l.flowValue);
+        else m.variaveis = round2(m.variaveis + l.flowValue);
       }
-      m.net = m.income - m.expense;
+      m.net = round2(m.income - m.expense);
     }
-
     return {
-      ...t,
-      status: isPrevisto ? 'previsto' : 'efetivado',
-      cat: t.cat || 'Outros',
-      dateStr,
-      period,
-      normDesc: normalizeText(t.description || ''),
-      accountName: acc?.name || acc?.bankLabel || 'Conta',
-      bankName: acc?.bankLabel || 'Instituição',
-      accountType: acc?.type || 'checking',
-      flowType,
-      flowValue: round2(flowValue),
-      signedDisplayAmount: round2(isCredit ? -rawAmount : rawAmount)
+      ...l,
+      dateStr: l.data,
+      normDesc: normalizeText(l.descricao || ''),
+      accountType: l.accountType || 'checking',
+      flowValue: round2(l.flowValue),
+      signedDisplayAmount: round2(l.signedDisplayAmount)
     };
   });
-
   normalizedTx.sort((a, b) => String(b.dateStr).localeCompare(String(a.dateStr)));
 
   const sortedPeriods = Array.from(periodsSet).sort();
-  const nowPeriod = new Date().toISOString().slice(0, 7);
+  const nowPeriod = model.today.period;
   const historicalPeriods = sortedPeriods.filter((p) => p <= nowPeriod);
-  const effectiveHistory = historicalPeriods.length >= 1 ? historicalPeriods : sortedPeriods;
-  const currentPeriod = effectiveHistory[effectiveHistory.length - 1] || nowPeriod;
-  const previousPeriod = effectiveHistory.length >= 2 ? effectiveHistory[effectiveHistory.length - 2] : null;
+  const effectiveHistory = historicalPeriods.length >= 2 ? historicalPeriods : sortedPeriods;
+  const currentPeriod = period;
+  const previousPeriod = effectiveHistory.length >= 2
+    ? effectiveHistory[effectiveHistory.length - 2]
+    : null;
 
   return {
     user,
     rawStore,
     store,
+    model,
     accounts: enrichedAccounts,
     consolidatedBalance: round2(consolidatedBalance),
     totalCreditBills: round2(totalCreditBills),

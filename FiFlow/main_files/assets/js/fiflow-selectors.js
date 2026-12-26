@@ -4328,6 +4328,157 @@
     });
   }
 
+  // Deduplicação bancária do Painel (computeAnalytics em fiflow-data.js),
+  // promovida à camada canônica em 26/12/2026: Painel, Radar, Contas a
+  // pagar e Copiloto (servidor + fallback local) deduplicam IGUAL antes de
+  // buildNormalizedModel. Antes o Copiloto somava a store crua e divergia
+  // dos KPIs da tela. Algoritmo idêntico ao de fiflow-data.js.
+  function extractMerchantFingerprint(desc) {
+    if (!desc) return { tokens: new Set(), collapsed: '', parcela: '' };
+    let s = String(desc).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+    let parcela = '';
+    const m = s.match(/PARCELA\s*(\d+)\s*(?:DE|\/)\s*(\d+)/i);
+    if (m) parcela = `PARC_${m[1]}_${m[2]}`;
+
+    s = s.replace(/\(?PARCELA.*?\)?/gi, '');
+    s = s.replace(/[^A-Z0-9\s]/g, ' ');
+
+    const noise = new Set([
+      'SAO', 'PAULO', 'BELO', 'HORIZONTE', 'HORIZONT', 'SAN', 'FRANCISCO',
+      'APARECIDA', 'DE', 'GOIANIA', 'BRASIL', 'BRA', 'BR', 'CA', 'EUA', 'USA',
+      'LTDA', 'ME', 'EPP', 'CIA', 'S', 'A', 'COMPRA', 'CARTAO', 'DEB', 'MC',
+      'PAGTO', 'PAGAMENTO', 'ON', 'LINE', 'ELETRON', 'COBRANCA'
+    ]);
+
+    const rawTokens = s.split(/\s+/).filter((w) => w.length > 1 && !noise.has(w));
+    const collapsed = rawTokens.join('');
+    return { tokens: new Set(rawTokens), collapsed, parcela };
+  }
+
+  function areDuplicateDescriptions(desc1, desc2) {
+    if (!desc1 || !desc2) return false;
+    if (desc1.trim().toUpperCase() === desc2.trim().toUpperCase()) return true;
+
+    const f1 = extractMerchantFingerprint(desc1);
+    const f2 = extractMerchantFingerprint(desc2);
+
+    if (f1.parcela && f2.parcela && f1.parcela !== f2.parcela) return false;
+
+    if (f1.collapsed && f2.collapsed && f1.collapsed === f2.collapsed && f1.collapsed.length >= 4) {
+      return true;
+    }
+
+    if (f1.collapsed.length >= 6 && f2.collapsed.length >= 6) {
+      if (f1.collapsed.includes(f2.collapsed) || f2.collapsed.includes(f1.collapsed)) {
+        return true;
+      }
+    }
+
+    if (f1.tokens.size > 0 && f2.tokens.size > 0) {
+      let interCount = 0;
+      for (const t of f1.tokens) {
+        if (f2.tokens.has(t)) interCount++;
+      }
+      const unionSize = new Set([...f1.tokens, ...f2.tokens]).size;
+      if (interCount >= 2 || (interCount === 1 && [...f1.tokens].some((t) => f2.tokens.has(t) && t.length >= 6))) {
+        if (interCount / unionSize >= 0.4) return true;
+      }
+    }
+
+    return false;
+  }
+
+  function deduplicateTransactions(transactions) {
+    if (!Array.isArray(transactions) || transactions.length === 0) {
+      return { deduplicated: [], removedCount: 0, removedIds: [] };
+    }
+
+    const groups = new Map();
+    for (const t of transactions) {
+      if (!t) continue;
+      const aid = String(t.accountId || 'unassigned');
+      const d = String(t.date || t.dateStr || '').slice(0, 10);
+      const amt = Number(t.amount) || 0;
+      const sign = amt >= 0 ? 'pos' : 'neg';
+      const absAmt = (Math.round(Math.abs(amt) * 100) / 100).toFixed(2);
+      const key = `${aid}::${d}::${absAmt}::${sign}`;
+
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(t);
+    }
+
+    const removedIds = [];
+    const keptTransactions = [];
+
+    for (const [key, group] of groups.entries()) {
+      if (group.length === 1) {
+        keptTransactions.push(group[0]);
+        continue;
+      }
+
+      group.sort((a, b) => {
+        const aUser = Boolean(a.userEditedCat);
+        const bUser = Boolean(b.userEditedCat);
+        if (aUser !== bUser) return bUser ? 1 : -1;
+
+        const aOf = Boolean(a.openFinance);
+        const bOf = Boolean(b.openFinance);
+        if (aOf !== bOf) return bOf ? 1 : -1;
+
+        const aDescLen = String(a.description || '').length;
+        const bDescLen = String(b.description || '').length;
+        return bDescLen - aDescLen;
+      });
+
+      const keptInGroup = [group[0]];
+      for (let i = 1; i < group.length; i++) {
+        const candidate = group[i];
+        let isDuplicate = false;
+
+        for (const canonical of keptInGroup) {
+          if (areDuplicateDescriptions(canonical.description, candidate.description)) {
+            isDuplicate = true;
+            removedIds.push(candidate.id);
+            if (!canonical.userEditedCat && candidate.userEditedCat) {
+              canonical.cat = candidate.cat;
+              canonical.userEditedCat = true;
+            }
+            break;
+          }
+        }
+
+        if (!isDuplicate) {
+          keptInGroup.push(candidate);
+        }
+      }
+
+      keptTransactions.push(...keptInGroup);
+    }
+
+    return {
+      deduplicated: keptTransactions,
+      removedCount: removedIds.length,
+      removedIds
+    };
+  }
+
+  // Período exibido nos KPIs do Painel (lastPeriod de computeAnalytics):
+  // último período efetivado até o mês atual; com menos de 2 períodos
+  // históricos, o último período efetivado existente. Copiloto usa este
+  // mesmo período no "resumo do mês" para bater com a tela ao centavo.
+  function selectPainelPeriodo(state, referenceDate) {
+    const model = state?.lancamentos ? state : buildNormalizedModel(state, referenceDate);
+    const periods = Array.from(new Set(
+      (model.lancamentos || [])
+        .filter((l) => l.status === 'efetivado' && l.period && /^\d{4}-\d{2}$/.test(l.period))
+        .map((l) => l.period)
+    )).sort();
+    const historical = periods.filter((per) => per <= model.today.period);
+    const effective = historical.length >= 2 ? historical : periods;
+    return effective[effective.length - 1] || model.today.period;
+  }
+
   const api = {
     autoSuggestTxScope,
     getTxEffectiveScope,
@@ -4340,6 +4491,8 @@
     detectRecurringBillsForecast,
     calculateSmartBudgetsSuggestion,
     buildNormalizedModel,
+    deduplicateTransactions,
+    selectPainelPeriodo,
     getSaldoContas,
     getFaturasAbertas,
     getPatrimonioLiquido,
