@@ -251,25 +251,53 @@ export function hashStoreData(value) {
   return `${str.length.toString(36)}-${h.toString(36)}`;
 }
 
+function userStoreTtlMs() {
+  const fromEnv = Number(process.env.FIFLOW_USER_STORE_TTL_MS);
+  return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : USER_STORE_TTL_MS;
+}
+
 /**
  * Retorna o fiflow_store completo de um usuário (sem campos de configuração interna do sistema)
+ *
+ * options (leitura determinística do Copiloto, ex.: "resumo do mês"):
+ * - timeoutMs: deadline curto da busca (padrão: 15s do supabaseRequest).
+ * - staleFallback: se a busca falhar/estourar o timeout e houver cópia em
+ *   cache (mesmo vencida), devolve a cópia em vez de erro — resumo com dado
+ *   de segundos atrás é melhor que mensagem de falha. Só para leitura.
+ * - sharedReadOnly: cache hit devolve a referência compartilhada, sem o
+ *   clone profundo da store inteira (~1,6MB). Quem pede promete NÃO mutar
+ *   objetos aninhados (copiar raso o que for normalizar/mutar).
  */
-export async function getUserStore(userId, force = false) {
+export async function getUserStore(userId, force = false, options = {}) {
   if (!userId) return null;
   const now = Date.now();
-  if (!force) {
-    const cached = userStoreCache.get(userId);
-    if (cached && now < cached.expiresAt) {
-      return cloneStoreData(cached.data);
-    }
+  const cached = userStoreCache.get(userId);
+  if (!force && cached && now < cached.expiresAt) {
+    return options.sharedReadOnly ? cached.data : cloneStoreData(cached.data);
   }
+  const stale = () => (options.sharedReadOnly ? cached.data : cloneStoreData(cached.data));
 
-  const res = await supabaseRequest(`/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&select=data`);
-  if (!res.ok) return null;
+  let res;
+  try {
+    const timeoutMs = Number(options.timeoutMs);
+    res = await supabaseRequest(
+      `/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&select=data`,
+      Number.isFinite(timeoutMs) && timeoutMs > 0 ? { signal: defaultTimeoutSignal(timeoutMs) } : {}
+    );
+  } catch (err) {
+    if (options.staleFallback && cached?.data) return stale();
+    throw err;
+  }
+  if (!res.ok) {
+    if (options.staleFallback && cached?.data) return stale();
+    return null;
+  }
   const rows = await res.json();
   const data = rows && rows.length > 0 ? stripSensitiveSystemFields(rows[0].data) : null;
   if (data) {
-    userStoreCache.set(userId, { data: cloneStoreData(data), hash: hashStoreData(data), expiresAt: now + USER_STORE_TTL_MS });
+    userStoreCache.set(userId, { data: cloneStoreData(data), hash: hashStoreData(data), expiresAt: Date.now() + userStoreTtlMs() });
+  } else if (options.staleFallback && cached?.data) {
+    return stale();
   }
   return data;
 }
