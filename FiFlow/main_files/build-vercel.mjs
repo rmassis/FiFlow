@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '2.85';
+const ASSET_VERSION = '2.86';
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -104,6 +104,65 @@ const HASH_ROUTER_SCRIPT = `
   </script>
 `;
 
+// ---------------------------------------------------------------------------
+// Perf (2026-12-26): otimização de assets no build, sem tocar layout/menu.
+// - Remove peso morto confirmado por busca no código: d3 e quill não têm uso
+//   (nenhum #editor/#editor2, nenhum d3.*); AOS só onde há data-aos (home);
+//   slick só onde há .card-slider (index, via wallet-widget).
+// - Versiona TODOS os js/css locais com ?v=ASSET_VERSION (antes só fiflow-*,
+//   supabase e main), habilitando cache immutable no vercel.json.
+// - defer nos scripts externos DEPOIS do último script inline da página:
+//   preserva a ordem entre eles e não quebra inline que usa $/Chart/AOS.
+//   fiflow-theme-privacy (tema sem FOUC) e fiflow-home-init ficam síncronos.
+// - Fontes: preconnect + <link> em paralelo em vez do @import serial do
+//   output.css (removido da cópia publicada, abaixo).
+// ---------------------------------------------------------------------------
+const FONT_HREF = 'https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&family=Urbanist:wght@300;400;500;600;700&display=swap';
+function optimizeHtmlAssets(content) {
+  let html = String(content || '');
+  const hasAos = /data-aos\s*=/.test(html);
+  const hasCardSlider = /card-slider/.test(html);
+  const dropScript = (name) => {
+    html = html.replace(new RegExp(`\\s*<script[^>]*src=(["'])(?:\\./|/)?assets/js/${name}(?:\\?v=[^"']*)?\\1[^>]*></script>`, 'gi'), '');
+  };
+  dropScript('d3\\.min\\.js');
+  dropScript('quill\\.min\\.js');
+  if (!hasAos) {
+    dropScript('aos\\.js');
+    html = html.replace(/\s*<link[^>]*href=(["'])(?:\.\/|\/)?assets\/css\/aos\.css(?:\?v=[^"']*)?\1[^>]*>/gi, '');
+    html = html.replace(/\s*<script>\s*AOS\.init\(\);\s*<\/script>/gi, '');
+  }
+  if (!hasCardSlider) {
+    dropScript('slick\\.min\\.js');
+    html = html.replace(/\s*<link[^>]*href=(["'])(?:\.\/|\/)?assets\/css\/slick\.css(?:\?v=[^"']*)?\1[^>]*>/gi, '');
+  }
+  // Versiona todos os assets locais js/css (inclui vendor/ e subpastas).
+  html = html.replace(
+    /(["'])((?:\.\/|\/)assets\/(?:js|css)\/[^"'?#]+\.(?:js|css))(?:\?v=[^"'#]*)?\1/g,
+    `$1$2?v=${ASSET_VERSION}$1`
+  );
+  // defer seguro: só externos após o último inline executável.
+  let lastInlineEnd = -1;
+  const inlineRe = /<script(?![^>]*\bsrc=)(?![^>]*type=["']application\/ld\+json["'])[^>]*>[\s\S]*?<\/script>/gi;
+  let m;
+  while ((m = inlineRe.exec(html)) !== null) lastInlineEnd = m.index + m[0].length;
+  html = html.replace(/<script\b([^>]*\bsrc=(["'])(?:\.\/|\/)assets\/js\/([^"']+)\2[^>]*)>/gi,
+    (tag, attrs, _q, file, offset) => {
+      if (/\bdefer\b|\basync\b/i.test(attrs)) return tag;
+      if (/fiflow-theme-privacy\.js|fiflow-home-init\.js/.test(file)) return tag;
+      if (offset < lastInlineEnd) return tag;
+      return `<script defer${attrs}>`;
+    });
+  // Fontes em paralelo (só páginas que usam output.css, dono do @import).
+  if (/assets\/css\/output\.css/.test(html) && !html.includes('fonts.googleapis.com')) {
+    html = html.replace('</head>',
+      `  <link rel="preconnect" href="https://fonts.googleapis.com">\n` +
+      `  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>\n` +
+      `  <link rel="stylesheet" href="${FONT_HREF}">\n</head>`);
+  }
+  return html;
+}
+
 function copyFolderRecursive(src, dest) {
   if (!fs.existsSync(src)) return;
   fs.mkdirSync(dest, { recursive: true });
@@ -130,6 +189,13 @@ if (!fs.existsSync(PUBLIC_DIR)) {
 console.log('Sincronizando assets limpos para public/assets...');
 fs.rmSync(path.join(PUBLIC_DIR, 'assets'), { recursive: true, force: true });
 execSync('cp -R assets public/assets', { cwd: ROOT_DIR });
+// Fontes saem do @import serial do output.css publicado (viram <link> no HTML).
+try {
+  const outCss = path.join(PUBLIC_DIR, 'assets', 'css', 'output.css');
+  if (fs.existsSync(outCss)) {
+    fs.writeFileSync(outCss, fs.readFileSync(outCss, 'utf8').replace(/^@import url\('https:\/\/fonts\.googleapis\.com[^']*'\);\s*/m, ''), 'utf8');
+  }
+} catch {}
 
 // 3. Processa e compila todos os arquivos HTML
 const files = fs.readdirSync(ROOT_DIR);
@@ -154,15 +220,7 @@ for (const file of files) {
       );
     }
 
-    // Padroniza query strings de cache-busting para todos os assets da aplicação FiFlow V2
-    content = content.replace(
-      /(["'])(\.\/assets\/js\/(?:fiflow-[^"'?]+|supabase|main)\.js)(?:\?v=[^"'#]*)?\1/g,
-      `$1$2?v=${ASSET_VERSION}$1`
-    );
-    content = content.replace(
-      /(["'])(\.\/assets\/css\/(?:style|output|home-unified)\.css)(?:\?v=[^"'#]*)?\1/g,
-      `$1$2?v=${ASSET_VERSION}$1`
-    );
+    content = optimizeHtmlAssets(content);
     
     // Injeta script de roteador de hash antes de </head>
     if (content.includes('</head>')) {

@@ -5,6 +5,36 @@
   "functions": {
     "api/ai.js": {
       "maxDuration": 60
+    },
+    "api/store.js": {
+      "maxDuration": 60
+    },
+    "api/sync.js": {
+      "maxDuration": 60
+    },
+    "api/pluggy.js": {
+      "maxDuration": 60
+    },
+    "api/transactions.js": {
+      "maxDuration": 60
+    },
+    "api/oaas.js": {
+      "maxDuration": 60
+    },
+    "api/plans.js": {
+      "maxDuration": 30
+    },
+    "api/settings.js": {
+      "maxDuration": 30
+    },
+    "api/catalog.js": {
+      "maxDuration": 30
+    },
+    "api/auth.js": {
+      "maxDuration": 30
+    },
+    "api/webhooks.js": {
+      "maxDuration": 30
     }
   },
   "headers": [
@@ -14,6 +44,21 @@
         {
           "key": "Cache-Control",
           "value": "no-store, max-age=0"
+        }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "has": [
+        {
+          "type": "query",
+          "key": "v"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
         }
       ]
     },
@@ -40,7 +85,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=86400, stale-while-revalidate=604800"
+          "value": "public, max-age=2592000, stale-while-revalidate=604800"
         }
       ]
     },
@@ -49,7 +94,7 @@
       "headers": [
         {
           "key": "Cache-Control",
-          "value": "public, max-age=86400, stale-while-revalidate=604800"
+          "value": "public, max-age=2592000, stale-while-revalidate=604800"
         }
       ]
     },
