@@ -12,6 +12,15 @@ let cachedClientId = null;
 let cachedConnectors = null;
 let connectorsExpiresAt = 0;
 let cachedCapabilities = null;
+
+// Perf/robustez: TODA chamada Pluggy com AbortSignal.timeout — sem isso uma
+// conexão travada segura a function até o maxDuration (p95 de segundos).
+function pluggyFetch(url, init = {}, timeoutMs = 15000) {
+  const signal = init.signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout
+    ? AbortSignal.timeout(timeoutMs)
+    : undefined);
+  return fetch(url, { ...init, signal });
+}
 let capabilitiesExpiresAt = 0;
 
 const FEATURED_CONNECTOR_PRIORITY = new Map([
@@ -70,7 +79,7 @@ export async function getPluggyApiKey() {
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await fetch(`${PLUGGY_BASE_URL}/auth`, {
+      const res = await pluggyFetch(`${PLUGGY_BASE_URL}/auth`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -128,7 +137,7 @@ export async function createConnectToken(clientUserIdOrOptions) {
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const res = await fetch(`${PLUGGY_BASE_URL}/connect_token`, {
+      const res = await pluggyFetch(`${PLUGGY_BASE_URL}/connect_token`, {
         method: 'POST',
         headers: {
           'X-API-KEY': apiKey,
@@ -163,7 +172,7 @@ async function fetchPluggyWithRetry(url, init = {}, maxAttempts = 3) {
   let lastError = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const res = await fetch(url, init);
+      const res = await pluggyFetch(url, init, 15000);
       if (res.ok || (res.status < 500 && res.status !== 429)) {
         return res;
       }
@@ -287,9 +296,9 @@ export async function getCreditCardBills(accountId) {
     let totalPages = 1;
 
     while (page <= totalPages && page <= 10) {
-      const res = await fetch(
+      const res = await pluggyFetch(
         `${PLUGGY_BASE_URL}/bills?accountId=${encodeURIComponent(accountId)}&page=${page}&pageSize=100`,
-        { headers: { 'X-API-KEY': apiKey } }
+        { headers: { 'X-API-KEY': apiKey } }, 15000
       );
       if (!res.ok) {
         const errBody = await res.text().catch(() => '');
@@ -318,7 +327,7 @@ export async function getCreditCardBills(accountId) {
 export async function getItemIdentity(itemId) {
   try {
     const apiKey = await getPluggyApiKey();
-    const res = await fetch(`${PLUGGY_BASE_URL}/identity?itemId=${encodeURIComponent(itemId)}`, {
+    const res = await pluggyFetch(`${PLUGGY_BASE_URL}/identity?itemId=${encodeURIComponent(itemId)}`, {
       headers: { 'X-API-KEY': apiKey }
     });
     if (!res.ok) return null;
@@ -342,9 +351,9 @@ export async function getAllTransactions(accountId, options = {}) {
   while (nextUrl && safetyLimit > 0) {
     safetyLimit--;
     const fullUrl = nextUrl.startsWith('http') ? nextUrl : `${PLUGGY_BASE_URL}${nextUrl}`;
-    const res = await fetch(fullUrl, {
+    const res = await pluggyFetch(fullUrl, {
       headers: { 'X-API-KEY': apiKey }
-    });
+    }, 20000);
 
     if (!res.ok) {
       const errBody = await res.text().catch(() => '');
@@ -389,7 +398,7 @@ export async function listOpenFinanceConnectors() {
   let raw = [];
   try {
     const apiKey = await getPluggyApiKey();
-    const res = await fetch(`${PLUGGY_BASE_URL}/connectors?countries=BR`, {
+    const res = await pluggyFetch(`${PLUGGY_BASE_URL}/connectors?countries=BR`, {
       headers: { 'X-API-KEY': apiKey }
     });
     if (res.ok) {
@@ -450,7 +459,7 @@ export async function getPluggyConnectionCapabilities() {
 
   try {
     const connectToken = await createConnectToken('capability-probe');
-    const res = await fetch(`${PLUGGY_BASE_URL}/connectors?countries=BR`, {
+    const res = await pluggyFetch(`${PLUGGY_BASE_URL}/connectors?countries=BR`, {
       headers: { 'X-API-KEY': connectToken }
     });
     if (res.ok) {
@@ -562,7 +571,7 @@ export async function createCustomConnectItem({ connectorId, parameters = {}, cl
     ...(oauthRedirectUri ? { oauthRedirectUri: String(oauthRedirectUri) } : {})
   };
 
-  let createRes = await fetch(`${PLUGGY_BASE_URL}/items`, {
+  let createRes = await pluggyFetch(`${PLUGGY_BASE_URL}/items`, {
     method: 'POST',
     headers: {
       'X-API-KEY': apiKey,
@@ -582,7 +591,7 @@ export async function createCustomConnectItem({ connectorId, parameters = {}, cl
 
     if (targetConnectorId !== 200 && createRes.status === 400 && /TRIAL_CLIENT_ITEM_CREATE_NOT_ALLOWED|Trial clients/i.test(errMsg)) {
       usedHubConnector = true;
-      createRes = await fetch(`${PLUGGY_BASE_URL}/items`, {
+      createRes = await pluggyFetch(`${PLUGGY_BASE_URL}/items`, {
         method: 'POST',
         headers: {
           'X-API-KEY': apiKey,
@@ -632,7 +641,7 @@ export async function createCustomConnectItem({ connectorId, parameters = {}, cl
  */
 export async function submitItemParameter(itemId, parameters = {}) {
   const apiKey = await getPluggyApiKey();
-  const res = await fetch(`${PLUGGY_BASE_URL}/items/${encodeURIComponent(itemId)}`, {
+  const res = await pluggyFetch(`${PLUGGY_BASE_URL}/items/${encodeURIComponent(itemId)}`, {
     method: 'PATCH',
     headers: {
       'X-API-KEY': apiKey,

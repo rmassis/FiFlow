@@ -1,7 +1,7 @@
 // api/store.js
 // Leitura e persistência completa (fiflow_stores + tabelas relacionais) do usuário autenticado no Supabase
 
-import { getAuthenticatedUser, getUserStore, getSystemConfig, supabaseRequest } from './_lib/supabase.js';
+import { getAuthenticatedUser, getUserStore, getSystemConfig, supabaseRequest, hashStoreData } from './_lib/supabase.js';
 import { getItem } from './_lib/pluggy.js';
 import { normalizeStoreShape, discoverActiveItemIds, syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 import { reconcileInterAccountTransfers } from './_lib/categorizer.js';
@@ -34,6 +34,12 @@ import {
 } from './_lib/referral-engine.js';
 
 export default async function handler(req, res) {
+  const _t0 = Date.now();
+  const _timings = [];
+  const _mark = (name, since) => _timings.push(`${name};dur=${Math.max(0, Date.now() - since)}`);
+  const _sendTiming = () => {
+    try { res.setHeader('Server-Timing', [..._timings, `total;dur=${Date.now() - _t0}`].join(', ')); } catch {}
+  };
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
@@ -43,7 +49,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    const _tAuth = Date.now();
     const user = await getAuthenticatedUser(req);
+    _mark('auth', _tAuth);
     if (!user || !user.id) {
       return res.status(401).json({ error: 'Usuário não autenticado' });
     }
@@ -398,7 +406,10 @@ export default async function handler(req, res) {
       // Encontro de Contas automático: neutraliza faturas e transferências entre contas próprias
       reconcileInterAccountTransfers(normalized);
 
+      const _tPersist = Date.now();
       const result = await persistFullUserDataToSupabase(user, normalized);
+      _mark('persist', _tPersist);
+      _sendTiming();
       if (!result.ok) {
         return res.status(500).json({ error: 'Falha ao persistir dados no Supabase' });
       }
@@ -567,7 +578,19 @@ export default async function handler(req, res) {
       }
     };
 
-    return res.status(200).json(payload);
+    // ETag/304: cliente com store em cache manda If-None-Match; se nada
+    // mudou, responde 304 sem transferir ~1.6MB de novo.
+    const body = JSON.stringify(payload);
+    const etag = `W/"${hashStoreData(body)}"`;
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'private, no-cache');
+    _sendTiming();
+    const ifNoneMatch = req.headers?.['if-none-match'] || req.headers?.['If-None-Match'];
+    if (req.query?.sync !== 'true' && ifNoneMatch && String(ifNoneMatch).includes(etag.replace('W/', ''))) {
+      return res.status(304).end();
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    return res.status(200).send(body);
   } catch (error) {
     if (
       error instanceof ManualOpenFinanceConflictError ||
