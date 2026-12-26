@@ -1047,51 +1047,40 @@
   }
 
   // Fallback determinístico do "resumo do mês" (26/12/2026): se o servidor
-  // degradar/falhar, o front monta o resumo com a store já carregada na
-  // tela, com os MESMOS critérios do motor do servidor
-  // (api/_lib/copilot-agent.js runCopilotRead 'summary': período = último
-  // mês com lançamento até o mês atual; cartão inverte sinal; previsto/
-  // transferência/excluído/demo fora). Só devolve null sem dados locais —
-  // aí sim o usuário vê a mensagem tratada de erro.
+  // degradar/falhar, o front monta o resumo com a MESMA fonte do Painel
+  // (dedupe + buildNormalizedModel + seletores de fiflow-selectors.js) —
+  // nunca com soma própria, que divergia dos KPIs da tela. Sem os seletores
+  // carregados, devolve null e o usuário vê a mensagem tratada de erro em
+  // vez de números diferentes do Painel.
   function isMonthSummaryPrompt(text) {
     const norm = String(text || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     return /\b(resumo|como estou|como esta meu mes|visao geral|saude financeira)\b/.test(norm);
   }
 
   function buildLocalMonthSummaryText(store, nowISO) {
-    if (!store || !Array.isArray(store.transactions) || store.transactions.length === 0) return null;
-    const txs = store.transactions.filter((t) => t && !t.deletedAt && !t.isDemo);
-    if (txs.length === 0) return null;
-    const accountMap = new Map((store.accounts || []).map((a) => [a && a.id, a]));
-    const periodOf = (t) => String(t.period || String(t.date || '').slice(0, 7));
-    const nowPeriod = String(nowISO || new Date().toISOString()).slice(0, 7);
-    const periods = txs.map(periodOf).filter((p) => /^\d{4}-\d{2}$/.test(p)).sort();
-    const past = periods.filter((p) => p <= nowPeriod);
-    const period = past[past.length - 1] || nowPeriod;
-    let income = 0;
-    let expense = 0;
+    const selectors = global.FiFlowSelectors;
+    if (!selectors || !store || !Array.isArray(store.transactions) || store.transactions.length === 0) return null;
+    const referenceDate = nowISO ? new Date(nowISO) : undefined;
+    const cloned = store.transactions.map((t) => (t && typeof t === 'object' ? { ...t } : t));
+    const dedup = selectors.deduplicateTransactions(cloned);
+    const model = selectors.buildNormalizedModel(
+      { ...store, transactions: dedup.deduplicated }, referenceDate);
+    const period = selectors.selectPainelPeriodo(model, referenceDate);
+    const income = selectors.getReceitaMes(model, period, referenceDate);
+    const expense = selectors.getDespesaMes(model, period, referenceDate);
+    const net = selectors.getEconomiaMes(model, period, referenceDate);
     const byCat = new Map();
-    for (const t of txs) {
-      if (periodOf(t) !== period) continue;
-      if (t.status === 'previsto' || t.isTransfer) continue;
-      const amount = Number(t.amount) || 0;
-      const acc = accountMap.get(t.accountId);
-      const credit = acc && (acc.type === 'credit' || acc.type === 'CREDIT');
-      const isIncome = credit ? amount < 0 : amount > 0;
-      if (amount === 0) continue;
-      if (isIncome) income += Math.abs(amount);
-      else {
-        expense += Math.abs(amount);
-        const cat = t.cat || 'Outros';
-        byCat.set(cat, (byCat.get(cat) || 0) + Math.abs(amount));
-      }
+    for (const l of model.lancamentos || []) {
+      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.period !== period) continue;
+      const cat = l.cat || 'Outros';
+      byCat.set(cat, Math.round(((byCat.get(cat) || 0) + (Number(l.valor) || 0)) * 100) / 100);
     }
     const top = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
     return [
-      `Resumo de **${period}** (fonte: Painel Principal):`,
+      `Resumo de **${period}** (mesmos números do Painel Principal — receita, despesa e economia do mês, só efetivados; transferência entre suas contas e pagamento de fatura não contam como entrada/saída):`,
       `- Entrou: **${formatBRL(income)}**`,
       `- Saiu: **${formatBRL(expense)}**`,
-      `- Sobrou: **${formatBRL(income - expense)}**`,
+      `- Sobrou: **${formatBRL(net)}**`,
       top.length ? `- Maiores gastos: ${top.map(([c, v]) => `${c} ${formatBRL(v)}`).join(' · ')}` : '- Sem gastos no período.',
       'Posso detalhar uma categoria, buscar um lançamento ou organizar pendências — é só pedir.'
     ].join('\n');
@@ -1103,6 +1092,26 @@
       return buildLocalMonthSummaryText(store);
     } catch (err) {
       console.warn('[FiFlow Copiloto IA] Resumo local do mês indisponível:', err?.message || err);
+      return null;
+    }
+  }
+
+  // Dispensas/ajustes do Radar vivem no localStorage; o servidor precisa
+  // deles para contar pendências igual à tela (131 organizar + 9 ação,
+  // não a contagem crua de lançamentos).
+  function readRadarContext() {
+    try {
+      const dismissedRaw = localStorage.getItem('fiflow_dismissed_insights_v1');
+      const dismissed = dismissedRaw ? JSON.parse(dismissedRaw) : {};
+      const settingsRaw = localStorage.getItem('fiflow_insights_settings_v1');
+      const settings = settingsRaw ? JSON.parse(settingsRaw) : null;
+      return {
+        dismissedIds: dismissed && typeof dismissed === 'object'
+          ? Object.keys(dismissed).slice(0, 2000)
+          : [],
+        settings: settings && typeof settings === 'object' ? settings : null
+      };
+    } catch {
       return null;
     }
   }
@@ -1150,6 +1159,7 @@
           message: text,
           history: historyPayload,
           activeFilters,
+          radarContext: readRadarContext(),
           mode: currentMode,
           model: selectedModel
         })

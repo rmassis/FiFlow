@@ -1005,7 +1005,11 @@
   const _analysisMemo = new WeakMap();
   function runProactiveAnalysis(storeOrModel, options = {}) {
     const model = resolveModel(storeOrModel, options.referenceDate);
-    const dismissedMap = getDismissedMap();
+    // Copiloto (servidor) recebe as dispensas do cliente para contar o
+    // Radar igual à tela; sem a opção, vale o localStorage como sempre.
+    const dismissedMap = (options.dismissedMap && typeof options.dismissedMap === 'object')
+      ? options.dismissedMap
+      : getDismissedMap();
     const memoizable = !options.referenceDate && model && typeof model === 'object';
     const memoSig = memoizable
       ? `${Object.keys(dismissedMap).sort().join(',')}|${JSON.stringify(getStoredSettings())}|${(options.rules || storeOrModel?.userRules || model.userRules || []).length}`

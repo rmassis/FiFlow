@@ -7,6 +7,8 @@
 // desfazer quando aplicável. Nenhum ID/valor vindo do cliente/modelo é
 // confiado sem revalidação no servidor sobre a store do próprio usuário.
 
+import { selectors, insights, buildCanonicalModel, canonicalPeriod } from './canonical-model.js';
+
 export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
   'create_category', 'create_bill', 'update_bill_status',
@@ -151,21 +153,7 @@ export function checkCopilotRateLimit(store, now = Date.now()) {
 }
 
 const isCreditAccount = (acc) => acc && (acc.type === 'credit' || acc.type === 'CREDIT');
-function flowOf(tx, accountMap) {
-  const amount = Number(tx.amount) || 0;
-  const credit = isCreditAccount(accountMap.get(tx.accountId));
-  if (tx.deletedAt || tx.status === 'previsto' || tx.isTransfer) return { type: 'neutral', value: Math.abs(amount) };
-  if (credit) return amount > 0 ? { type: 'expense', value: amount } : { type: 'income', value: Math.abs(amount) };
-  return amount > 0 ? { type: 'income', value: amount } : { type: 'expense', value: Math.abs(amount) };
-}
-function accountMapOf(store) { return new Map((store.accounts || []).map((a) => [a.id, a])); }
 function liveTx(store) { return (store.transactions || []).filter((t) => t && !t.deletedAt && !t.isDemo); }
-function currentPeriod(store) {
-  const periods = liveTx(store).map((t) => String(t.period || String(t.date || '').slice(0, 7))).filter((p) => /^\d{4}-\d{2}$/.test(p)).sort();
-  const now = new Date().toISOString().slice(0, 7);
-  const past = periods.filter((p) => p <= now);
-  return past[past.length - 1] || now;
-}
 export function isPluggyProtected(tx) {
   return Boolean(tx && (tx.pluggyTransactionId || tx.openFinance === true
     || String(tx.id || '').startsWith('tx-of-') || String(tx.hash || '').startsWith('of-')
@@ -173,36 +161,52 @@ export function isPluggyProtected(tx) {
 }
 
 // ---------------- Leitura ----------------
+// Fonte única (26/12/2026): toda leitura passa pelo modelo canônico das
+// telas (dedupe do Painel + buildNormalizedModel + seletores + Radar).
+// Nada de soma própria: transferência interna, pagamento de fatura,
+// rendimento, previsto/futuro, tipo de cartão e categorias são decididos
+// pelos mesmos seletores do Painel/Radar/Contas a pagar, e os números
+// batem com a tela ao centavo e na contagem.
 export function runCopilotRead(store, tool, args = {}) {
   ensureCopilotLists(store);
-  const map = accountMapOf(store);
-  const txs = liveTx(store);
-  const period = currentPeriod(store);
+  const referenceDate = args.referenceDate instanceof Date
+    ? args.referenceDate
+    : (args.referenceDate ? new Date(args.referenceDate) : undefined);
+  const model = buildCanonicalModel(store, referenceDate);
+  const period = canonicalPeriod(model, referenceDate);
+  const lancamentos = model.lancamentos || [];
+
   if (tool === 'summary') {
-    let income = 0; let expense = 0;
+    const income = selectors.getReceitaMes(model, period, referenceDate);
+    const expense = selectors.getDespesaMes(model, period, referenceDate);
+    const net = selectors.getEconomiaMes(model, period, referenceDate);
+    // Mesma composição das saídas do Painel: despesa efetivada do período
+    // por categoria (transferência/fatura fora, como nos KPIs).
     const byCat = new Map();
-    for (const t of txs) {
-      if (String(t.period || String(t.date || '').slice(0, 7)) !== period) continue;
-      const f = flowOf(t, map);
-      if (f.type === 'income') income += f.value;
-      if (f.type === 'expense') { expense += f.value; byCat.set(t.cat || 'Outros', (byCat.get(t.cat || 'Outros') || 0) + f.value); }
+    for (const l of lancamentos) {
+      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.period !== period) continue;
+      const cat = l.cat || 'Outros';
+      byCat.set(cat, round2((byCat.get(cat) || 0) + (Number(l.valor) || 0)));
     }
     const top = [...byCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
     return {
-      reply: [`Resumo de **${period}** (fonte: Painel Principal):`,
+      reply: [`Resumo de **${period}** (mesmos números do Painel Principal — receita, despesa e economia do mês, só efetivados; transferência entre suas contas e pagamento de fatura não contam como entrada/saída):`,
         `- Entrou: **${formatBRL(income)}**`, `- Saiu: **${formatBRL(expense)}**`,
-        `- Sobrou: **${formatBRL(income - expense)}**`,
+        `- Sobrou: **${formatBRL(net)}**`,
         top.length ? `- Maiores gastos: ${top.map(([c, v]) => `${c} ${formatBRL(v)}`).join(' · ')}` : '- Sem gastos no período.',
         'Posso detalhar uma categoria, buscar um lançamento ou organizar pendências — é só pedir.'].join('\n'),
-      data: { period, income: round2(income), expense: round2(expense), net: round2(income - expense) }
+      data: {
+        period, income, expense, net,
+        categories: top.map(([cat, value]) => ({ cat, value }))
+      }
     };
   }
   if (tool === 'search_transactions') {
     const q = normalizeText(args.query);
-    const hits = txs.filter((t) => normalizeText(`${t.description || ''} ${t.cat || ''}`).includes(q))
-      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-    const total = round2(hits.reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0));
-    const lines = hits.slice(0, 8).map((t) => `- ${fmtDate(t.date)} · ${t.description || '(sem descrição)'} · ${t.cat || 'Outros'} · **${formatBRL(Math.abs(Number(t.amount) || 0))}**`);
+    const hits = lancamentos.filter((l) => normalizeText(`${l.descricao || ''} ${l.cat || ''}`).includes(q))
+      .sort((a, b) => String(b.data || '').localeCompare(String(a.data || '')));
+    const total = round2(hits.reduce((sum, l) => sum + (Number(l.valor) || 0), 0));
+    const lines = hits.slice(0, 8).map((l) => `- ${fmtDate(l.data)} · ${l.descricao || '(sem descrição)'} · ${l.cat || 'Outros'} · **${formatBRL(l.valor)}**`);
     return {
       reply: hits.length
         ? [`Encontrei **${hits.length} lançamento(s)** com "${args.query}", total **${formatBRL(total)}** (fonte: Transações):`, ...lines,
@@ -213,26 +217,33 @@ export function runCopilotRead(store, tool, args = {}) {
     };
   }
   if (tool === 'bills') {
-    const today = new Date().toISOString().slice(0, 10);
-    const open = (store.contasPagar || []).filter((b) => b && (b.status || 'aberta') !== 'paga')
-      .sort((a, b) => String(a.vencimento || '').localeCompare(String(b.vencimento || '')));
-    const overdue = open.filter((b) => String(b.vencimento || '') < today);
-    const total = round2(open.reduce((s, b) => s + (Number(b.valor) || 0), 0));
-    const lines = open.slice(0, 8).map((b) => `- ${fmtDate(b.vencimento)} · ${b.descricao} · **${formatBRL(b.valor)}**${String(b.vencimento) < today ? ' · atrasada' : ''}`);
+    // Mesma tela Contas a pagar: ocorrências canônicas do mês corrente
+    // (reconciliação de compra/fatura de cartão e projeção sem obrigação
+    // real já filtradas) + KPIs do mesmo seletor.
+    const billsPeriod = model.today.period;
+    const kpis = selectors.selectContasPagarKPIs(model, billsPeriod, referenceDate);
+    const occurrences = selectors.getContasPagarOcorrencias(
+      model, { periodo: billsPeriod, monthsAhead: 12 }, referenceDate);
+    const open = occurrences.filter((o) => o.status === 'aberta' || o.status === 'atrasada');
+    const lines = open.slice(0, 8).map((o) => `- ${fmtDate(o.vencimento)} · ${o.descricao} · **${formatBRL(o.valor)}**${o.status === 'atrasada' ? ' · atrasada' : ''}`);
     return {
       reply: open.length
-        ? [`Você tem **${open.length} conta(s) em aberto**, total **${formatBRL(total)}**${overdue.length ? `, sendo **${overdue.length} atrasada(s)**` : ''} (fonte: Contas a pagar):`, ...lines,
-          'Posso marcar uma como paga aqui no FiFlow (não paga no banco) ou cadastrar uma nova.'].join('\n')
-        : 'Nenhuma conta em aberto em Contas a pagar. Posso cadastrar uma nova se quiser.',
-      data: { open: open.length, overdue: overdue.length, total }
+        ? [`Você tem **${kpis.openCount} conta(s) em aberto** em **${billsPeriod}**, total **${formatBRL(kpis.aPagarNoMes)}**${kpis.overdueCount ? `, sendo **${kpis.overdueCount} atrasada(s)** (${formatBRL(kpis.atrasadas)})` : ', nenhuma atrasada'} (mesmos números da tela Contas a pagar):`, ...lines,
+          open.length > 8 ? `- …e mais ${open.length - 8}.` : '',
+          'Posso marcar uma como paga aqui no FiFlow (não paga no banco) ou cadastrar uma nova.'].filter(Boolean).join('\n')
+        : `Nenhuma conta em aberto em **${billsPeriod}** e nenhuma atrasada (mesmos números da tela Contas a pagar). Posso cadastrar uma nova se quiser.`,
+      data: {
+        period: billsPeriod, open: kpis.openCount, overdue: kpis.overdueCount,
+        total: kpis.aPagarNoMes, overdueTotal: kpis.atrasadas, paid: kpis.pago
+      }
     };
   }
   if (tool === 'budgets') {
     const spent = new Map();
-    for (const t of txs) {
-      if (String(t.period || String(t.date || '').slice(0, 7)) !== period) continue;
-      const f = flowOf(t, map);
-      if (f.type === 'expense') spent.set(t.cat || 'Outros', (spent.get(t.cat || 'Outros') || 0) + f.value);
+    for (const l of lancamentos) {
+      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.period !== period) continue;
+      const cat = l.cat || 'Outros';
+      spent.set(cat, round2((spent.get(cat) || 0) + (Number(l.valor) || 0)));
     }
     const entries = Object.entries(store.budgets || {});
     const lines = entries.map(([cat, limit]) => {
@@ -247,29 +258,55 @@ export function runCopilotRead(store, tool, args = {}) {
     };
   }
   if (tool === 'wallet') {
-    const lines = (store.accounts || []).filter((a) => a && !a.isDemo).map((a) => {
-      const bal = a.pluggyBalance !== undefined && a.pluggyBalance !== null ? Number(a.pluggyBalance) : Number(a.balance ?? a.initialBalance ?? 0);
-      return `- ${a.name || a.bank || 'Conta'} (${a.bank || a.institution || 'FiFlow'}): **${formatBRL(bal)}**${isCreditAccount(a) ? ' · cartão' : ''}`;
+    const lines = (model.contas || []).map((c) => {
+      const isCard = c.tipo === 'cartao';
+      const amount = isCard ? c.faturaAberta : c.saldo;
+      return `- ${c.nome || c.bankLabel || 'Conta'} (${c.bankLabel || 'FiFlow'}): **${formatBRL(amount)}**${isCard ? ' · fatura aberta do cartão' : ''}`;
     });
     return { reply: lines.length ? ['Sua carteira (fonte: Minha Carteira):', ...lines].join('\n') : 'Nenhuma conta na carteira ainda. Conecte um banco em Open Finance.', data: { count: lines.length } };
   }
   if (tool === 'pendencies') {
-    const groups = new Map();
-    for (const t of txs) {
-      if (!(t.needsIdentification || t.categorySource === 'identification' || (t.cat || 'Outros') === 'Outros')) continue;
-      const key = String(t.description || '(sem descrição)').slice(0, 60);
-      const g = groups.get(key) || { count: 0, total: 0 };
-      g.count += 1; g.total += Math.abs(Number(t.amount) || 0); groups.set(key, g);
+    // Mesmos contadores do Radar Financeiro da tela: grupos para organizar
+    // (clusters em categoria genérica acima do limiar do Radar) + alertas
+    // que precisam de ação — não a contagem crua de lançamentos. Dispensas
+    // e ajustes do Radar vêm do cliente (localStorage) para bater exato.
+    const radarOptions = { referenceDate };
+    if (Array.isArray(args.radarDismissedIds)) {
+      radarOptions.dismissedMap = Object.fromEntries(
+        args.radarDismissedIds.slice(0, 2000).map((id) => [String(id), true]));
     }
-    const top = [...groups.entries()].sort((a, b) => b[1].total - a[1].total).slice(0, 8);
-    const totalCount = [...groups.values()].reduce((s, g) => s + g.count, 0);
+    if (args.radarSettings && typeof args.radarSettings === 'object') {
+      for (const key of ['idleThreshold', 'idleInactivityDays', 'cdiAnnualRate',
+        'burnRateLeadDay', 'burnRateThresholdPct', 'duplicateWindowDays',
+        'silentIncreaseMinPct', 'silentIncreaseMinDiff', 'cashFlowHorizonDays']) {
+        const v = Number(args.radarSettings[key]);
+        if (Number.isFinite(v)) radarOptions[key] = v;
+      }
+    }
+    const analysis = insights.runProactiveAnalysis(model, radarOptions);
+    const organization = analysis.organizationInsights || [];
+    const action = analysis.actionInsights || [];
+    const top = organization.slice(0, 8);
+    const lines = top.map((ins) => {
+      const merchant = ins.metrics?.merchant || ins.title;
+      const count = ins.clusterCount || ins.metrics?.count || 0;
+      const total = ins.totalAmount ?? ins.metrics?.total ?? 0;
+      return `- "${merchant}": ${count} lançamento(s) · **${formatBRL(total)}**`;
+    });
     return {
-      reply: top.length
-        ? [`Há **${totalCount} lançamento(s)** para organizar (fonte: Radar/Categorias e regras). Maiores grupos:`,
-          ...top.map(([k, g]) => `- "${k}": ${g.count}× · **${formatBRL(g.total)}**`),
-          'Me diga o que cada um é, ex.: identifique "Nome" como Restaurante — eu mostro a prévia e só aplico com sua confirmação.'].join('\n')
-        : 'Nada pendente de identificação agora. Sua base está organizada.',
-      data: { count: totalCount, groups: top.length }
+      reply: (organization.length || action.length)
+        ? [`No Radar Financeiro há **${organization.length} grupo(s) para organizar** e **${action.length} alerta(s) que precisam de ação** (mesmos contadores da tela; grupo reúne vários lançamentos do mesmo estabelecimento):`,
+          ...(lines.length ? ['Maiores grupos para organizar:', ...lines] : []),
+          organization.length > 8 ? `- …e mais ${organization.length - 8} grupo(s).` : '',
+          'Me diga o que cada um é, ex.: identifique "Nome" como Restaurante — eu mostro a prévia e só aplico com sua confirmação.'].filter(Boolean).join('\n')
+        : 'Nada pendente no Radar Financeiro agora: nenhum grupo para organizar e nenhum alerta de ação. Sua base está organizada.',
+      data: {
+        count: organization.length,
+        organization: organization.length,
+        action: action.length,
+        total: organization.length + action.length,
+        groups: top.length
+      }
     };
   }
   if (tool === 'categories_rules') {
@@ -283,8 +320,8 @@ export function runCopilotRead(store, tool, args = {}) {
     };
   }
   if (tool === 'report') {
-    const s = runCopilotRead(store, 'summary', {});
-    const b = runCopilotRead(store, 'bills', {});
+    const s = runCopilotRead(store, 'summary', args);
+    const b = runCopilotRead(store, 'bills', args);
     return { reply: `Relatório rápido do FiFlow:\n\n${s.reply}\n\n${b.reply}\n\nPara o arquivo completo, use a exportação em Configurações (LGPD) ou o pacote em Categorias e regras.`, data: { period } };
   }
   if (tool === 'history') {

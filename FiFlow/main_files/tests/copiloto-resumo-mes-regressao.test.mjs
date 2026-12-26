@@ -105,7 +105,13 @@ test('resumo do mês (pergunta exata) responde pelo motor local, sem IA externa 
   assert.match(calls.payload.reply, new RegExp(`Resumo de \\*\\*${period}\\*\\*`));
   assert.match(calls.payload.reply, /Entrou/);
   assert.match(calls.payload.reply, /Sobrou/);
-  assert.deepEqual(calls.payload.copilotData, { period, income: 8000, expense: 262.31, net: 7737.69 });
+  assert.deepEqual(calls.payload.copilotData, {
+    period, income: 8000, expense: 262.31, net: 7737.69,
+    categories: [
+      { cat: 'Supermercado', value: 200 },
+      { cat: 'Assinaturas Digitais', value: 62.31 }
+    ]
+  });
   assert.equal(llmCalls, 0, 'IA externa não é consultada para leitura conhecida');
   assert.ok(elapsed < 1500, `resumo determinístico deve ser rápido (foi ${elapsed}ms)`);
 });
@@ -207,7 +213,13 @@ test('produção (forma CommonJS do import dinâmico): resumo do mês responde, 
   assert.equal(calls.status, 200);
   assert.equal(calls.payload.degraded, undefined, 'forma CJS não pode degradar');
   assert.match(calls.payload.reply, /Resumo de/);
-  assert.deepEqual(calls.payload.copilotData, { period, income: 8000, expense: 262.31, net: 7737.69 });
+  assert.deepEqual(calls.payload.copilotData, {
+    period, income: 8000, expense: 262.31, net: 7737.69,
+    categories: [
+      { cat: 'Supermercado', value: 200 },
+      { cat: 'Assinaturas Digitais', value: 62.31 }
+    ]
+  });
 });
 
 test('resolveHandler aceita ESM, CJS embrulhado e handler nomeado; recusa forma desconhecida', async () => {
@@ -245,6 +257,10 @@ test('fallback local do chat: resumo igual ao do servidor com store grande forma
   sandbox.globalThis = sandbox;
   sandbox.addEventListener = () => {};
   vm.createContext(sandbox);
+  // Mesma ordem da página: seletores canônicos antes do chat (o fallback
+  // local usa dedupe + buildNormalizedModel + KPIs do Painel).
+  const selectorsSrc = readFileSync(new URL('../assets/js/fiflow-selectors.js', import.meta.url), 'utf8');
+  vm.runInContext(selectorsSrc, sandbox);
   vm.runInContext(chatSrc, sandbox);
   const { buildLocalMonthSummaryText, isMonthSummaryPrompt } = sandbox.FiFlowAiChatText;
   assert.equal(isMonthSummaryPrompt('resumo do mês'), true);
