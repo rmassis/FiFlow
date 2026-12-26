@@ -2,8 +2,77 @@
 // Utilitários de acesso autenticado e administrativo ao Supabase para Serverless Functions
 
 export const SUPABASE_URL = process.env.SUPABASE_URL || 'https://atgqpekjpjmopyaedajt.supabase.co';
-export const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-export const ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
+
+// Compatibilidade de rotação de chaves do Supabase (sem trocar valor algum
+// aqui): os nomes novos têm precedência e os legados continuam valendo como
+// fallback, então dá para cadastrar SUPABASE_SECRET_KEY /
+// SUPABASE_PUBLISHABLE_KEY na Vercel antes de desativar as chaves antigas —
+// e voltar atrás é só remover as variáveis novas. SERVICE_KEY/ANON_KEY
+// mantêm os nomes exportados de sempre para não quebrar os imports atuais.
+export function resolveSupabaseKeys(env = process.env) {
+  const pick = (...names) => {
+    for (const name of names) {
+      const value = String(env?.[name] || '').trim();
+      if (value) return value;
+    }
+    return '';
+  };
+  return {
+    serviceKey: pick('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY'),
+    anonKey: pick('SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY')
+  };
+}
+
+const _resolvedKeys = resolveSupabaseKeys();
+export const SERVICE_KEY = _resolvedKeys.serviceKey;
+export const ANON_KEY = _resolvedKeys.anonKey;
+export const SECRET_KEY = SERVICE_KEY;
+export const PUBLISHABLE_KEY = ANON_KEY;
+
+// As chaves novas (sb_secret_… / sb_publishable_…) NÃO são JWTs: vão só no
+// header `apikey`. Mandar uma delas em `Authorization: Bearer …` faz a
+// plataforma tentar validar como JWT e rejeitar (Invalid JWT). Já as chaves
+// legadas (anon/service_role) são JWTs e historicamente vão nos dois
+// headers — manter isso preserva o comportamento atual até a rotação.
+// `Authorization` fica reservado a JWT legado ou ao token do usuário logado.
+export function isLegacySupabaseJwtKey(key) {
+  return /^eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(String(key || '').trim());
+}
+
+function isNewSupabaseApiKey(value) {
+  const v = String(value || '').trim();
+  return v.startsWith('sb_secret_') || v.startsWith('sb_publishable_');
+}
+
+export function supabaseApiKeyHeaders(apiKey, userToken) {
+  const key = String(apiKey || '').trim();
+  const token = String(userToken || '').trim();
+  const headers = { apikey: key };
+  if (token && !isNewSupabaseApiKey(token)) {
+    headers.Authorization = `Bearer ${token}`;
+  } else if (!token && isLegacySupabaseJwtKey(key)) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
+// Monta os headers finais sem deixar um header extra do chamador recolocar
+// a chave em Authorization (qualquer caixa) nem trocar o apikey.
+export function supabaseRequestHeaders(apiKey, extraHeaders, userToken) {
+  const headers = {};
+  for (const [name, value] of Object.entries(extraHeaders || {})) {
+    const lower = name.toLowerCase();
+    if (lower === 'apikey' || lower === 'authorization') continue;
+    headers[name] = value;
+  }
+  if (!Object.keys(headers).some((name) => name.toLowerCase() === 'content-type')) {
+    headers['Content-Type'] = 'application/json';
+  }
+  return { ...headers, ...supabaseApiKeyHeaders(apiKey, userToken) };
+}
+
+const MISSING_SERVICE_KEY_MESSAGE =
+  'Configuração do servidor incompleta (SUPABASE_SECRET_KEY ou SUPABASE_SERVICE_ROLE_KEY ausente).';
 export const DEFAULT_USER_ID = '75d64592-aac8-4098-b612-450a0bfde759';
 
 // Timeout padrão das chamadas ao Supabase: sem ele, uma chamada travada
@@ -106,10 +175,8 @@ export async function getAuthenticatedUser(req) {
       try {
         const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
           signal: defaultTimeoutSignal(8000),
-          headers: {
-            apikey: ANON_KEY,
-            Authorization: `Bearer ${token}`
-          }
+          // apikey = publishable (ou anon legada); Authorization = JWT do usuário.
+          headers: supabaseApiKeyHeaders(ANON_KEY, token)
         });
 
         if (res.ok) {
@@ -143,15 +210,10 @@ export async function getAuthenticatedUser(req) {
  */
 export async function supabaseAdminAuthRequest(path, options = {}) {
   if (!SERVICE_KEY) {
-    throw new Error('Configuração do servidor incompleta (SUPABASE_SERVICE_ROLE_KEY ausente).');
+    throw new Error(MISSING_SERVICE_KEY_MESSAGE);
   }
   const url = `${SUPABASE_URL}/auth/v1${path.startsWith('/') ? path : '/' + path}`;
-  const headers = {
-    apikey: SERVICE_KEY,
-    Authorization: `Bearer ${SERVICE_KEY}`,
-    'Content-Type': 'application/json',
-    ...(options.headers || {})
-  };
+  const headers = supabaseRequestHeaders(SERVICE_KEY, options.headers);
 
   return fetch(url, {
     signal: defaultTimeoutSignal(15000),
@@ -165,15 +227,10 @@ export async function supabaseAdminAuthRequest(path, options = {}) {
  */
 export async function supabaseRequest(path, options = {}) {
   if (!SERVICE_KEY) {
-    throw new Error('Configuração do servidor incompleta (SUPABASE_SERVICE_ROLE_KEY ausente).');
+    throw new Error(MISSING_SERVICE_KEY_MESSAGE);
   }
   const url = `${SUPABASE_URL}/rest/v1${path.startsWith('/') ? path : '/' + path}`;
-  const headers = {
-    apikey: SERVICE_KEY,
-    Authorization: `Bearer ${SERVICE_KEY}`,
-    'Content-Type': 'application/json',
-    ...(options.headers || {})
-  };
+  const headers = supabaseRequestHeaders(SERVICE_KEY, options.headers);
 
   return fetch(url, {
     signal: defaultTimeoutSignal(15000),

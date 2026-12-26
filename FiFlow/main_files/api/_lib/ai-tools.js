@@ -8,7 +8,8 @@ import {
   ANON_KEY,
   DEFAULT_USER_ID,
   getUserStore,
-  stripSensitiveSystemFields
+  stripSensitiveSystemFields,
+  supabaseRequestHeaders
 } from './supabase.js';
 import {
   persistFullUserDataToSupabase,
@@ -222,12 +223,8 @@ export async function supabaseUserRequest(path, jwt, options = {}) {
   return fetch(url, {
     ...options,
     signal: options.signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined),
-    headers: {
-      apikey: ANON_KEY,
-      Authorization: `Bearer ${jwt}`,
-      'Content-Type': 'application/json',
-      ...(options.headers || {})
-    }
+    // apikey = publishable (ou anon legada); Authorization = JWT do usuário (RLS).
+    headers: supabaseRequestHeaders(ANON_KEY, options.headers, jwt)
   });
 }
 
