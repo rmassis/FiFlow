@@ -118,6 +118,9 @@ export function parseCopilotIntent(message) {
   if (m) return { tool: 'create_goal', args: { name: m[1].trim(), targetAmount: parseBRL(m[2]) } };
 
   // ---- Leitura (executa direto) ----
+  if (/identificar pessoas|fila de identificacao|quem sao essas pessoas|proxima pessoa para identificar|identifique as pessoas/.test(text)) {
+    return { tool: 'identify_next', args: { skipPatterns: q } };
+  }
   if (/precisa.*minha atencao|o que.*fazer hoje|plano de acao|prioridades de hoje|atencao hoje/.test(text)) return { tool: 'attention_today', args: {} };
   if (/\b(hist[óo]rico de a[çc][õo]es|o que voc[êe] fez|a[çc][õo]es do copiloto)\b/.test(text)) return { tool: 'history', args: {} };
   if (/\b(relat[óo]rio|exportar|exporta[çc][ãa]o|resumo para o contador)\b/.test(text)) return { tool: 'report', args: {} };
@@ -180,6 +183,35 @@ export function isPluggyProtected(tx) {
 // rendimento, previsto/futuro, tipo de cartão e categorias são decididos
 // pelos mesmos seletores do Painel/Radar/Contas a pagar, e os números
 // batem com a tela ao centavo e na contagem.
+// Fila guiada: uma pessoa por vez. Só lê; escolher categoria gera a prévia
+// existente de recategorizar+regra (confirmação e desfazer), nada aplica aqui.
+const GENERIC_CATS = new Set(['outros', 'outros recebimentos', 'servicos', 'excepcional', 'identificar', '']);
+export function personPattern(description = '') {
+  let d = String(description || '').trim();
+  d = d.replace(/^(pix|transferencia|transf\.?|ted|doc|deposito|pagamento|recebimento)\b[\s:.-]*/i, '');
+  d = d.replace(/^(enviado|recebido|enviada|recebida|para|de)\b[\s:.-]*/i, '');
+  d = d.replace(/\s+\d{2}\/\d{2}(\/\d{2,4})?.*$/, '').trim();
+  return d.length >= 2 ? d : String(description || '').trim();
+}
+export function identificationQueue(store, skipPatterns = []) {
+  const skip = new Set((skipPatterns || []).map((x) => normalizeText(x)));
+  const groups = new Map();
+  for (const t of liveTx(store)) {
+    if (t.userEditedCat) continue;
+    const generic = GENERIC_CATS.has(normalizeText(t.cat || ''));
+    const transferLike = /\b(pix|transferencia|ted|doc|deposito)\b/.test(normalizeText(t.description || ''));
+    if (!t.needsIdentification && !(generic && transferLike)) continue;
+    const pattern = personPattern(t.description || '');
+    const key = normalizeText(pattern);
+    if (!key || skip.has(key)) continue;
+    const g = groups.get(key) || { pattern, items: [], total: 0, income: 0, expense: 0 };
+    g.items.push(t); g.total = round2(g.total + Math.abs(Number(t.amount) || 0));
+    if ((Number(t.amount) || 0) >= 0) g.income += 1; else g.expense += 1;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => b.items.length - a.items.length || b.total - a.total || a.pattern.localeCompare(b.pattern));
+}
+
 export function runCopilotRead(store, tool, args = {}) {
   ensureCopilotLists(store);
   const referenceDate = args.referenceDate instanceof Date
@@ -330,6 +362,22 @@ export function runCopilotRead(store, tool, args = {}) {
         ...lines, rules.length > 10 ? `- …e mais ${rules.length - 10}.` : '',
         'Posso criar ou apagar uma regra com prévia e confirmação.'].filter(Boolean).join('\n'),
       data: { rules: rules.length }
+    };
+  }
+
+  if (tool === 'identify_next') {
+    const queue = identificationQueue(store, args.skipPatterns || []);
+    if (!queue.length) return { reply: 'Nenhuma pessoa aguardando identificação agora. A fila está limpa.', data: { groups: 0 }, interactiveActions: [] };
+    const g = queue[0];
+    const cats = g.income > g.expense
+      ? ['PIX Recebido', 'Transferência Recebida', 'Freelance / Renda Extra', 'Reembolso', 'Aluguel Recebido', 'Presente / Doação']
+      : ['Mesada / Transferência Familiar', 'Apoio Familiar e Idosos', 'Presente / Doação', 'Empréstimo / Financiamento', 'Serviço Doméstico', 'Aluguel'];
+    const skipped = [...(args.skipPatterns || []), g.pattern];
+    const sample = g.items.slice(0, 3).map((t) => `- ${fmtDate(t.date)} · ${t.description} · **${formatBRL(Math.abs(Number(t.amount) || 0))}**`);
+    return {
+      reply: [`**Identificar pessoas — uma por vez** (${queue.length} grupo(s) na fila)`, '', `Quem é **"${g.pattern}"**? São ${g.items.length} lançamento(s), total **${formatBRL(g.total)}**.`, ...sample, '', 'Toque numa categoria ou responda: identifique "' + g.pattern + '" como Categoria. Eu mostro a prévia com a regra aprendida e só aplico com sua confirmação; dá para desfazer.'].join('\n'),
+      data: { groups: queue.length, pattern: g.pattern, count: g.items.length, total: g.total },
+      interactiveActions: [...cats.map((c) => ({ type: 'send_prompt', label: c, prompt: `identifique "${g.pattern}" como ${c}` })), { type: 'send_prompt', label: 'Pular esta pessoa', prompt: `identificar pessoas pulando ${skipped.map((x) => `"${x}"`).join(' e ')}` }]
     };
   }
   if (tool === 'attention_today') {

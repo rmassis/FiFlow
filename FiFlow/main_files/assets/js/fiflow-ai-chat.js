@@ -40,6 +40,11 @@
       immediate: true
     },
     {
+      label: 'Identificar pessoas',
+      prompt: 'identificar pessoas',
+      immediate: true
+    },
+    {
       label: 'Recategorizar + Regra',
       prompt: 'Recategorize todas as transações de "Hostinger" para "Assinaturas Digitais" e crie uma regra',
       immediate: false
@@ -1221,6 +1226,7 @@
         uiBlocks: Array.isArray(data.uiBlocks) ? data.uiBlocks : [],
         trace: data.trace || null,
         copilotAction: data.copilotAction || null,
+        interactiveActions: Array.isArray(data.interactiveActions) ? data.interactiveActions : [],
         ts: Date.now()
       });
 
