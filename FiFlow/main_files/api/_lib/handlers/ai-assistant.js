@@ -114,61 +114,208 @@ function formatDateBR(isoDate) {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
 }
 
-function buildTracePayload({ engineLabel, latencyMs, toolsUsed = [], queryPreview = '' }) {
+// "Como calculei" (auditoria 27/12/2026): o trace mostrava "Raciocínio
+// (FiFlow Analítico)" e um SQL inventado que nunca foi executado — a
+// leitura real é sobre a base do usuário no mesmo modelo canônico das
+// telas. queryPreview passa a descrever fonte/método reais; qualquer
+// preview em formato SQL (legado) é convertido aqui, na origem.
+const TOOL_METHOD_DESCRIPTIONS = {
+  get_monthly_comparison: 'somei quanto entrou e saiu por mês do calendário, só com lançamentos efetivados, sem transferências entre suas contas nem pagamento de fatura',
+  get_financial_overview: 'somei quanto entrou e saiu no mês, só com lançamentos efetivados, sem transferências entre suas contas nem pagamento de fatura, e li saldos/faturas das contas',
+  analyze_spending_by_category: 'somei as saídas efetivadas por categoria no período',
+  search_transactions: 'busquei nos seus lançamentos pelo termo pedido',
+  detect_recurring_and_subscriptions: 'procurei cobranças que se repetem nos seus lançamentos efetivados',
+  get_cashflow_forecast_and_alerts: 'projetei os próximos meses a partir do seu histórico efetivado e das contas previstas',
+  list_budgets_and_goals: 'li seus orçamentos e metas cadastrados e comparei com o gasto efetivado do mês',
+  list_accounts_and_cards: 'li suas contas e cartões conectados e os saldos/faturas atuais'
+};
+
+function looksLikeSql(text) {
+  return /\b(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\b/i.test(String(text || ''))
+    || /^\s*--/.test(String(text || ''));
+}
+
+export function describeCalculation(queryPreview = '', toolsUsed = []) {
+  const preview = String(queryPreview || '').trim();
+  if (preview && !looksLikeSql(preview)) return preview;
+  const methods = Array.from(new Set(toolsUsed.filter(Boolean)))
+    .map((tool) => TOOL_METHOD_DESCRIPTIONS[tool])
+    .filter(Boolean);
+  const methodText = methods.length
+    ? methods.join('; ')
+    : 'consultei seus lançamentos e contas na sua base do FiFlow';
+  return `Fonte: sua base no FiFlow, no mesmo modelo das telas (Painel/Radar/Contas a pagar).\nMétodo: ${methodText}. Nenhum dado foi alterado nesta consulta.`;
+}
+
+export function buildTracePayload({ engineLabel, latencyMs, toolsUsed = [], queryPreview = '' }) {
   const uniqueTools = Array.from(new Set(toolsUsed.filter(Boolean)));
-  const cleanQuery = queryPreview || (
-    uniqueTools.length > 0
-      ? `-- Consulta autenticada na base Supabase do titular\nSELECT * FROM ${uniqueTools.join(', ')};`
-      : '-- Consulta autenticada na base Supabase do titular'
-  );
   return {
-    engineLabel: engineLabel || 'FiFlow Analítico',
+    // Copiloto único: o rótulo exibido é sempre "Como calculei (Copiloto)"
+    // no front; engineLabel fica só como metadado interno.
+    engineLabel: !engineLabel || engineLabel === 'FiFlow Analítico' ? 'Copiloto' : engineLabel,
     latencyMs: Math.max(1, Number(latencyMs) || 1),
     toolsUsed: uniqueTools,
-    queryPreview: cleanQuery
+    queryPreview: describeCalculation(queryPreview, uniqueTools)
   };
+}
+
+function fmtPctBR(value, { signed = false } = {}) {
+  const num = Number(value) || 0;
+  const text = num.toFixed(1).replace('.', ',');
+  return signed && num > 0 ? `+${text}` : text;
+}
+
+function compactWindowLabel(windowInfo) {
+  if (!windowInfo?.startPeriod || !windowInfo?.endPeriod) return 'janela anterior';
+  const [sy, sm] = windowInfo.startPeriod.split('-');
+  const [ey, em] = windowInfo.endPeriod.split('-');
+  const startMon = formatMonthLabel(windowInfo.startPeriod).split('/')[0];
+  const endMon = formatMonthLabel(windowInfo.endPeriod).split('/')[0];
+  if (windowInfo.startPeriod === windowInfo.endPeriod) return `${startMon}/${sy.slice(2)}`;
+  return sy === ey
+    ? `${startMon}–${endMon}/${ey.slice(2)}`
+    : `${startMon}/${sy.slice(2)}–${endMon}/${ey.slice(2)}`;
+}
+
+// Cards + gráfico da comparação mensal, com os mesmos rótulos da resposta
+// em linguagem Casa (entrou/saiu/sobrou/taxa de economia do período) e a
+// janela do delta nomeada. Usado pelo motor nativo e pelo caminho LLM.
+export function buildMonthlyComparisonBlocks(mc) {
+  const t = mc.totals || {};
+  const windowCompact = compactWindowLabel(mc.window);
+  const prevCompact = compactWindowLabel(mc.previousWindow);
+  const previousComplete = mc.previousWindow?.complete !== false;
+  const deltaText = (deltaPct, goodWhenDown) => {
+    if (deltaPct === null || deltaPct === undefined) {
+      return previousComplete ? windowCompact : `sem base completa p/ comparar`;
+    }
+    const arrow = deltaPct > 0 ? '↑ +' : (deltaPct < 0 ? '↓ ' : '');
+    return `${arrow}${fmtPctBR(deltaPct)}% vs ${prevCompact}`;
+  };
+  const savingsRate = t.savingsRatePct ?? t.avgMarginPct ?? 0;
+  const savingsDeltaPp = t.savingsRateDeltaPp ?? t.marginDeltaPp;
+  const partialNote = mc.window?.isPartialCurrentMonth
+    ? `${formatMonthLabel(mc.window.endPeriod)} parcial até ${formatDateBR(mc.window.partialThroughDate)} • `
+    : '';
+  return [
+    {
+      type: 'kpi_grid',
+      items: [
+        {
+          label: `Entrou (${windowCompact})`,
+          value: t.income || 0,
+          format: 'currency',
+          deltaText: deltaText(t.incomeDeltaPct, false),
+          tone: t.incomeDeltaPct === null || t.incomeDeltaPct === undefined ? 'neutral' : (t.incomeDeltaPct >= 0 ? 'positive' : 'negative')
+        },
+        {
+          label: `Saiu (${windowCompact})`,
+          value: t.expense || 0,
+          format: 'currency',
+          deltaText: deltaText(t.expenseDeltaPct, true),
+          tone: t.expenseDeltaPct === null || t.expenseDeltaPct === undefined ? 'neutral' : (t.expenseDeltaPct <= 0 ? 'positive' : 'warning')
+        },
+        {
+          label: 'Taxa de economia do período',
+          value: savingsRate,
+          format: 'percent',
+          deltaText: savingsDeltaPp !== null && savingsDeltaPp !== undefined
+            ? `${fmtPctBR(savingsDeltaPp, { signed: true })} p.p. vs ${prevCompact}`
+            : `${(t.net || 0) >= 0 ? 'Sobrou' : 'Faltou'} ${formatBRL(Math.abs(t.net || 0))}`,
+          tone: savingsRate >= 15 ? 'positive' : (savingsRate >= 0 ? 'info' : 'negative')
+        }
+      ]
+    },
+    {
+      type: 'monthly_chart',
+      title: `Entrou vs. saiu por mês (${mc.window?.label || windowCompact})`,
+      subtitle: `${partialNote}linha azul = taxa de economia do mês • toque ou use o teclado nas barras para inspecionar cada mês`,
+      series: mc.series,
+      highlightIndex: mc.highlightIndex ?? Math.max(0, mc.series.length - 1),
+      csvFilename: 'fiflow_entrou_saiu_mensal.csv'
+    }
+  ];
+}
+
+// Resposta da comparação mensal (auditoria 27/12/2026): janela exata,
+// mês atual parcial, fonte só de efetivados, transferências/fatura fora,
+// linguagem Casa, distorção por outlier em destaque e melhor mês com
+// ressalva. A taxa é a do período todo (ponderada), não média simples.
+export function buildMonthlyComparisonResponse(mc) {
+  const t = mc.totals || {};
+  const windowLabelText = mc.window?.label || compactWindowLabel(mc.window);
+  const prevLabelText = mc.previousWindow?.label || compactWindowLabel(mc.previousWindow);
+  const savingsRate = t.savingsRatePct ?? t.avgMarginPct ?? 0;
+  const savingsDeltaPp = t.savingsRateDeltaPp ?? t.marginDeltaPp;
+  const partialText = mc.window?.isPartialCurrentMonth
+    ? ` (${formatMonthLabel(mc.window.endPeriod)} ainda parcial, até ${formatDateBR(mc.window.partialThroughDate)})`
+    : '';
+  const netLabel = (t.net || 0) >= 0 ? 'Sobrou' : 'Faltou';
+
+  const deltaParts = [];
+  if (t.incomeDeltaPct !== null && t.incomeDeltaPct !== undefined) {
+    deltaParts.push(`entrou ${fmtPctBR(t.incomeDeltaPct, { signed: true })}%`);
+  }
+  if (t.expenseDeltaPct !== null && t.expenseDeltaPct !== undefined) {
+    deltaParts.push(`saiu ${fmtPctBR(t.expenseDeltaPct, { signed: true })}%`);
+  }
+  if (savingsDeltaPp !== null && savingsDeltaPp !== undefined) {
+    deltaParts.push(`taxa de economia ${fmtPctBR(savingsDeltaPp, { signed: true })} p.p`);
+  }
+  const comparisonLine = mc.previousWindow?.complete === false
+    ? `- **Comparação com ${prevLabelText}:** incompleta${mc.previousWindow.earliestPeriod ? ` (sua base começa em ${formatMonthLabel(mc.previousWindow.earliestPeriod)})` : ''}, então não calculo a variação contra ela.`
+    : (deltaParts.length
+      ? `- **Contra ${prevLabelText}** (mesma duração): ${deltaParts.join(', ')}.`
+      : '');
+
+  const outlierLines = (mc.outliers || []).map((o) => {
+    const janela = o.window === 'previous' ? `a janela anterior (${prevLabelText})` : `esta janela (${windowLabelText})`;
+    const fluxo = o.flow === 'expense' ? 'do que saiu' : 'do que entrou';
+    return `- ⚠️ **Distorção na comparação:** ${janela} é dominada por ${o.flow === 'expense' ? 'uma saída' : 'uma entrada'} de **${formatBRL(o.amount)}** em **${o.fullLabel}** (${o.category}), **${fmtPctBR(o.sharePct)}% ${fluxo}** na janela. Ela continua nos totais, mas a variação entre as janelas não é eficiência recorrente — é esse lançamento único pesando na conta.`;
+  });
+
+  const peak = mc.bestMonth || mc.peakMarginMonth;
+  let peakLine = '';
+  if (peak) {
+    const caveats = [];
+    if (peak.isPartial || (mc.bestMonthCaveats || []).includes('partial')) {
+      caveats.push('mês ainda parcial, pode mudar até o fechamento');
+    }
+    if (peak.dominantIncome || (mc.bestMonthCaveats || []).includes('dominant_income')) {
+      const dom = peak.dominantIncome;
+      caveats.push(dom
+        ? `puxado por uma entrada dominante de ${formatBRL(dom.amount)} (${dom.category}, ${fmtPctBR(dom.sharePct)}% do que entrou no mês), que pode não se repetir`
+        : 'puxado por uma entrada dominante que pode não se repetir');
+    }
+    peakLine = `- **Melhor mês pela taxa de economia:** **${peak.fullLabel}**, com **${fmtPctBR(peak.savingsRatePct ?? peak.marginPct)}%** (${(peak.net || 0) >= 0 ? 'sobrou' : 'faltou'} ${formatBRL(Math.abs(peak.net || 0))})${caveats.length ? ` — ressalva: ${caveats.join('; ')}` : ''}.`;
+  }
+
+  const reply = [
+    `Olhei os últimos **${mc.series.length} meses do calendário: ${windowLabelText}**${partialText}.`,
+    `- **Entrou:** **${formatBRL(t.income)}** | **Saiu:** **${formatBRL(t.expense)}** | **${netLabel}:** **${formatBRL(Math.abs(t.net || 0))}**.`,
+    `- **Taxa de economia do período:** **${fmtPctBR(savingsRate)}%** (o que sobrou dividido pelo que entrou no período todo, não é média simples dos meses).`,
+    comparisonLine,
+    ...outlierLines,
+    peakLine,
+    `Fonte: só lançamentos **efetivados**; transferências entre suas contas e pagamento de fatura ficam fora (a compra no cartão já conta quando acontece).`
+  ].filter(Boolean).join('\n');
+
+  const queryPreview = [
+    `Fonte: lançamentos efetivados da sua base no FiFlow (mesmo modelo do Painel), de ${windowLabelText}${mc.window?.isPartialCurrentMonth ? `, com ${formatMonthLabel(mc.window.endPeriod)} parcial até ${formatDateBR(mc.window.partialThroughDate)}` : ''}.`,
+    'Método: somei quanto entrou e saiu por mês do calendário (mês sem lançamento entra zerado); transferências entre suas contas e pagamento de fatura fora; taxa de economia do período = sobrou ÷ entrou no período todo.',
+    mc.previousWindow?.complete === false
+      ? `Comparação com ${prevLabelText} incompleta${mc.previousWindow.earliestPeriod ? ` (base começa em ${formatMonthLabel(mc.previousWindow.earliestPeriod)})` : ''}: variação não calculada.`
+      : `Comparação contra ${prevLabelText}, janela anterior de mesma duração.`
+  ].join('\n');
+
+  return { reply, queryPreview, uiBlocks: buildMonthlyComparisonBlocks(mc) };
 }
 
 function deriveUiBlocksFromToolSnapshots(snapshots = {}, mode = 'analytical', queryPreview = '') {
   const blocks = [];
 
   if (snapshots.get_monthly_comparison?.series?.length) {
-    const mc = snapshots.get_monthly_comparison;
-    const t = mc.totals || {};
-    blocks.push({
-      type: 'kpi_grid',
-      items: [
-        {
-          label: `Receita (${t.monthsCount || mc.series.length}M)`,
-          value: t.income || 0,
-          format: 'currency',
-          deltaText: t.incomeDeltaPct !== null ? `${t.incomeDeltaPct >= 0 ? '↑ +' : '↓ '}${t.incomeDeltaPct}% vs. janela ant.` : 'Período consolidado',
-          tone: t.incomeDeltaPct === null ? 'neutral' : (t.incomeDeltaPct >= 0 ? 'positive' : 'negative')
-        },
-        {
-          label: `Despesas (${t.monthsCount || mc.series.length}M)`,
-          value: t.expense || 0,
-          format: 'currency',
-          deltaText: t.expenseDeltaPct !== null ? `${t.expenseDeltaPct <= 0 ? '↓ ' : '↑ +'}${t.expenseDeltaPct}% vs. janela ant.` : 'Controle mensal',
-          tone: t.expenseDeltaPct === null ? 'neutral' : (t.expenseDeltaPct <= 0 ? 'positive' : 'warning')
-        },
-        {
-          label: 'Margem Líquida Média',
-          value: t.avgMarginPct || 0,
-          format: 'percent',
-          deltaText: t.marginDeltaPp !== null ? `${t.marginDeltaPp >= 0 ? '+' : ''}${t.marginDeltaPp} p.p. no período` : `Saldo ${formatBRL(t.net || 0)}`,
-          tone: (t.avgMarginPct || 0) >= 15 ? 'positive' : ((t.avgMarginPct || 0) >= 0 ? 'info' : 'negative')
-        }
-      ]
-    });
-    blocks.push({
-      type: 'monthly_chart',
-      title: `Evolução Mensal (${mc.series.length}M): Receita vs. Despesas & Margem`,
-      subtitle: 'Passe o cursor ou toque nas barras para inspecionar cada mês',
-      series: mc.series,
-      highlightIndex: mc.highlightIndex ?? Math.max(0, mc.series.length - 1),
-      csvFilename: 'fiflow_receita_despesas_6m.csv'
-    });
+    blocks.push(...buildMonthlyComparisonBlocks(snapshots.get_monthly_comparison));
   } else if (snapshots.get_financial_overview && !snapshots.detect_recurring_and_subscriptions && !snapshots.analyze_spending_by_category && !snapshots.list_budgets_and_goals) {
     const ov = snapshots.get_financial_overview;
     blocks.push({
@@ -226,9 +373,9 @@ function deriveUiBlocksFromToolSnapshots(snapshots = {}, mode = 'analytical', qu
   if (mode === 'agent' && queryPreview && !blocks.some((b) => b.type === 'code_block')) {
     blocks.push({
       type: 'code_block',
-      title: 'Consulta Executada na Base do Titular',
-      language: 'sql',
-      code: queryPreview
+      title: 'Como calculei',
+      language: 'text',
+      code: describeCalculation(queryPreview, [])
     });
   }
 
@@ -279,6 +426,7 @@ function buildSystemPrompt(user, activeFilters = {}) {
     'SEGURANÇA: Você só tem acesso aos dados deste usuário autenticado via ferramentas do servidor. Nunca invente números, transações ou saldos — chame as ferramentas antes de responder, e não mencione termos técnicos internos de banco de dados como "RLS" nas respostas.',
     'MODO AGENTE: Quando o usuário pedir para alterar algo na plataforma (recategorizar transações, criar regras automáticas, definir orçamento, criar meta, registrar lançamento ou filtrar o painel), execute diretamente a ferramenta correspondente.',
     'Na recategorização de transações, por padrão habilite createRule=true para que próximas entradas semelhantes sejam classificadas automaticamente.',
+    'COMPARAÇÃO MENSAL: ao usar get_monthly_comparison, cite a janela exata (window.label), avise se o mês atual está parcial (window.isPartialCurrentMonth/partialThroughDate), diga que a fonte é só de lançamentos efetivados sem transferências nem pagamento de fatura, e use a linguagem da casa: entrou, saiu, sobrou e taxa de economia do período (savingsRatePct, ponderada pelo período todo — nunca chame de média). Se previousWindow.complete for falso, não apresente variação contra ela. Se houver outliers/warnings, destaque a distorção e não apresente a variação entre janelas como eficiência recorrente. Melhor mês (bestMonth) sempre com as ressalvas de bestMonthCaveats (parcial e/ou entrada dominante).',
     filterInfo.length > 0 ? `Filtros ativos no painel agora: ${filterInfo.join(', ')}.` : ''
   ].filter(Boolean).join('\n');
 }
@@ -356,7 +504,7 @@ function buildActionSummaryCard(toolName, result) {
 async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJwt = null, options = {}) {
   const startedAt = Date.now();
   const mode = options.mode === 'agent' ? 'agent' : 'analytical';
-  const engineLabel = options.engineLabel || 'FiFlow Analítico';
+  const engineLabel = options.engineLabel || 'Copiloto';
   const rawMsg = String(message || '').trim();
   const normMsg = normalizeText(rawMsg);
   const actionsExecuted = [];
@@ -383,9 +531,9 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
     if (mode === 'agent' && queryPreview && !blocks.some((b) => b.type === 'code_block')) {
       blocks.push({
         type: 'code_block',
-        title: 'Consulta Executada na Base do Titular',
-        language: 'sql',
-        code: queryPreview
+        title: 'Como calculei',
+        language: 'text',
+        code: describeCalculation(queryPreview, toolsUsed)
       });
     }
     return {
@@ -463,7 +611,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         });
       }
 
-      const auditQueryPreview = `-- Auditoria de categorização na base do usuário\nSELECT date, description, category, amount\nFROM transactions\nWHERE description ILIKE '%${term}%'\nORDER BY date DESC;`;
+      const auditQueryPreview = `Fonte: seus lançamentos no FiFlow.
+Método: busquei descrições contendo "${term}" e agrupei por categoria para auditar a classificação.`;
       const breakdown = searchRes.categoryBreakdown || [];
       if (expectedCat) {
         const expNorm = normalizeText(expectedCat);
@@ -623,7 +772,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
           `- ${ruleText}`,
           `Os gráficos e a tabela do painel já estão sincronizados.`
         ].join('\n'),
-        queryPreview: `-- Recategorização em lote + persistência de regra\nUPDATE transactions SET cat = '${result.category}', user_edited_cat = true WHERE description ILIKE '%${result.pattern}%';`,
+        queryPreview: `Fonte: seus lançamentos no FiFlow.
+Método: recategorizei os lançamentos contendo "${result.pattern}" para "${result.category}" e salvei a regra automática correspondente.`,
         suggestions: ['Listar minhas regras', 'Gastos por Categoria', 'Receita vs. Despesas (6M)']
       });
     }
@@ -643,7 +793,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
       reply: res.success
         ? `Regra para **"${res.pattern}"** removida com sucesso do banco de dados (${res.removedCount} regra(s) excluída(s)).`
         : (res.message || `Não encontrei nenhuma regra contendo "${pattern}".`),
-      queryPreview: `DELETE FROM categorization_rules WHERE pattern ILIKE '%${pattern}%';`,
+      queryPreview: `Fonte: suas regras automáticas no FiFlow.
+Método: removi a regra contendo "${pattern}".`,
       suggestions: ['Listar minhas regras', 'Receita vs. Despesas (6M)']
     });
   }
@@ -660,7 +811,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
       reply: res.success
         ? `Regra automática salva: toda nova transação contendo **"${res.pattern}"** será classificada como **${res.category}**.`
         : (res.error || 'Não foi possível criar a regra.'),
-      queryPreview: `INSERT INTO categorization_rules (pattern, category) VALUES ('${res.pattern || ''}', '${res.category || ''}');`,
+      queryPreview: `Fonte: suas regras automáticas no FiFlow.
+Método: salvei a regra "${res.pattern || ''}" → "${res.category || ''}" para as próximas classificações.`,
       suggestions: ['Listar minhas regras', 'Receita vs. Despesas (6M)']
     });
   }
@@ -669,7 +821,7 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
   if (/\bregras?\b/.test(normMsg) && /\b(list|mostr|ver|quais|minhas|todas|atuais)\b/.test(normMsg)) {
     const res = await execTool('list_categorization_rules');
     const preview = res.rules.slice(0, 6).map((r) => `- \`${r.pattern}\` → **${r.category}**`).join('\n');
-    const rulesQuery = `-- Regras automáticas ativas na conta do titular\nSELECT pattern, category, is_regex FROM categorization_rules ORDER BY created_at DESC;`;
+    const rulesQuery = 'Fonte: suas regras automáticas no FiFlow.\nMétodo: listei as regras ativas na sua conta.';
     return finish({
       reply: res.totalRules > 0
         ? `Você possui **${res.totalRules} regras** automáticas ativas para classificação contínua:\n${preview}${res.totalRules > 6 ? `\n... e mais ${res.totalRules - 6} regra(s) na tabela abaixo.` : ''}`
@@ -703,7 +855,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         const pct = round2((res.spentCurrentMonth / res.monthlyLimit) * 100);
         return finish({
           reply: `Orçamento de **${res.category}** gravado no banco em **${formatBRL(res.monthlyLimit)}/mês**.\nNo mês atual (${formatMonthLabel(res.currentPeriod)}), você já utilizou **${formatBRL(res.spentCurrentMonth)}** (**${pct}%** do limite).`,
-          queryPreview: `INSERT INTO budgets (category, monthly_limit) VALUES ('${res.category}', ${res.monthlyLimit});`,
+          queryPreview: `Fonte: seus orçamentos no FiFlow.
+Método: defini o teto de "${res.category}" em ${formatBRL(res.monthlyLimit)}/mês e comparei com o gasto efetivado do mês.`,
           suggestions: ['Saúde & Metas', 'Alertas de economia']
         });
       }
@@ -791,7 +944,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
       if (res.success) {
         return finish({
           reply: `Lançamento **${isIncome ? 'de receita' : 'de despesa'}** gravado no banco: **${res.transaction.description}** (${formatBRL(res.transaction.amount)}) em **${res.transaction.category}** (${res.transaction.account}).`,
-          queryPreview: `INSERT INTO transactions (description, amount, category) VALUES ('${res.transaction.description}', ${res.transaction.amount}, '${res.transaction.category}');`,
+          queryPreview: `Fonte: seus lançamentos no FiFlow.
+Método: registrei "${res.transaction.description}" de ${formatBRL(res.transaction.amount)} em "${res.transaction.category}".`,
           suggestions: ['Receita vs. Despesas (6M)', 'Buscar transações']
         });
       }
@@ -837,65 +991,20 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
     });
   }
 
-  // 8.5. ANÁLISE VISUAL (Generative UI): Comparativo Receita vs. Despesas & Margem Líquida
+  // 8.5. ANÁLISE VISUAL (Generative UI): quanto entrou/saiu/sobrou por mês
   if (
-    (/\b(compar\w*|evoluc\w*|desempenho|margem|historico)\b/.test(normMsg) && /\b(receita|despesa|mes|meses|fluxo|liquida)\b/.test(normMsg)) ||
-    /\breceita\s*(?:vs\.?|x|versus)\s*despesa/i.test(normMsg) ||
+    (/\b(compar\w*|evoluc\w*|desempenho|margem|historico|economia)\b/.test(normMsg) && /\b(receita|despesa|mes|meses|fluxo|liquida|entrou|saiu|sobrou)\b/.test(normMsg)) ||
+    /\b(receita|entrou)\s*(?:vs\.?|x|versus)\s*(despesa|saiu)/i.test(normMsg) ||
     /\bultim\w*\s+\d+\s+mes/i.test(normMsg)
   ) {
     const mMatch = normMsg.match(/(\d+)\s*m\b|(\d+)\s*mes(?:es)?/);
     const monthsReq = mMatch ? Math.max(3, Math.min(12, Number(mMatch[1] || mMatch[2]))) : 6;
     const mc = await execTool('get_monthly_comparison', { months: monthsReq, period: activeFilters?.period });
-    const t = mc.totals || {};
-    const peak = mc.peakMarginMonth;
-    const deltaText = t.marginDeltaPp !== null
-      ? ` (${t.marginDeltaPp >= 0 ? '+' : ''}${t.marginDeltaPp} p.p. frente à janela anterior)`
-      : '';
-
+    const monthly = buildMonthlyComparisonResponse(mc);
     return finish({
-      reply: [
-        `Analisei o desempenho consolidado dos últimos **${mc.series.length} meses**:`,
-        `- **Receita total:** **${formatBRL(t.income)}** | **Despesas:** **${formatBRL(t.expense)}** | **Saldo líquido:** **${formatBRL(t.net)}**.`,
-        `- **Margem líquida média:** **${t.avgMarginPct}%**${deltaText}.`,
-        peak ? `- **Melhor eficiência:** **${peak.fullLabel}** com margem de **${peak.marginPct}%** (${formatBRL(peak.net)} de economia).` : ''
-      ].filter(Boolean).join('\n'),
-      queryPreview: `-- Série histórica mensal na base do usuário (${mc.series.length}M)\nSELECT period, SUM(income) AS receita, SUM(expense) AS despesas,\n       ROUND(((SUM(income) - SUM(expense)) / NULLIF(SUM(income), 0)) * 100, 2) AS margem_pct\nFROM transactions\nGROUP BY period ORDER BY period DESC LIMIT ${mc.series.length};`,
-      uiBlocks: [
-        {
-          type: 'kpi_grid',
-          items: [
-            {
-              label: `Receita (${mc.series.length}M)`,
-              value: t.income || 0,
-              format: 'currency',
-              deltaText: t.incomeDeltaPct !== null ? `${t.incomeDeltaPct >= 0 ? '↑ +' : '↓ '}${t.incomeDeltaPct}% vs. ant.` : `${mc.series.length} meses`,
-              tone: t.incomeDeltaPct === null ? 'neutral' : (t.incomeDeltaPct >= 0 ? 'positive' : 'negative')
-            },
-            {
-              label: `Despesas (${mc.series.length}M)`,
-              value: t.expense || 0,
-              format: 'currency',
-              deltaText: t.expenseDeltaPct !== null ? `${t.expenseDeltaPct <= 0 ? '↓ ' : '↑ +'}${t.expenseDeltaPct}% vs. ant.` : 'Acumulado',
-              tone: t.expenseDeltaPct === null ? 'neutral' : (t.expenseDeltaPct <= 0 ? 'positive' : 'warning')
-            },
-            {
-              label: 'Margem Líquida',
-              value: t.avgMarginPct || 0,
-              format: 'percent',
-              deltaText: peak ? `Pico ${peak.label}: ${peak.marginPct}%` : `Saldo ${formatBRL(t.net || 0)}`,
-              tone: (t.avgMarginPct || 0) >= 15 ? 'positive' : ((t.avgMarginPct || 0) >= 0 ? 'info' : 'negative')
-            }
-          ]
-        },
-        {
-          type: 'monthly_chart',
-          title: `Evolução Mensal (${mc.series.length}M): Receita vs. Despesas & Margem`,
-          subtitle: 'Passe o cursor ou toque nas barras para inspecionar cada mês',
-          series: mc.series,
-          highlightIndex: mc.highlightIndex,
-          csvFilename: `fiflow_receita_despesas_${mc.series.length}m.csv`
-        }
-      ],
+      reply: monthly.reply,
+      queryPreview: monthly.queryPreview,
+      uiBlocks: monthly.uiBlocks,
       suggestions: ['Projeção próximos 3 meses', 'Gastos por Categoria', 'Assinaturas e parcelas']
     });
   }
@@ -982,7 +1091,7 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         `- Comprometimento atual: **${ov.committedPct}%** das entradas (**${formatBRL(ov.netSavings)}** economizados no mês).`,
         `\n**Orçamentos:**\n${bLines}\n\n**Metas Financeiras:**\n${gLines}`
       ].join('\n'),
-      queryPreview: `-- Consulta de orçamentos, metas e comprometimento de renda\nSELECT category, monthly_limit FROM budgets;\nSELECT name, target_amount, current_amount FROM financial_goals;`,
+      queryPreview: 'Fonte: seus orçamentos e metas no FiFlow.\nMétodo: comparei cada teto/meta com o gasto e o acumulado atuais.',
       uiBlocks: extraBlocks,
       suggestions: ['Defina orçamento de R$ 1.200 para Supermercado', 'Receita vs. Despesas (6M)']
     });
@@ -1035,7 +1144,7 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         rec.recurringCount > 0 ? `\n**Principais recorrências:**\n${topRec}` : '',
         rec.installmentsCount > 0 ? `\n**Parcelamentos identificados (${formatBRL(rec.estimatedMonthlyInstallments)}/mês):**\n${topInst}` : ''
       ].filter(Boolean).join('\n'),
-      queryPreview: `-- Detecção de assinaturas e parcelamentos nos últimos 6 meses\nSELECT description, category, AVG(ABS(amount)) AS media_mensal, COUNT(DISTINCT period) AS meses\nFROM transactions WHERE amount < 0 GROUP BY description, category HAVING COUNT(DISTINCT period) >= 2;`,
+      queryPreview: 'Fonte: seus lançamentos efetivados no FiFlow.\nMétodo: procurei cobranças que se repetem em meses diferentes para achar assinaturas e parcelamentos.',
       uiBlocks: [
         {
           type: 'kpi_grid',
@@ -1077,7 +1186,7 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         `\n**Pontos de atenção:**\n${alertBullets}`,
         `\n**Onde focar cortes / revisão:**\n${topCats}`
       ].join('\n'),
-      queryPreview: `-- Tendência de caixa 6M e projeção trimestral\nSELECT period, income, expense, (income - expense) AS net FROM monthly_cashflow ORDER BY period DESC LIMIT 6;`,
+      queryPreview: 'Fonte: seu histórico efetivado no FiFlow.\nMétodo: projetei os próximos meses a partir de quanto entrou e saiu nos meses recentes.',
       uiBlocks: [
         ...(forecast.projectedNext3Months?.length
           ? [{
@@ -1115,7 +1224,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
       reply: catData.ranking.length > 0
         ? `**Maiores gastos em ${formatMonthLabel(catData.periods[0])}** (total **${formatBRL(catData.totalExpense)}**):\n${lines}`
         : `Não há despesas registradas no período selecionado.`,
-      queryPreview: `-- Distribuição de despesas por categoria (${catData.periods[0] || 'mês'})\nSELECT cat, SUM(ABS(amount)) AS total, COUNT(*) AS lancamentos\nFROM transactions WHERE period = '${catData.periods[0] || ''}'\nGROUP BY cat ORDER BY total DESC LIMIT 6;`,
+      queryPreview: `Fonte: seus lançamentos efetivados no FiFlow.
+Método: somei as saídas por categoria em ${catData.periods[0] || 'o período'} e ordenei da maior para a menor.`,
       uiBlocks: catData.ranking.length > 0
         ? [{
             type: 'category_bars',
@@ -1144,7 +1254,7 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
         `- Total de faturas de cartão: **${formatBRL(ov.totalCreditBills)}**`,
         `\n${accLines}`
       ].join('\n'),
-      queryPreview: `-- Posição atual de contas e cartões conectados\nSELECT name, bank, type, balance FROM accounts ORDER BY type, name;`,
+      queryPreview: 'Fonte: suas contas e cartões conectados no FiFlow.\nMétodo: li saldos e faturas atuais de cada conta/cartão.',
       uiBlocks: [
         {
           type: 'kpi_grid',
@@ -1198,7 +1308,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
             searchRes.totalIncome > 0 ? `- Total em entradas: **${formatBRL(searchRes.totalIncome)}**` : '',
             `\n**Mais recentes:**\n${sampleLines}`
           ].filter(Boolean).join('\n'),
-          queryPreview: `-- Busca na base do usuário por "${cleanedQuery}"\nSELECT date, description, cat, amount FROM transactions\nWHERE description ILIKE '%${cleanedQuery}%' ORDER BY date DESC LIMIT 12;`,
+          queryPreview: `Fonte: seus lançamentos no FiFlow.
+Método: busquei descrições contendo "${cleanedQuery}" e mostrei as mais recentes.`,
           uiBlocks: [{
             type: 'data_table',
             title: `Lançamentos "${cleanedQuery}" (${searchRes.totalMatches})`,
@@ -1262,8 +1373,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
   if (Array.isArray(ov.last6Months) && ov.last6Months.length > 0) {
     diagBlocks.push({
       type: 'monthly_chart',
-      title: `Evolução (${ov.last6Months.length}M): Receita vs. Despesas & Margem`,
-      subtitle: 'Passe o cursor ou clique nas barras para inspecionar os valores',
+      title: `Entrou vs. saiu por mês (${ov.window6m?.label || `${ov.last6Months.length} meses`})`,
+      subtitle: `${ov.window6m?.isPartialCurrentMonth ? `${formatMonthLabel(ov.window6m.endPeriod)} parcial até ${formatDateBR(ov.window6m.partialThroughDate)} • ` : ''}linha azul = taxa de economia do mês • toque ou use o teclado nas barras para inspecionar cada mês`,
       series: ov.last6Months,
       highlightIndex: ov.highlightIndex6m ?? (ov.last6Months.length - 1),
       csvFilename: 'fiflow_diagnostico_6m.csv'
@@ -1279,7 +1390,8 @@ async function runBuiltInFinancialAgent(user, message, activeFilters = {}, reqJw
       firstAlert,
       `\nVocê também pode pedir tarefas diretas, como: _"Recategorize todas as transações de Hostinger para Assinaturas Digitais e crie uma regra"_.`
     ].filter(Boolean).join('\n'),
-    queryPreview: `-- Diagnóstico financeiro (${ov.period}) + evolução 6M\nSELECT period, SUM(income) AS entradas, SUM(expense) AS saidas\nFROM transactions GROUP BY period ORDER BY period DESC LIMIT 6;`,
+    queryPreview: `Fonte: lançamentos efetivados da sua base no FiFlow (mesmo modelo do Painel).
+Método: somei quanto entrou e saiu em ${formatMonthLabel(ov.period)} e nos meses da janela ${ov.window6m?.label || 'recente'}, sem transferências nem pagamento de fatura.`,
     uiBlocks: diagBlocks,
     suggestions: ['Gastos por Categoria', 'Saúde & Metas', 'Assinaturas e parcelas']
   });
@@ -1323,9 +1435,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
 
   const finalizeExternal = (reply) => {
     const latencyMs = Math.max(1, Date.now() - startedAt);
-    const queryPreview = toolsUsed.length
-      ? `-- Ferramentas consultadas na conta do usuário\nSELECT * FROM ${Array.from(new Set(toolsUsed)).join(', ')};`
-      : '';
+    const queryPreview = describeCalculation('', toolsUsed);
     return {
       reply,
       actionsExecuted,
@@ -1674,7 +1784,7 @@ export default async function handler(req, res) {
         try {
           const nativeRes = await runBuiltInFinancialAgent(user, earlyMessage, earlyFilters, reqJwt, {
             mode: earlyMode,
-            engineLabel: 'FiFlow Analítico'
+            engineLabel: 'Copiloto'
           });
           return res.status(200).json({
             reply: nativeRes.reply,
@@ -1745,7 +1855,7 @@ export default async function handler(req, res) {
       const contextStats = await getUserAiContextStats(user, reqJwt).catch(() => null);
       const aiAllowance = checkAiRequestAllowance(store, user.id);
       const availableModels = [
-        { id: 'fiflow-analytical', label: 'FiFlow Analítico', provider: 'managed', badge: 'Banco de Dados' }
+        { id: 'fiflow-analytical', label: 'Copiloto FiFlow', provider: 'managed', badge: 'Sua base' }
       ];
       if (hasProviderReady) {
         availableModels.push({
@@ -1844,12 +1954,12 @@ export default async function handler(req, res) {
       }
     }
 
-    // 2. Motor Analítico/Agêntico conectado diretamente ao banco de dados do usuário
+    // 2. Copiloto único (motor nativo/agente) sobre a base do usuário
     let nativeRes;
     try {
       nativeRes = await runBuiltInFinancialAgent(user, message, activeFilters, reqJwt, {
         mode: requestedMode,
-        engineLabel: 'FiFlow Analítico'
+        engineLabel: 'Copiloto'
       });
     } catch (nativeErr) {
       // Degrada com mensagem útil em vez de HTTP 500 genérico: o usuário

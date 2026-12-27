@@ -68,7 +68,7 @@ function degradedPayload(req, action, errorCode) {
       engineMode: 'native-agent',
       defaultModel: 'fiflow-analytical',
       availableModels: [
-        { id: 'fiflow-analytical', label: 'FiFlow Analítico', provider: 'managed', badge: 'Banco de Dados' }
+        { id: 'fiflow-analytical', label: 'Copiloto FiFlow', provider: 'managed', badge: 'Sua base' }
       ],
       contextStats: null
     };

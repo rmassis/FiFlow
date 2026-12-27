@@ -4231,7 +4231,7 @@ html.fiflow-privacy-hidden .fiflow-privacy-toggle .fiflow-eye-hidden svg {
   user-select: none;
 }
 
-/* Raciocínio / Consulta SQL colapsável (Generative UI) */
+/* Como calculei (Copiloto) colapsável (Generative UI) */
 .fiflow-ai-trace {
   width: 100%;
   margin-bottom: 6px;
@@ -4505,6 +4505,7 @@ html.fiflow-privacy-hidden .fiflow-privacy-toggle .fiflow-eye-hidden svg {
 
 .fiflow-gen-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   font-size: 10px;
@@ -4587,6 +4588,29 @@ html.fiflow-privacy-hidden .fiflow-privacy-toggle .fiflow-eye-hidden svg {
 
 .fiflow-gen-bar-group:hover {
   filter: brightness(1.12);
+}
+
+.fiflow-gen-bar-group:focus {
+  outline: none;
+}
+
+.fiflow-gen-bar-group:focus-visible .fiflow-gen-bar-focus {
+  stroke: #38BDF8;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+}
+
+.fiflow-gen-table-caption {
+  caption-side: top;
+  text-align: left;
+  padding: 4px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748B;
+}
+
+.dark .fiflow-gen-table-caption {
+  color: #A1A1AA;
 }
 
 .fiflow-gen-chart-actions {
