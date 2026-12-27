@@ -1,0 +1,56 @@
+{
+ "version": "golden-2026-12-27-v1",
+ "source": "fiflow-extrato-2026-12-27.csv",
+ "rows": 1793,
+ "totalCents": -7688137,
+ "cases": {
+  "cacauShow": {
+   "descriptionContains": "CACAU SHOW",
+   "amountCents": -3294,
+   "currentCategory": "Cinema / Teatro / Shows",
+   "expectedGroup": "Alimentação",
+   "note": "\\bSHOW\\b não é Cinema/Show"
+  },
+  "boletoBB": {
+   "amountCents": -7160036,
+   "date": "2026-02-03",
+   "nature": "EXTRAORDINARY_EVENT ou LOAN_DEBT conforme evidência",
+   "keepInCashFlow": true
+  },
+  "rodrigoTransfers": {
+   "count": 32,
+   "outCents": -7744268,
+   "inCents": 6653490,
+   "residualCents": -1090778
+  },
+  "cardBillPayments": {
+   "count": 24,
+   "netCents": 0
+  },
+  "poupanca1811": {
+   "date": "2026-11-18",
+   "pairs": [
+    {
+     "amountCents": -300000,
+     "occurrences": 2
+    },
+    {
+     "amountCents": -50000,
+     "occurrences": 2
+    }
+   ],
+   "action": "possible_duplicate, nunca apagar; econômico confirmado R$ 3.500,00"
+  },
+  "outrosExato": {
+   "definition": "Categoria == 'Outros' (exata) + data <= 2026-12-27 + sinal econômico",
+   "count": 226,
+   "amountCents": -1823666
+  },
+  "futuros": {
+   "after": "2026-12-27",
+   "count": 69,
+   "amountCents": -1315446,
+   "leakToRealized": 0
+  }
+ }
+}
