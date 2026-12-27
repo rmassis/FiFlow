@@ -4,51 +4,15 @@
   'use strict';
 
   const DEFAULT_CHIPS = [
-    {
-      label: 'Receita vs. Despesas (6M)',
-      prompt: 'Compare o desempenho de receita vs. despesas dos últimos 6 meses e destaque a margem líquida.',
-      immediate: true
-    },
-    {
-      label: 'Gastos por Categoria',
-      prompt: 'Mostre a distribuição dos meus gastos por categoria.',
-      immediate: true
-    },
-    {
-      label: 'Saúde & Metas',
-      prompt: 'Qual o termômetro da minha saúde financeira e metas?',
-      immediate: true
-    },
-    {
-      label: 'Recorrências',
-      prompt: 'Quais são minhas assinaturas e parcelamentos ativos?',
-      immediate: true
-    },
-    {
-      label: 'Organizar com segurança',
-      prompt: 'Organize minhas pendências com segurança',
-      immediate: true
-    },
-    {
-      label: 'Contas a pagar',
-      prompt: 'Quais são minhas contas a pagar e vencimentos?',
-      immediate: true
-    },
-    {
-      label: 'Atenção hoje',
-      prompt: 'O que precisa da minha atenção hoje?',
-      immediate: true
-    },
-    {
-      label: 'Identificar pessoas',
-      prompt: 'identificar pessoas',
-      immediate: true
-    },
-    {
-      label: 'O que você lembra?',
-      prompt: 'o que você lembra?',
-      immediate: true
-    }
+    { label: 'Atenção hoje', prompt: 'O que precisa da minha atenção hoje?', immediate: true },
+    { label: 'Organizar com segurança', prompt: 'Organize minhas pendências com segurança', immediate: true },
+    { label: 'Identificar pessoas', prompt: 'identificar pessoas', immediate: true },
+    { label: 'Resumo do mês', prompt: 'Resumo do mês', immediate: true },
+    { label: 'Gastos por Categoria', prompt: 'Mostre a distribuição dos meus gastos por categoria.', immediate: true },
+    { label: 'Contas a pagar', prompt: 'Quais são minhas contas a pagar e vencimentos?', immediate: true },
+    { label: 'Recorrências', prompt: 'Quais são minhas assinaturas e parcelamentos ativos?', immediate: true },
+    { label: 'Saúde & Metas', prompt: 'Qual o termômetro da minha saúde financeira e metas?', immediate: true },
+    { label: 'O que você lembra?', prompt: 'o que você lembra?', immediate: true }
   ];
 
   const CATEGORY_BAR_COLORS = ['#10B981', '#0EA5E9', '#8B5CF6', '#F59E0B', '#EC4899', '#64748B'];
@@ -208,80 +172,96 @@
     return cleanFirstName(liveContextStats.userFirstName) || resolveFirstNameFromLocalSources();
   }
 
-  function buildWelcomeMessage() {
-    const first = getFirstName();
-    let priority = null;
+  function greetingForHour(hour) {
+    if (hour >= 5 && hour < 12) return 'Bom dia';
+    if (hour >= 12 && hour < 18) return 'Boa tarde';
+    return 'Boa noite';
+  }
+
+  // Resumo da Casa na mesma fonte determinística do Painel (seletores),
+  // nunca de modelo generativo. Sem modelo carregado, não inventa número.
+  function welcomeCasaSummary(now = new Date()) {
     try {
-      if (typeof window !== 'undefined' && global.FiFlowInsights?.getPriorityInsight) {
-        priority = global.FiFlowInsights.getPriorityInsight();
-      }
+      const selectors = global.FiFlowSelectors;
+      const state = global.FiFlowApp?.getState?.();
+      const model = state?.analytics?.model || state?.store;
+      if (!selectors?.getReceitaMes || !model) return null;
+      const period = selectors.selectPainelPeriodo
+        ? selectors.selectPainelPeriodo(model, now)
+        : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const entrou = selectors.getReceitaMes(model, period, now);
+      const saiu = selectors.getDespesaMes(model, period, now);
+      if (!Number.isFinite(entrou) || !Number.isFinite(saiu)) return null;
+      if (entrou === 0 && saiu === 0) return null;
+      const [year, month] = String(period).split('-').map(Number);
+      const monthName = new Date(year, (month || 1) - 1, 1)
+        .toLocaleDateString('pt-BR', { month: 'long' });
+      const isCurrent = period === `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      return { period, monthName, isCurrent, entrou, saiu, sobrou: Math.round((entrou - saiu) * 100) / 100 };
     } catch {
-      priority = null;
+      return null;
+    }
+  }
+
+  // Atenção real, sem alarmismo: risco de caixa e orçamento estourado vêm
+  // antes; duplicidade pequena não vira manchete. Contagens do Radar.
+  function welcomeAttention() {
+    try {
+      const analysis = global.FiFlowInsights?.runProactiveAnalysis?.();
+      const insights = analysis?.insights || [];
+      const strong = insights.find((i) => i.type === 'cash_flow_risk' && i.severity === 'danger')
+        || insights.find((i) => i.type === 'burn_rate' && i.severity === 'danger')
+        || insights.find((i) => i.type === 'duplicate_charge' && Math.abs(Number(i.totalAmount) || 0) >= 100)
+        || insights.find((i) => i.type === 'burn_rate')
+        || insights.find((i) => i.type === 'silent_increase')
+        || null;
+      const action = Number(analysis?.counts?.action) || 0;
+      const organization = Number(analysis?.counts?.organization) || 0;
+      return { strong, action, organization };
+    } catch {
+      return { strong: null, action: 0, organization: 0 };
+    }
+  }
+
+  function buildWelcomeMessage(now = new Date()) {
+    const first = getFirstName();
+    const summary = welcomeCasaSummary(now);
+    const attention = welcomeAttention();
+    const lines = [
+      first ? `${greetingForHour(now.getHours())}, **${first}**.` : `${greetingForHour(now.getHours())}.`
+    ];
+
+    if (summary) {
+      const when = summary.isCurrent ? `em ${summary.monthName}, até aqui` : `em ${summary.monthName}`;
+      const sobrouLabel = summary.sobrou >= 0 ? 'sobrou' : 'faltou';
+      lines.push(
+        `Na sua Casa ${when}: entrou **${formatBRL(summary.entrou)}**, saiu **${formatBRL(summary.saiu)}** e ${sobrouLabel} **${formatBRL(Math.abs(summary.sobrou))}**.`
+      );
+    } else {
+      lines.push('Estou com suas contas em dia por aqui. Posso resumir o mês, organizar pendências e cuidar das próximas contas com você.');
     }
 
-    if (priority) {
-      let actionLabel = 'Analisar com IA';
-      let actionType = 'send_prompt';
-      if (priority.type === 'orphan_expenses') {
-        actionLabel = `Aplicar Regra (${priority.suggestedCategory || 'Automática'})`;
-        actionType = 'approve_rule';
-      } else if (priority.type === 'burn_rate') {
-        actionLabel = 'Ver plano de ajuste';
-      } else if (priority.type === 'idle_balance') {
-        actionLabel = 'Simular opções de remuneração (CDI)';
-      } else if (priority.type === 'cash_flow_risk') {
-        actionLabel = 'Ver plano de contingência';
-      } else if (priority.type === 'duplicate_charge') {
-        actionLabel = 'Como contestar cobrança';
-      }
-
-      const interactiveActions = [
-        {
-          label: actionLabel,
-          type: actionType,
-          prompt: priority.aiPrompt,
-          rule: priority.ruleProposal,
-          amount: priority.totalAmount,
-          primary: true
-        }
-      ];
-
-      if (actionType !== 'send_prompt' && priority.aiPrompt) {
-        interactiveActions.push({
-          label: 'Analisar com IA',
-          type: 'send_prompt',
-          prompt: priority.aiPrompt,
-          primary: false
-        });
-      }
-
-      return {
-        role: 'assistant',
-        text: [
-          first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**.` : 'Olá! Sou seu **Copiloto IA FiFlow**.',
-          `Identifiquei uma oportunidade importante nos seus dados do Open Finance hoje:`,
-          `- **${priority.badgeLabel}**: ${priority.title}`,
-          `- ${priority.message}`
-        ].join('\n'),
-        priorityInsight: priority,
-        interactiveActions,
-        actions: [],
-        uiBlocks: [],
-        ts: Date.now(),
-        isWelcome: true
-      };
+    if (attention.strong) {
+      lines.push(`O ponto que merece sua atenção agora: **${attention.strong.title}**. ${attention.strong.message}`);
+    } else if (attention.action > 0 || attention.organization > 0) {
+      const parts = [];
+      if (attention.action > 0) parts.push(`${attention.action} ${attention.action === 1 ? 'item pede' : 'itens pedem'} ação`);
+      if (attention.organization > 0) parts.push(`${attention.organization} ${attention.organization === 1 ? 'grupo espera' : 'grupos esperam'} organização`);
+      lines.push(`Sem urgência por aqui — ${parts.join(' e ')}. Eu preparo, você só confirma.`);
+    } else if (summary) {
+      lines.push('Nada urgente pedindo ação agora. Se quiser, eu organizo o que ficou pendente.');
     }
+
+    lines.push('Por onde começamos?');
 
     return {
       role: 'assistant',
-      text: [
-        first ? `Olá, **${first}**! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.` : 'Olá! Sou seu **Copiloto IA FiFlow**, conectado diretamente aos seus dados no banco.',
-        'Posso gerar **gráficos interativos**, auditar categorias e **executar tarefas** para você:',
-        '- Comparar receitas vs. despesas e acompanhar margem líquida',
-        '- Recategorizar lançamentos e gravar regras automáticas',
-        '- Organizar pendências, ajustar orçamentos, cadastrar/marcar contas a pagar e registrar lançamentos',
-        '- Toda alteração mostra **prévia exata** e só executa com sua **confirmação** — com desfazer e histórico'
-      ].join('\n'),
+      text: lines.join('\n'),
+      interactiveActions: [
+        { label: 'Atenção hoje', type: 'send_prompt', prompt: 'O que precisa da minha atenção hoje?', primary: true },
+        { label: 'Organizar com segurança', type: 'send_prompt', prompt: 'Organize minhas pendências com segurança', primary: false },
+        { label: 'Identificar pessoas', type: 'send_prompt', prompt: 'identificar pessoas', primary: false }
+      ],
       actions: [],
       uiBlocks: [],
       ts: Date.now(),
@@ -1531,7 +1511,7 @@
     initAiChatWidget();
   }
 
-  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText, buildLocalMonthSummaryText, isMonthSummaryPrompt };
+  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText, buildLocalMonthSummaryText, isMonthSummaryPrompt, buildWelcomeMessage, greetingForHour };
 
   global.FiFlowAiChat = {
     sendMessage,
