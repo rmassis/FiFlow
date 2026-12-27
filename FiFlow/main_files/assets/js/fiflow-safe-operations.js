@@ -92,6 +92,20 @@
     const canonical = `tx:${txs.length}\n${txs.join('\n')}\nrules:${rules.length}\n${rules.join('\n')}`;
     return `bf-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
   }
+  // Digest da PRÉVIA (não só da base): amarra itens/destinos/fontes exatos
+  // que o usuário aprovou. Base igual com prévia diferente (sugestão nova,
+  // regra nova) gera digest diferente e a confirmação antiga não vale.
+  function previewDigest(preview) {
+    const line = (i) => [i.id || '', i.from || '', i.to || '', i.source || '',
+      i.confidence ?? '', i.merchantKey || '', i.subcategory || '',
+      i.categoryGroup || '', i.amount ?? '', i.date || ''].join('|');
+    const canonical = [
+      `base:${preview?.baseFingerprint || ''}`,
+      `apply:${(preview?.apply?.items || []).map(line).sort().join('\n')}`,
+      `suggest:${(preview?.suggestions?.items || []).map(line).sort().join('\n')}`
+    ].join('\n');
+    return `pd-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
+  }
   function assertFreshPreview(store, options) {
     const expected = options?.baseFingerprint ? String(options.baseFingerprint) : '';
     if (!expected) return;
@@ -250,6 +264,22 @@
     // Histórico = só decisões manuais de categoria (evidência do usuário).
     const history = txs.filter(hasManualCategory);
 
+    // Gate pessoa OR: merchantKey|direção com qualquer tx pessoa/mista
+    // perde a sugestão de IA para o grupo inteiro (defesa em profundidade;
+    // o resíduo já exclui, mas cache/sugestão externa não pode vazar).
+    const personGroups = new Set();
+    for (const tx of txs) {
+      const n = engine.normalizeDescription ? engine.normalizeDescription(tx.description || tx.descricao || '') : null;
+      const mk = tx.merchantKey || n?.merchantKey;
+      if (!mk) continue;
+      const dir = tx.direction === 'outflow' ? 'outflow'
+        : (tx.direction === 'inflow' || tx.direction === 'bill_payment') ? 'inflow'
+        : (txAmount(tx) >= 0 ? 'inflow' : 'outflow');
+      const desc = String(tx.description || tx.descricao || '');
+      const personLike = Boolean(n?.isPersonLike) ||
+        (/^(PIX|TED|DOC)\s+(ENVIADO|RECEBIDO|AGENDADO)?\s*/i.test(desc) && !n?.hasBusinessSignal);
+      if (personLike) { personGroups.add(`${mk}|${dir}`); personGroups.add(mk); }
+    }
     const preservedManual = [];
     const preservedRule = [];
     const questions = [];
@@ -270,7 +300,7 @@
           ? (txAmount(tx) >= 0 ? 'outflow' : 'inflow')
           : (txAmount(tx) >= 0 ? 'inflow' : 'outflow'));
       const aiGet = (k) => (aiMap ? (aiMap.get ? aiMap.get(k) : aiMap[k]) : null);
-      const aiRaw = merchantKey
+      const aiRaw = merchantKey && !personGroups.has(`${merchantKey}|${txDirection}`) && !personGroups.has(merchantKey)
         ? (aiGet(`${merchantKey}|${txDirection}`) || aiGet(merchantKey))
         : null;
       const aiSuggestion = aiRaw ? { ...aiRaw, category: aiRaw.subcategory || aiRaw.category } : null;
@@ -354,7 +384,7 @@
       String(a.id).localeCompare(String(b.id));
     applyChanges.sort(byDateId);
     suggestions.sort(byDateId);
-    return {
+    const previewObj = {
       kind: 'recategorization_preview',
       baseFingerprint: baseFingerprint(store),
       executed: false,
@@ -394,6 +424,8 @@
         'Categoria manual é preservada; só categorias específicas entram; ' +
         'sugestões (0,55–0,85) só aplicam se você selecionar explicitamente.'
     };
+    previewObj.previewDigest = previewDigest(previewObj);
+    return previewObj;
   }
 
   // ---------- Prévia de exclusão por balde (pura) ----------
@@ -483,10 +515,40 @@
   // ---------- Aplicar recategorização (só específicas) ----------
   // Recomputa a prévia no servidor; cliente só pode acrescentar sugestões
   // explicitamente selecionadas por ID. Confirmação amarrada ao número.
+  function findAppliedBatch(store, options) {
+    const snaps = Array.isArray(store?.operationSnapshots) ? store.operationSnapshots : [];
+    return snaps.find((sn) => sn.type === 'recategorization' && (
+      (options.idempotencyKey && sn.summary?.idempotencyKey === String(options.idempotencyKey)) ||
+      (options.previewDigest && sn.summary?.previewDigest === String(options.previewDigest)) ||
+      (options.batchId && sn.batchId === String(options.batchId))
+    )) || null;
+  }
   function applyRecategorization(store, options = {}) {
+    // Idempotência: retry da MESMA prévia (digest/chave/lote) devolve o
+    // lote já aplicado, sem snapshot novo e sem reaplicar — mesmo com a
+    // base já mudada pelo próprio apply.
+    const already = findAppliedBatch(store, options);
+    if (already) {
+      if (options.previewDigest && already.summary?.previewDigest &&
+          String(options.previewDigest) !== already.summary.previewDigest) {
+        const err = new Error('Chave de idempotência já usada com outra prévia. Nada foi aplicado.');
+        err.code = 'IDEMPOTENCY_CONFLICT'; throw err;
+      }
+      return {
+        appliedCount: already.summary?.appliedCount ?? (already.items || []).length,
+        batchId: already.batchId, idempotent: true,
+        snapshot: { batchId: already.batchId, itemCount: (already.items || []).length },
+        preview: null, message: 'Prévia já aplicada; nada foi reaplicado.'
+      };
+    }
     assertFreshPreview(store, options);
     const now = options.now || new Date().toISOString();
     const preview = buildRecategorizationPreview(store, { ...options, now });
+    if (options.previewDigest && String(options.previewDigest) !== preview.previewDigest) {
+      const err = new Error('A prévia mudou desde a aprovação (digest diferente). Nada foi aplicado. Reabra a prévia e confirme de novo.');
+      err.code = 'PREVIEW_STALE'; err.previewDigest = preview.previewDigest; err.preview = preview;
+      throw err;
+    }
     const suggestionIds = new Set((options.suggestionIds || []).map(String));
     const selectedSuggestions = preview.suggestions.items.filter((i) => suggestionIds.has(String(i.id)));
     const toApply = [...preview.apply.items, ...selectedSuggestions];
@@ -521,6 +583,9 @@
       userId: options.userId || null,
       summary: {
         baseFingerprint: preview.baseFingerprint,
+        previewDigest: preview.previewDigest,
+        idempotencyKey: options.idempotencyKey ? String(options.idempotencyKey) : null,
+        confirmationText: expected,
         appliedCount: items.length,
         applyCount: preview.apply.count,
         suggestionCount: selectedSuggestions.length,
@@ -552,7 +617,13 @@
       tx.updatedAt = now;
       applied += 1;
     }
-    return { appliedCount: applied, batchId, snapshot: { batchId, itemCount: items.length }, preview };
+    // Imagem POSTERIOR por item: o undo só restaura campo que ninguém
+    // tocou depois do apply (edição posterior nunca é sobrescrita).
+    for (const item of items) {
+      const tx = byId.get(String(item.id));
+      if (tx) item.after = snapshotFields(tx, RECAT_FIELDS);
+    }
+    return { appliedCount: applied, batchId, idempotent: false, previewDigest: preview.previewDigest, snapshot: { batchId, itemCount: items.length }, preview };
   }
 
   // ---------- Soft-delete por balde (Pluggy nunca) ----------
@@ -632,11 +703,20 @@
   }
 
   // ---------- Restaurar lote inteiro ----------
+  // Undo seguro: idempotente (2ª chamada não reaplica) e nunca sobrescreve
+  // edição posterior — campo tocado depois do apply é preservado e listado
+  // como conflito, o restante restaura.
+  function fieldValue(snap, f) {
+    if (!snap) return { present: false, value: undefined };
+    if (Object.prototype.hasOwnProperty.call(snap.present || {}, f)) return { present: true, value: snap.present[f] };
+    return { present: false, value: undefined };
+  }
+  function sameValue(a, b) { return JSON.stringify(a ?? null) === JSON.stringify(b ?? null); }
   function restoreBatch(store, options = {}) {
     const now = options.now || new Date().toISOString();
     const batchId = String(options.batchId || '');
     const snapshot = (Array.isArray(store?.operationSnapshots) ? store.operationSnapshots : [])
-      .find((s) => s.batchId === batchId);
+      .find((sn) => sn.batchId === batchId);
     if (!snapshot) {
       const err = new Error(`Lote não encontrado: ${batchId || '(vazio)'}`);
       err.code = 'BATCH_NOT_FOUND';
@@ -648,31 +728,67 @@
       err.expectedConfirmation = 'RESTAURAR';
       throw err;
     }
+    if (snapshot.restoredAt) {
+      return { batchId, type: snapshot.type, idempotent: true,
+        restoredCount: snapshot.restoreResult?.restoredCount ?? 0,
+        missingCount: snapshot.restoreResult?.missingCount ?? 0,
+        skippedCount: snapshot.restoreResult?.skippedCount ?? 0,
+        conflicts: snapshot.restoreResult?.conflicts || [],
+        message: 'Lote já restaurado; nada foi reaplicado.' };
+    }
     const byId = new Map((store.transactions || []).map((t, i) => [String(t.id), i]));
-    let restored = 0; let missing = 0;
+    let restored = 0; let missing = 0; const conflicts = [];
     for (const item of snapshot.items || []) {
       const idx = byId.get(String(item.id));
       if (idx === undefined) { missing += 1; continue; }
+      const tx = store.transactions[idx];
       if (snapshot.type === 'soft_delete') {
-        // Objeto completo anterior (sem campos de exclusão).
-        store.transactions[idx] = clone(item.before);
+        if (tx.deleteBatchId !== batchId || !tx.deletedAt) {
+          conflicts.push({ id: item.id, reason: 'editado_ou_restaurado_depois' }); continue;
+        }
+        const expectedDeleted = { ...clone(item.before), deletedAt: snapshot.createdAt,
+          deletedBy: snapshot.userId || null, deleteBatchId: batchId, updatedAt: snapshot.createdAt };
+        const restoredTx = clone(item.before);
+        for (const [f, v] of Object.entries(tx)) {
+          if (['deletedAt', 'deletedBy', 'deleteReason', 'deleteBatchId'].includes(f)) continue;
+          if (!sameValue(v, expectedDeleted[f])) restoredTx[f] = clone(v); // edição posterior preservada
+        }
+        store.transactions[idx] = restoredTx;
+        restored += 1;
       } else {
-        const tx = store.transactions[idx];
-        for (const f of item.before.absent || []) delete tx[f];
-        for (const [f, v] of Object.entries(item.before.present || {})) tx[f] = clone(v);
+        const fields = [...new Set([...Object.keys(item.before.present || {}), ...(item.before.absent || [])])];
+        let touched = false; let keptLaterEdit = false;
+        for (const f of fields) {
+          const after = item.after ? fieldValue(item.after, f) : null;
+          const currentPresent = Object.prototype.hasOwnProperty.call(tx, f);
+          // Legado sem imagem posterior: só restaura se a categoria atual
+          // ainda é a que o lote gravou; senão, edição posterior vence.
+          const untouched = after
+            ? (currentPresent === after.present && sameValue(tx[f], after.value))
+            : (f !== 'cat' || !item.change?.to || fold(tx.cat) === fold(item.change.to));
+          if (!untouched) { keptLaterEdit = true; continue; }
+          const before = fieldValue(item.before, f);
+          if (before.present) tx[f] = clone(before.value); else delete tx[f];
+          touched = true;
+        }
+        if (keptLaterEdit) conflicts.push({ id: item.id, reason: 'edicao_posterior_preservada' });
+        if (touched) restored += 1;
       }
-      restored += 1;
     }
     snapshot.restoredAt = now;
     snapshot.restoredBy = options.userId || null;
-    return { batchId, type: snapshot.type, restoredCount: restored, missingCount: missing };
+    snapshot.restoreResult = { restoredCount: restored, missingCount: missing,
+      skippedCount: conflicts.length, conflicts };
+    return { batchId, type: snapshot.type, idempotent: false,
+      restoredCount: restored, missingCount: missing,
+      skippedCount: conflicts.length, conflicts };
   }
 
   const api = {
     BUCKETS, DELETABLE_BUCKETS, BUCKET_LABELS, GENERIC_CATEGORIES,
     APPLY_THRESHOLD, SUGGEST_THRESHOLD, APPLY_SOURCES, SHADOW_SOURCES, STRUCTURAL_TARGETS,
     isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
-    classifyOriginBucket, isSpecificCategory, previewScope, baseFingerprint,
+    classifyOriginBucket, isSpecificCategory, previewScope, baseFingerprint, previewDigest,
     buildRecategorizationPreview, buildDeletionPreview,
     applyRecategorization, softDeleteByBuckets, restoreBatch, listBatches
   };

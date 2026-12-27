@@ -68,6 +68,9 @@ export default async function handler(req, res) {
             userId: user.id,
             confirmationText: String(body.confirmationText || ''),
             baseFingerprint: body.baseFingerprint ? String(body.baseFingerprint) : undefined,
+            previewDigest: body.previewDigest ? String(body.previewDigest) : undefined,
+            idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 128) : undefined,
+            batchId: body.batchId ? String(body.batchId).slice(0, 128) : undefined,
             suggestionIds: Array.isArray(body.suggestionIds) ? body.suggestionIds : []
           })
         };
