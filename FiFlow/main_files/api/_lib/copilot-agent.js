@@ -14,7 +14,7 @@ export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
   'create_category', 'create_bill', 'update_bill_status',
   'create_transaction', 'soft_delete_transaction', 'create_goal', 'organize_safe_batch',
-  'remember_preference', 'forget_preference'
+  'remember_preference', 'forget_preference', 'composite_action'
 ]);
 
 const PENDING_TTL_MS = 15 * 60 * 1000;
@@ -75,12 +75,21 @@ const FORBIDDEN_RE = /\b(pague|pagar)\b.*\b(boleto|banco|fatura no banco)\b|cone
 const WRITE_HINT_RE = /\b(recategoriz\w*|crie|criar|apague|exclua|excluir|defina|definir|ajuste|marque|marcar|cadastre|cadastrar|registre|registrar|lance|lan[çc]ar|identifique|identificar|organize|mova|mover|adicione|adicionar|reabra|reabrir)\b/;
 
 /** Interpretação determinística. Retorna null quando não reconhece. */
-export function parseCopilotIntent(message) {
+export function parseCopilotIntent(message, allowComposite = true) {
   const raw = String(message || '').trim();
   const text = normalizeText(raw);
   if (!text) return null;
   if (FORBIDDEN_RE.test(text)) return { tool: 'forbidden', args: {} };
   const q = quoted(raw);
+  if (allowComposite) {
+    const parts = raw.split(/\s*;\s*|\s+e depois\s+|\s+e tamb[ée]m\s+/i).map(x=>x.trim()).filter(Boolean);
+    if (parts.length >= 2 && parts.length <= 4) {
+      const steps = parts.map(part => parseCopilotIntent(part, false));
+      if (steps.every(st => st && COPILOT_WRITE_TOOLS.has(st.tool) && st.tool !== 'composite_action')) {
+        return { tool: 'composite_action', args: { steps: steps.map(st=>({tool:st.tool,args:st.args})) } };
+      }
+    }
+  }
 
   // ---- Escrita (sempre vira prévia + confirmação) ----
   let m = raw.match(/^(?:lembre que|guarde (?:esta )?prefer[êe]ncia:?|anote que)\s+(.+)$/i);
@@ -450,6 +459,7 @@ function relevantSlice(store, tool, args) {
   if (tool === 'create_goal') return (store.savingsGoals || []).map((g) => g.name);
   if (tool === 'organize_safe_batch') return [safeOps.baseFingerprint(store)];
   if (tool === 'remember_preference' || tool === 'forget_preference') return (store.copilotPreferences||[]).map(x=>[x.id,x.text]);
+  if (tool === 'composite_action') return (args.steps||[]).map(st=>[st.tool, relevantSlice(store, st.tool, st.args||{})]);
   return [];
 }
 
@@ -543,13 +553,31 @@ export function buildCopilotPreview(store, tool, args = {}) {
     if(!hits.length) throw Object.assign(new Error('Não encontrei essa preferência guardada.'),{code:'NOT_FOUND'});
     clean.ids=hits.map(x=>x.id); count=hits.length; sample=hits.slice(0,5).map(x=>x.text);
     title=clean.all?'Apagar todas as preferências do Copiloto':'Apagar preferência do Copiloto'; before=`${count} preferência(s) guardada(s)`; after='Removida(s) da memória, com desfazer';
+  } else if (tool === 'composite_action') {
+    const steps = Array.isArray(clean.steps) ? clean.steps : [];
+    if (steps.length < 2 || steps.length > 4) throw new Error('Junte de 2 a 4 tarefas com ; para um único cartão.');
+    const sim = clone(store); ensureCopilotLists(sim);
+    const previews = [];
+    for (const st of steps) {
+      if (!COPILOT_WRITE_TOOLS.has(st.tool) || st.tool === 'composite_action') throw new Error('Tarefa composta contém ação não permitida.');
+      const pv = buildCopilotPreview(sim, st.tool, st.args || {});
+      previews.push(pv);
+      executeWrite(sim, { tool: st.tool, args: pv.args, preview: pv, userId: '' });
+    }
+    clean.steps = previews.map(pv=>({tool:pv.tool,args:pv.args}));
+    count = previews.reduce((sum,pv)=>sum+(pv.count||0),0);
+    total = round2(previews.reduce((sum,pv)=>sum+(pv.total||0),0));
+    sample = previews.map((pv,i)=>`${i+1}. ${pv.title} — ${pv.after}`);
+    title = `Executar ${previews.length} tarefas juntas`;
+    before = 'Nenhuma das tarefas executada ainda';
+    after = previews.map(pv=>pv.title).join(' + ') + ' (tudo ou nada, com desfazer do conjunto)';
   } else if (tool === 'create_goal') {
     if (!clean.name || !(Number(clean.targetAmount) > 0)) throw new Error('Informe nome e valor da meta.');
     total = round2(clean.targetAmount);
     title = `Criar meta "${clean.name}"`; before = 'Não existe'; after = `Meta de ${formatBRL(total)}`;
   }
 
-  const requiresTyped = tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || (tool === 'recategorize_pattern' && count > 1);
+  const requiresTyped = tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || tool === 'composite_action' || (tool === 'recategorize_pattern' && count > 1);
   return {
     tool, args: clean, title, before, after, count, total, sample,
     fingerprint: hashCanonical({ tool, args: clean, slice: relevantSlice(store, tool, clean) }),
@@ -668,6 +696,20 @@ function executeWrite(store, action) {
     store.copilotPreferences=(store.copilotPreferences||[]).filter(x=>!ids.has(String(x.id)));
     return {summary:`${removed.length} preferência(s) apagada(s) da memória do Copiloto.`,undo:{removedPreferences:clone(removed)}};
   }
+  if (tool === 'composite_action') {
+    const done = [];
+    try {
+      for (const st of args.steps || []) {
+        const pv = buildCopilotPreview(store, st.tool, st.args || {});
+        const r = executeWrite(store, { tool: st.tool, args: pv.args, preview: pv, userId: action.userId });
+        done.push({ tool: st.tool, undo: r.undo, summary: r.summary });
+      }
+    } catch (err) {
+      for (const d of [...done].reverse()) applyUndo(store, d.undo, action.userId);
+      throw err;
+    }
+    return { summary: done.map(d=>d.summary).join(' '), undo: { compositeSteps: done.map(d=>({tool:d.tool,undo:d.undo})) } };
+  }
   if (tool === 'create_goal') {
     const goal = { id: `goal-copilot-${Date.now()}`, name: args.name, target: round2(args.targetAmount), current: 0, icon: '🎯', color: '#22C55E' };
     store.savingsGoals.unshift(goal);
@@ -716,14 +758,9 @@ export function cancelCopilotAction(store, actionId, { userId } = {}) {
   return { action };
 }
 
-export function undoCopilotAction(store, actionId, { userId } = {}) {
-  ensureCopilotLists(store);
-  const action = store.copilotActions.find((a) => a.id === actionId);
-  if (!action) throw Object.assign(new Error('Ação não encontrada.'), { code: 'NOT_FOUND' });
-  if (String(action.userId) !== String(userId || '')) throw Object.assign(new Error('Ação de outro usuário.'), { code: 'FORBIDDEN' });
-  if (action.status === 'undone') return { action, idempotent: true };
-  if (action.status !== 'executed' || !action.undo) throw Object.assign(new Error('Essa ação não tem desfazer disponível.'), { code: 'NOT_UNDOABLE' });
-  const u = action.undo;
+function applyUndo(store, u, userId) {
+  if (!u) return;
+  if (Array.isArray(u.compositeSteps)) { for (const st of [...u.compositeSteps].reverse()) applyUndo(store, st.undo, userId); return; }
   if (Array.isArray(u.tx)) {
     const byId = new Map((store.transactions || []).map((t) => [String(t.id), t]));
     for (const prev of u.tx) {
@@ -757,6 +794,17 @@ export function undoCopilotAction(store, actionId, { userId } = {}) {
   if (u.preferenceId) store.copilotPreferences=(store.copilotPreferences||[]).filter(x=>String(x.id)!==String(u.preferenceId));
   if (Array.isArray(u.removedPreferences)) store.copilotPreferences=[...clone(u.removedPreferences),...(store.copilotPreferences||[])];
   if (u.createdGoalId) store.savingsGoals = (store.savingsGoals || []).filter((g) => String(g.id) !== String(u.createdGoalId));
+}
+
+
+export function undoCopilotAction(store, actionId, { userId } = {}) {
+  ensureCopilotLists(store);
+  const action = store.copilotActions.find((a) => a.id === actionId);
+  if (!action) throw Object.assign(new Error('Ação não encontrada.'), { code: 'NOT_FOUND' });
+  if (String(action.userId) !== String(userId || '')) throw Object.assign(new Error('Ação de outro usuário.'), { code: 'FORBIDDEN' });
+  if (action.status === 'undone') return { action, idempotent: true };
+  if (action.status !== 'executed' || !action.undo) throw Object.assign(new Error('Essa ação não tem desfazer disponível.'), { code: 'NOT_UNDOABLE' });
+  applyUndo(store, action.undo, userId);
   action.status = 'undone'; action.undoneAt = new Date().toISOString();
   audit(store, { tool: action.tool, status: 'undone', summary: `Desfeito: ${action.preview?.title || action.tool}`, actionId: action.id });
   return { action, idempotent: false };
