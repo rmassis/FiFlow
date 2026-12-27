@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '2.97'; // 2.97: Copiloto tarefas compostas um cartão
+const ASSET_VERSION = '2.98'; // 2.98: Copiloto fila/prévia, direção, cartão único e composta natural
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->

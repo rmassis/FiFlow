@@ -768,11 +768,14 @@
       });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) throw new Error(data.error || `Falha na ação do Copiloto (HTTP ${resp.status})`);
+      // O cartão vive na mensagem original e só muda de status
+      // (cancelado/executado/desfeito, com Desfazer ali). A mensagem nova
+      // é só texto: anexar a mesma ação nela duplicava o cartão na tela.
       if (data.copilotAction) msg.copilotAction = data.copilotAction;
       messages.push({
         role: 'assistant', text: data.reply || 'Ação concluída.',
         actions: Array.isArray(data.actionsExecuted) ? data.actionsExecuted : [],
-        uiBlocks: [], copilotAction: data.copilotAction || null, ts: Date.now()
+        uiBlocks: [], copilotAction: null, ts: Date.now()
       });
       if (data.refreshRequired && global.FiFlowApp?.refreshData) {
         try { sessionStorage.removeItem('fiflow_v2_store_cache_v1'); } catch { }
@@ -830,6 +833,7 @@
     chartSeriesRegistry.clear();
 
     const listToRender = messages.length > 0 ? messages : [buildWelcomeMessage()];
+    const renderedActionIds = new Set();
     const html = listToRender
       .map((msg, idx) => {
         const isUser = msg.role === 'user';
@@ -853,7 +857,13 @@
           : '';
 
         const traceHtml = !isUser && msg.trace ? renderTraceHtml(msg.trace) : '';
-        const copilotCardHtml = !isUser ? renderCopilotActionCard(msg, idx) : '';
+        // Um cartão por ação, mesmo se histórico antigo tiver a ação em
+        // duas mensagens: renderiza só a primeira ocorrência.
+        let copilotCardHtml = '';
+        if (!isUser && msg.copilotAction?.id && !renderedActionIds.has(msg.copilotAction.id)) {
+          renderedActionIds.add(msg.copilotAction.id);
+          copilotCardHtml = renderCopilotActionCard(msg, idx);
+        }
         const genUiHtml = !isUser && Array.isArray(msg.uiBlocks) ? renderUiBlocks(msg.uiBlocks, idx) : '';
 
         const interactiveActionsHtml = !isUser && Array.isArray(msg.interactiveActions) && msg.interactiveActions.length > 0

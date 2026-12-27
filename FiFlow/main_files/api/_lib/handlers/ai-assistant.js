@@ -1700,7 +1700,9 @@ export default async function handler(req, res) {
             return respond({ reply: 'Isso eu não faço pelo Copiloto: pagar no banco, conectar/desconectar banco, senha, 2FA e plano/cobrança têm fluxo próprio e seguro nas telas do FiFlow. Posso consultar, organizar e preparar ações aqui dentro com sua confirmação.' });
           }
           if (intent.tool === 'needs_clarity') {
-            return respond({ reply: 'Entendi que você quer uma ação, mas preciso do pedido completo para mostrar a prévia exata. Exemplos: recategorize "Hostinger" para "Assinaturas Digitais"; defina o orçamento de Supermercado em R$ 800; marque a conta Luz como paga.' });
+            return respond({ reply: intent.args?.composite
+              ? 'Entendi que são várias tarefas juntas, mas uma delas eu não reconheci — não executei nenhuma. Separe de 2 a 4 tarefas com ; usando pedidos completos, ex.: defina o orçamento de Supermercado em R$ 800; cadastre uma conta a pagar Luz de R$ 150 com vencimento 10/01/2027. Aí eu mostro um único cartão de prévia com Confirmar e Cancelar.'
+              : 'Entendi que você quer uma ação, mas preciso do pedido completo para mostrar a prévia exata. Exemplos: recategorize "Hostinger" para "Assinaturas Digitais"; defina o orçamento de Supermercado em R$ 800; marque a conta Luz como paga.' });
           }
           // Leitura conhecida é sempre do motor local/agente, mesmo que o
           // cliente ainda mande model cloud de uma sessão antiga: IA externa

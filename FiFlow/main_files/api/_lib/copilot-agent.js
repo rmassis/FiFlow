@@ -82,11 +82,28 @@ export function parseCopilotIntent(message, allowComposite = true) {
   if (FORBIDDEN_RE.test(text)) return { tool: 'forbidden', args: {} };
   const q = quoted(raw);
   if (allowComposite) {
-    const parts = raw.split(/\s*;\s*|\s+e depois\s+|\s+e tamb[ée]m\s+/i).map(x=>x.trim()).filter(Boolean);
-    if (parts.length >= 2 && parts.length <= 4) {
+    // Separadores naturais: ';', quebra de linha, 'e depois', 'e também' e
+    // o ' e ' comum. Só vira composta se TODAS as partes forem tarefas de
+    // escrita reconhecidas — assim 'lembre que prefiro curto e direto' ou
+    // 'crie a categoria Casa e Jardim' não são fatiados por engano. Sem
+    // isso, pedido composto com ' e ' caía numa tarefa única (ou no modelo
+    // livre) e o usuário via prévia em texto, sem cartão/botões.
+    const splitCandidates = [
+      raw.split(/\s*;\s*|\s*\n+\s*|\s+e depois\s+|\s+e tamb[ée]m\s+|\s+depois\s+|\s+tamb[ée]m\s+/i),
+      raw.split(/\s+e\s+/i)
+    ];
+    for (const candidate of splitCandidates) {
+      const parts = candidate.map(x=>x.trim().replace(/^\d+[.)]\s*/, '')).filter(Boolean);
+      if (parts.length < 2 || parts.length > 4) continue;
       const steps = parts.map(part => parseCopilotIntent(part, false));
       if (steps.every(st => st && COPILOT_WRITE_TOOLS.has(st.tool) && st.tool !== 'composite_action')) {
         return { tool: 'composite_action', args: { steps: steps.map(st=>({tool:st.tool,args:st.args})) } };
+      }
+      // Pedido claramente composto (';') com uma parte não reconhecida não
+      // pode virar silenciosamente só a primeira tarefa.
+      if (candidate === splitCandidates[0] && raw.includes(';')
+        && steps.some(st => st && COPILOT_WRITE_TOOLS.has(st.tool))) {
+        return { tool: 'needs_clarity', args: { composite: true } };
       }
     }
   }
@@ -102,9 +119,12 @@ export function parseCopilotIntent(message, allowComposite = true) {
   if (/\b(organize|organizar|arrume|arrumar|limpe|limpar|corrija|corrigir)\b[^.]{0,50}\b(pendencias|categorizacao|categorias|base|lancamentos)\b|\b(aplique|aplicar)\b[^.]{0,40}\bcategorias seguras\b/.test(text)) {
     return { tool: 'organize_safe_batch', args: {} };
   }
-  m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i)
-    || raw.match(/identifique\s+["“”']([^"“”']+)["“”']\s+como\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
+  m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
   if (m) return { tool: 'recategorize_pattern', args: { pattern: m[1].trim(), category: m[2].trim(), createRule: true } };
+  // Identificar (fila guiada) tem escopo próprio: só os itens da fila que
+  // foram contados na pergunta. Recategorizar pelo termo atinge todos.
+  m = raw.match(/identifique\s+["“”']([^"“”']+)["“”']\s+como\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
+  if (m) return { tool: 'recategorize_pattern', args: { pattern: m[1].trim(), category: m[2].trim(), createRule: true, identification: true } };
 
   m = raw.match(/(?:crie|criar|adicione)\s+(?:uma\s+)?regra\s+["“”']([^"“”']+)["“”']\s*(?:->|→|para)\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
   if (m) return { tool: 'create_rule', args: { pattern: m[1].trim(), category: m[2].trim() } };
@@ -211,6 +231,19 @@ export function personPattern(description = '') {
   d = d.replace(/\s+\d{2}\/\d{2}(\/\d{2,4})?.*$/, '').trim();
   return d.length >= 2 ? d : String(description || '').trim();
 }
+// Direção canônica do lançamento: compra de cartão de crédito vem com
+// valor positivo na store e é DESPESA (mesma regra dos seletores do
+// Painel). Usar só o sinal sugeria categoria de receita (PIX Recebido,
+// Reembolso...) para gasto de cartão, ex.: pedágio JARAGUA.
+export function txDirection(store, t) {
+  const acc = (store.accounts || []).find((a) => String(a?.id) === String(t?.accountId)) || null;
+  const isCard = typeof selectors.isCreditCardPurchaseTx === 'function'
+    ? selectors.isCreditCardPurchaseTx(t, null, acc)
+    : isCreditAccount(acc);
+  const amount = Number(t?.amount) || 0;
+  if (isCard) return amount >= 0 ? 'expense' : 'income';
+  return amount >= 0 ? 'income' : 'expense';
+}
 export function identificationQueue(store, skipPatterns = []) {
   const skip = new Set((skipPatterns || []).map((x) => normalizeText(x)));
   const groups = new Map();
@@ -222,12 +255,28 @@ export function identificationQueue(store, skipPatterns = []) {
     const pattern = personPattern(t.description || '');
     const key = normalizeText(pattern);
     if (!key || skip.has(key)) continue;
-    const g = groups.get(key) || { pattern, items: [], total: 0, income: 0, expense: 0 };
-    g.items.push(t); g.total = round2(g.total + Math.abs(Number(t.amount) || 0));
-    if ((Number(t.amount) || 0) >= 0) g.income += 1; else g.expense += 1;
+    const g = groups.get(key) || { pattern, items: [], total: 0, income: 0, expense: 0, incomeTotal: 0, expenseTotal: 0, transferLike: false };
+    const abs = Math.abs(Number(t.amount) || 0);
+    g.items.push(t); g.total = round2(g.total + abs);
+    if (transferLike) g.transferLike = true;
+    if (txDirection(store, t) === 'income') { g.income += 1; g.incomeTotal = round2(g.incomeTotal + abs); }
+    else { g.expense += 1; g.expenseTotal = round2(g.expenseTotal + abs); }
     groups.set(key, g);
   }
+  for (const g of groups.values()) g.direction = g.expenseTotal >= g.incomeTotal ? 'expense' : 'income';
   return [...groups.values()].sort((a, b) => b.items.length - a.items.length || b.total - a.total || a.pattern.localeCompare(b.pattern));
+}
+// Itens que uma recategorização atinge. Na identificação guiada são
+// EXATAMENTE os itens contados na fila (mesma contagem/total da pergunta);
+// recategorizar pelo termo atinge todos os lançamentos com o termo. Antes
+// os dois escopos se misturavam: fila dizia 20/R$ 312 e a prévia 32/R$ 499,20.
+export function recategorizeHits(store, args = {}) {
+  const q = normalizeText(args.pattern || '');
+  if (args.identification) {
+    const group = identificationQueue(store).find((g) => normalizeText(g.pattern) === q);
+    return group ? group.items : null;
+  }
+  return liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !t.userEditedCat);
 }
 
 export function runCopilotRead(store, tool, args = {}) {
@@ -391,14 +440,18 @@ export function runCopilotRead(store, tool, args = {}) {
     const queue = identificationQueue(store, args.skipPatterns || []);
     if (!queue.length) return { reply: 'Nenhuma pessoa aguardando identificação agora. A fila está limpa.', data: { groups: 0 }, interactiveActions: [] };
     const g = queue[0];
-    const cats = g.income > g.expense
-      ? ['PIX Recebido', 'Transferência Recebida', 'Freelance / Renda Extra', 'Reembolso', 'Aluguel Recebido', 'Presente / Doação']
-      : ['Mesada / Transferência Familiar', 'Apoio Familiar e Idosos', 'Presente / Doação', 'Empréstimo / Financiamento', 'Serviço Doméstico', 'Aluguel'];
+    const cats = g.direction === 'income'
+      ? (g.transferLike
+        ? ['PIX Recebido', 'Transferência Recebida', 'Freelance / Renda Extra', 'Reembolso', 'Aluguel Recebido', 'Presente / Doação']
+        : ['Salário', 'Freelance / Renda Extra', 'Reembolso', 'Outros Recebimentos'])
+      : (g.transferLike
+        ? ['Mesada / Transferência Familiar', 'Apoio Familiar e Idosos', 'Presente / Doação', 'Empréstimo / Financiamento', 'Serviço Doméstico', 'Aluguel']
+        : ['Pedágio', 'Transporte', 'Restaurante', 'Mercado', 'Compras', 'Assinaturas']);
     const skipped = [...(args.skipPatterns || []), g.pattern];
     const sample = g.items.slice(0, 3).map((t) => `- ${fmtDate(t.date)} · ${t.description} · **${formatBRL(Math.abs(Number(t.amount) || 0))}**`);
     return {
       reply: [`**Identificar pessoas — uma por vez** (${queue.length} grupo(s) na fila)`, '', `Quem é **"${g.pattern}"**? São ${g.items.length} lançamento(s), total **${formatBRL(g.total)}**.`, ...sample, '', 'Toque numa categoria ou responda: identifique "' + g.pattern + '" como Categoria. Eu mostro a prévia com a regra aprendida e só aplico com sua confirmação; dá para desfazer.'].join('\n'),
-      data: { groups: queue.length, pattern: g.pattern, count: g.items.length, total: g.total },
+      data: { groups: queue.length, pattern: g.pattern, count: g.items.length, total: g.total, direction: g.direction },
       interactiveActions: [...cats.map((c) => ({ type: 'send_prompt', label: c, prompt: `identifique "${g.pattern}" como ${c}` })), { type: 'send_prompt', label: 'Pular esta pessoa', prompt: `identificar pessoas pulando ${skipped.map((x) => `"${x}"`).join(' e ')}` }]
     };
   }
@@ -441,7 +494,11 @@ export function runCopilotRead(store, tool, args = {}) {
 // ---------------- Prévia de escrita ----------------
 function relevantSlice(store, tool, args) {
   const q = normalizeText(args.pattern || args.query || '');
-  if (tool === 'recategorize_pattern' || tool === 'soft_delete_transaction') {
+  if (tool === 'recategorize_pattern') {
+    return (recategorizeHits(store, args) || [])
+      .map((t) => [t.id, t.cat, t.deletedAt || '', t.userEditedCat ? 1 : 0]);
+  }
+  if (tool === 'soft_delete_transaction') {
     return liveTx(store).filter((t) => normalizeText(t.description || '').includes(q))
       .map((t) => [t.id, t.cat, t.deletedAt || '', t.userEditedCat ? 1 : 0]);
   }
@@ -472,11 +529,23 @@ export function buildCopilotPreview(store, tool, args = {}) {
 
   if (tool === 'recategorize_pattern') {
     if (q.length < 2 || !clean.category) throw new Error('Informe o termo e a categoria de destino.');
-    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !t.userEditedCat);
+    const hits = recategorizeHits(store, clean);
+    if (hits === null) throw Object.assign(new Error(`"${clean.pattern}" não está mais na fila de identificação. Peça "identificar pessoas" para ver a fila atual; nada foi alterado.`), { code: 'NOT_FOUND' });
+    if (clean.identification && hits.length) {
+      const expenseTotal = round2(hits.filter((t) => txDirection(store, t) === 'expense').reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0));
+      const incomeTotal = round2(hits.filter((t) => txDirection(store, t) === 'income').reduce((sum, t) => sum + Math.abs(Number(t.amount) || 0), 0));
+      const cat = normalizeText(clean.category);
+      const incomeOnly = ['pix recebido', 'transferencia recebida', 'freelance / renda extra', 'reembolso', 'aluguel recebido', 'salario', 'outros recebimentos'].includes(cat);
+      const expenseOnly = ['mesada / transferencia familiar', 'apoio familiar e idosos', 'servico domestico', 'pedagio', 'transporte', 'restaurante', 'mercado', 'compras', 'assinaturas'].includes(cat);
+      if (expenseTotal >= incomeTotal && incomeOnly) throw new Error(`Esses lançamentos são saídas (despesa), e "${clean.category}" é categoria de entrada. Escolha uma categoria de despesa; nada foi alterado.`);
+      if (incomeTotal > expenseTotal && expenseOnly) throw new Error(`Esses lançamentos são entradas (receita), e "${clean.category}" é categoria de saída. Escolha uma categoria de receita; nada foi alterado.`);
+    }
     count = hits.length; total = round2(hits.reduce((s, t) => s + Math.abs(Number(t.amount) || 0), 0));
     sample = hits.slice(0, 5).map((t) => `${fmtDate(t.date)} · ${t.description} · ${t.cat || 'Outros'} → ${clean.category} · ${formatBRL(Math.abs(Number(t.amount) || 0))}`);
     title = `Recategorizar "${clean.pattern}" para ${clean.category}`;
-    before = `${count} lançamento(s) nas categorias atuais (editados à mão ficam intactos)`;
+    before = clean.identification
+      ? `${count} lançamento(s) da fila de identificação, nas categorias atuais (outros lançamentos com o mesmo termo fora da fila não mudam; editados à mão ficam intactos)`
+      : `${count} lançamento(s) nas categorias atuais (editados à mão ficam intactos)`;
     after = `${count} lançamento(s) em ${clean.category}${clean.createRule ? ` + regra automática para os próximos` : ''}`;
   } else if (tool === 'create_rule') {
     if (q.length < 2 || !clean.category) throw new Error('Informe o termo e a categoria da regra.');
@@ -608,7 +677,7 @@ function executeWrite(store, action) {
   const now = new Date().toISOString();
   const q = normalizeText(args.pattern || args.query || '');
   if (tool === 'recategorize_pattern') {
-    const hits = liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !t.userEditedCat);
+    const hits = recategorizeHits(store, args) || [];
     const undoTx = hits.map((t) => ({ id: t.id, cat: t.cat, categorySource: t.categorySource || null, needsIdentification: Boolean(t.needsIdentification) }));
     for (const t of hits) {
       t.cat = args.category; t.categorySource = 'copilot'; t.categoryLayer = 'copilot';
