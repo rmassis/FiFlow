@@ -100,3 +100,35 @@ test('fake de segundo provedor satisfaz o contrato sem tocar o motor', () => {
   assert.equal(dto.amount, 100);
   assert.equal(validateCanonicalTransaction(dto).ok, true);
 });
+
+test('compra cartão com texto de salário não vira receita', () => {
+  const r = categorizationEngine.classifyTransaction(
+    { description: 'PAGAMENTO DE SALARIO LOJA', amount: 80, accountType: 'credit', direction: 'outflow' }, { rules: [] });
+  assert.notEqual(r.category, 'Salário');
+});
+
+test('reconciliação não rouba aluguel manual para fatura residual', () => {
+  const store = {
+    accounts: [checking, credit],
+    transactions: [
+      { id: 'a1', accountId: 'acc-1', date: '2026-12-01', amount: -850, description: 'ALUGUEL', cat: 'Aluguel', userEditedCat: true },
+      { id: 'c1', accountId: 'acc-2', date: '2026-12-05', amount: -1000, description: 'PAGAMENTO RECEBIDO', cat: 'Pagamento de Fatura', isTransfer: true },
+    ],
+  };
+  reconcileInterAccountTransfers(store);
+  assert.equal(store.transactions[0].cat, 'Aluguel');
+});
+
+test('PIX INTERNET não vira transferência para conta Inter', () => {
+  const store = {
+    accounts: [
+      { id: 'acc-1', type: 'checking', bank: 'Santander' },
+      { id: 'acc-9', type: 'checking', bank: 'Inter' },
+    ],
+    transactions: [
+      { id: 'i1', accountId: 'acc-1', date: '2026-12-01', amount: -100, description: 'PIX INTERNET FIBRA', cat: 'Internet / TV a Cabo' },
+    ],
+  };
+  reconcileInterAccountTransfers(store);
+  assert.equal(store.transactions[0].cat, 'Internet / TV a Cabo');
+});

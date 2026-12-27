@@ -743,7 +743,7 @@ export function reconcileInterAccountTransfers(store) {
 
   // Pass 2: Reconciliação Débito x Cartão de Crédito (Encontro de Contas & Liquidação de Fatura)
   // Contempla transferências com mesmo valor ou com tolerância de saldo residual em conta
-  const creditPayments = txs.filter(t => creditAccIds.has(t.accountId) && (
+  const creditPayments = txs.filter(t => creditAccIds.has(t.accountId) && Number(t.amount) < 0 && !t.userEditedCat && (
     t.isTransfer ||
     t.cat === 'Pagamento de Fatura' ||
     FATURA_PATTERNS.some(p => p.test(t.description || '')) ||
@@ -756,6 +756,7 @@ export function reconcileInterAccountTransfers(store) {
 
   // 2.1: Detecção preventiva no débito: pagamentos/transferências para contas conhecidas do usuário
   for (const debitTx of debitOutflows) {
+    if (debitTx.userEditedCat) continue;
     if (debitTx.cat === 'Pagamento de Fatura') continue;
     const descNorm = normalizeText(debitTx.description || '').toLowerCase();
     const isTransferOrPayWord = /PIX|TED|DOC|TEF|TRANSF|TRANSFERENCIA|PAGTO|PAGAMENTO|PGTO|ENVIO|LIQUIDACAO/i.test(descNorm);
@@ -767,7 +768,7 @@ export function reconcileInterAccountTransfers(store) {
       const cardLastDigits = cardAcc.lastDigits ? String(cardAcc.lastDigits).trim() : '';
 
       const mentionsCardWord = /FATURA|CARTAO|BOLETO.*CARTAO|TITULO.*CARTAO|COBRANCA.*CARTAO|INT PAG TITULO|PAGTO ELETRON COBRANCA|PAGAMENTO TITULO/i.test(descNorm);
-      const mentionsThisCardBank = (cardBankNorm.length >= 3 && descNorm.includes(cardBankNorm)) || (cardNameNorm.length >= 3 && descNorm.includes(cardNameNorm));
+      const mentionsThisCardBank = [cardBankNorm, cardNameNorm].some(n => n.length >= 3 && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(descNorm));
       const mentionsLastDigits = cardLastDigits.length === 4 && descNorm.includes(cardLastDigits);
 
       if ((mentionsCardWord && mentionsThisCardBank) || (mentionsCardWord && mentionsLastDigits) || (isTransferOrPayWord && mentionsThisCardBank && cardAccounts.length === 1 && !accounts.some(a => a.id !== debitTx.accountId && a.type !== 'credit' && a.bank && normalizeText(a.bank).toLowerCase() === cardBankNorm))) {
@@ -786,7 +787,7 @@ export function reconcileInterAccountTransfers(store) {
         if (chkAcc.id === debitTx.accountId) continue;
         const chkBankNorm = normalizeText(chkAcc.bank || '').toLowerCase();
         const chkNameNorm = normalizeText(chkAcc.name || '').toLowerCase();
-        const mentionsChkBank = (chkBankNorm.length >= 3 && descNorm.includes(chkBankNorm)) || (chkNameNorm.length >= 3 && descNorm.includes(chkNameNorm));
+        const mentionsChkBank = [chkBankNorm, chkNameNorm].some(n => n.length >= 3 && new RegExp(`(^|[^a-z0-9])${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`).test(descNorm));
 
         if (isTransferOrPayWord && mentionsChkBank) {
           debitTx.cat = 'Transferência Enviada';
@@ -814,6 +815,7 @@ export function reconcileInterAccountTransfers(store) {
     const cardLastDigits = cardAcc?.lastDigits ? String(cardAcc.lastDigits).trim() : '';
 
     for (const debitTx of debitOutflows) {
+      if (debitTx.userEditedCat) continue;
       if (debitTx.accountId === cTx.accountId) continue;
       const debitAmt = Math.abs(Number(debitTx.amount) || 0);
       if (debitAmt <= 0) continue;
@@ -867,6 +869,11 @@ export function reconcileInterAccountTransfers(store) {
       const mentionsSelfTransfer = /TITULARIDADE|MESMO TITULAR|CONTA PROPRIA|TRANSFERENCIA ENVIADA/i.test(descNorm);
       if (mentionsSelfTransfer) score += 15;
 
+      const hasTextEvidence = hasFaturaPattern || mentionsCardWord || mentionsCardBank || mentionsSelfTransfer ||
+        (cardLastDigits.length === 4 && descNorm.includes(cardLastDigits));
+      // Valor+data sozinhos não neutralizam saída: exige exato ou evidência.
+      if (!isExact && !hasTextEvidence) continue;
+      if (score < 40) continue;
       candidateCardPairs.push({ cTx, debitTx, score, diffDays, valDiff, cAmt, debitAmt });
     }
   }
@@ -921,6 +928,7 @@ export function reconcileInterAccountTransfers(store) {
   const debitInflows = txs.filter(t => debitAccIds.has(t.accountId) && Number(t.amount) > 0);
 
   for (const outTx of debitOutflows) {
+    if (outTx.userEditedCat) continue;
     if (outTx.cat === 'Pagamento de Fatura') continue;
     const outAmt = Math.abs(Number(outTx.amount) || 0);
     if (outAmt <= 0) continue;
@@ -936,7 +944,7 @@ export function reconcileInterAccountTransfers(store) {
 
     for (const inTx of debitInflows) {
       if (inTx.accountId === outTx.accountId) continue;
-      if (usedInflowIds.has(inTx.id)) continue;
+      if (usedInflowIds.has(inTx.id) || inTx.userEditedCat) continue;
 
       const inAmt = Math.abs(Number(inTx.amount) || 0);
       if (Math.abs(inAmt - outAmt) >= 0.01) continue;
