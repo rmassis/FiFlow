@@ -95,6 +95,12 @@ export function parseCopilotIntent(message, allowComposite = true) {
   const text = normalizeText(raw);
   if (!text) return null;
   if (FORBIDDEN_RE.test(text)) return { tool: 'forbidden', args: {} };
+  // Prévia completa em sombra: leitura auditável, sem cartão/aplicar.
+  // Vence "organizar" para nunca cair no lote que persiste cache/fila.
+  if (/\b(previa completa|recategorizacao completa|luna em sombra|ia em sombra|modo sombra|preview[- ]ai[- ]shadow)\b/.test(text)
+      || (/\bprevia\b/.test(text) && /\b(sombra|shadow)\b/.test(text))) {
+    return { tool: 'ai_shadow_preview', args: {} };
+  }
   const q = quoted(raw);
   if (allowComposite) {
     // Separadores naturais: ';', quebra de linha, 'e depois', 'e também' e
@@ -352,6 +358,59 @@ export function recategorizeHits(store, args = {}) {
     return group ? group.items : null;
   }
   return liveTx(store).filter((t) => normalizeText(t.description || '').includes(q) && !t.userEditedCat);
+}
+
+
+// Resumo da prévia completa em sombra (preview-ai-shadow). Só formata o
+// resultado já calculado: não persiste cache/fila, não cria cartão e não
+// aplica nada. Grupos/sugestões/abstenções/reconciliação vêm do motor.
+export function formatAiShadowPreview(shadow = {}) {
+  const preview = shadow.preview || {};
+  const rec = preview.reconciliation || {};
+  const groups = Array.isArray(shadow.groups) ? shadow.groups : [];
+  const suggested = groups.filter((g) => g?.luna && !g.luna.abstained);
+  const abstained = groups.filter((g) => g?.luna?.abstained);
+  const bucket = (b) => `${b?.count || 0} lançamento(s) · ${formatBRL(b?.absoluteTotal || 0)}`;
+  const groupLine = (g) => `- ${g.displayName}: ${g.count} lançamento(s) · ${formatBRL(g.absoluteTotal || 0)}`;
+  const lines = [
+    '**Prévia completa em sombra — nada aplicado**',
+    '',
+    `- Analisados: **${preview.totalAnalyzed || 0}** lançamento(s)`,
+    `- Preservados: manual **${preview.preservedManualCategory?.count || 0}** · regra **${preview.preservedRuleCategory?.count || 0}** · inalterados **${preview.unchanged?.count || 0}**`,
+    `- Aplicar determinístico validado (não aplicado): **${bucket(preview.apply)}**`,
+    `- Sugestões em sombra: **${bucket(preview.suggestions)}**`,
+    `- Perguntas de identificação: **${bucket(preview.identificationQuestions)}**`,
+    '',
+    `**Luna em sombra:** ${shadow.candidateGroups || 0} grupo(s) comercial(is) · ${shadow.candidateTx || 0} lançamento(s); resolvidos **${shadow.resolvedGroups || 0}**, abstenções **${shadow.abstainedGroups || 0}**. Pessoas fora da IA: **${shadow.personQueueGroups || 0} grupo(s) · ${shadow.personQueueTx || 0} lançamento(s)**.`
+  ];
+  if (shadow.skipped) lines.push(`- Luna não consultada (${shadow.skipped}); sugestões acima são só do motor/cache já existente, sem gravar nada novo.`);
+  if (suggested.length) {
+    lines.push('', '**Sugestões por grupo**');
+    for (const g of suggested.slice(0, 10)) {
+      lines.push(`${groupLine(g)} → ${g.luna.category} / ${g.luna.subcategory} (${formatPctBR((g.luna.confidence || 0) * 100)})`);
+    }
+    if (suggested.length > 10) lines.push(`- …e mais ${suggested.length - 10} grupo(s) sugerido(s).`);
+  }
+  if (abstained.length) {
+    lines.push('', '**Abstenções comerciais**');
+    for (const g of abstained.slice(0, 10)) lines.push(`${groupLine(g)} → sem sugestão segura`);
+    if (abstained.length > 10) lines.push(`- …e mais ${abstained.length - 10} grupo(s) sem sugestão segura.`);
+  }
+  lines.push('', `**Reconciliação:** ${rec.partsCount || 0}/${rec.analyzed || 0} lançamento(s), total assinado ${formatBRL(rec.analyzedSignedTotal || 0)} — ${rec.countMatches && rec.signedMatchesToCent ? 'bate ao centavo' : 'NÃO bate; não aprovar'}. Invariantes: ${shadow.invariants?.ok ? 'ok' : 'verificar'}.`,
+    '', 'Não gravei cache nem fila, não criei cartão de aplicar e não alterei categoria nenhuma. Próximo passo é adjudicar os grupos e aprovar o lote exato.');
+  return {
+    reply: lines.join('\n'),
+    data: {
+      kind: 'ai_shadow_preview', executed: false, persisted: false,
+      candidateGroups: shadow.candidateGroups || 0, candidateTx: shadow.candidateTx || 0,
+      resolvedGroups: shadow.resolvedGroups || 0, abstainedGroups: shadow.abstainedGroups || 0,
+      personQueueGroups: shadow.personQueueGroups || 0, personQueueTx: shadow.personQueueTx || 0,
+      apply: { count: preview.apply?.count || 0, absoluteTotal: preview.apply?.absoluteTotal || 0 },
+      suggestions: { count: preview.suggestions?.count || 0, absoluteTotal: preview.suggestions?.absoluteTotal || 0 },
+      reconciliation: rec, invariantsOk: Boolean(shadow.invariants?.ok),
+      baseFingerprint: preview.baseFingerprint || null, previewDigest: preview.previewDigest || null
+    }
+  };
 }
 
 export function runCopilotRead(store, tool, args = {}) {
