@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.18'; // 3.18: revogação Open Finance com standby de 30 dias, restore na reconexão e purge auditado
+const ASSET_VERSION = '3.19'; // 3.19: concessão admin Pro ilimitada (lifetime + cotas diferenciadas sem teto)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
