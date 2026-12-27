@@ -34,8 +34,17 @@ const PROVIDER_ENDPOINTS = {
   anthropic: 'https://api.anthropic.com/v1/messages'
 };
 
+// Modelos aposentados pela OpenAI em 14/01/2027: config antiga salva no
+// banco (gpt-4o-mini) não pode continuar valendo; cai no padrão atual.
+const RETIRED_OPENAI_MODELS = new Set(['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini']);
+function resolveModel(provider, model) {
+  const m = String(model || '').trim();
+  if (provider === 'openai' && RETIRED_OPENAI_MODELS.has(m)) return DEFAULT_MODELS.openai;
+  return m || DEFAULT_MODELS[provider] || DEFAULT_MODELS.openai;
+}
+
 const DEFAULT_MODELS = {
-  openai: 'gpt-4o-mini',
+  openai: 'gpt-6-luna',
   groq: 'llama-3.3-70b-versatile',
   deepseek: 'deepseek-chat',
   gemini: 'gemini-2.5-flash',
@@ -62,7 +71,7 @@ async function fetchLlmJsonWithDeadline(url, options, deadlineMs) {
   const timer = setTimeout(() => controller.abort(), remainingMs);
   try {
     const resp = await fetch(url, { ...options, signal: controller.signal });
-    if (!resp.ok) return null;
+    if (!resp.ok) { console.warn('[FiFlow Copiloto IA] provedor respondeu HTTP', resp.status); return null; }
     return await resp.json();
   } catch (err) {
     if (err && err.name === 'AbortError') {
@@ -1841,13 +1850,13 @@ export default async function handler(req, res) {
       : (envProviderKey.gemini ? 'gemini' : (envProviderKey.anthropic ? 'anthropic' : 'openai'));
     const provider = byokCfg
       ? String(byokCfg.provider || 'openai').toLowerCase()
-      : String(aiCfg?.provider || process.env.AI_PROVIDER || inferredProvider).toLowerCase();
+      : String(process.env.AI_PROVIDER || aiCfg?.provider || inferredProvider).toLowerCase();
     const apiKey = byokCfg
       ? String(byokCfg.apiKey || '').trim()
       : String(aiCfg?.apiKey || envProviderKey[provider] || process.env.AI_API_KEY || '').trim();
     const cloudModel = byokCfg
-      ? String(byokCfg.model || DEFAULT_MODELS[provider] || (provider === 'ollama' ? 'llama3.1' : DEFAULT_MODELS.openai)).trim()
-      : String(aiCfg?.model || process.env.AI_MODEL || DEFAULT_MODELS[provider] || DEFAULT_MODELS.openai).trim();
+      ? resolveModel(provider, byokCfg.model || (provider === 'ollama' ? 'llama3.1' : ''))
+      : resolveModel(provider, process.env.AI_MODEL || aiCfg?.model || '');
     const hasProviderReady = Boolean(apiKey || (byokCfg && provider === 'ollama' && byokCfg.baseUrl));
 
     if (req.method === 'GET') {
@@ -1913,10 +1922,13 @@ export default async function handler(req, res) {
     // Recorrências/assinaturas é consulta determinística: vai direto ao motor
     // nativo (passo 2), sem depender do provedor externo estar configurado,
     // responder a tempo ou acertar o loop de ferramentas.
-    // IA externa só com pedido explícito cloud:* — nunca por padrão, nem
-    // quando o cliente omite o modelo ou tem BYOK ativo. Sem isso, o
-    // Copiloto único responde pelo motor local/agente.
-    const allowCloud = hasProviderReady && !isRecurringIntent(message) && requestedModel.startsWith('cloud:');
+    // Copiloto único: leitura/ação conhecida já foi resolvida acima pelo
+    // motor determinístico (prévia/confirmação/undo) e recorrências também.
+    // O que sobra é análise/interpretação livre: aí o modelo configurado
+    // (padrão GPT-6 Luna) interpreta e redige usando só ferramentas do
+    // servidor — números vêm das ferramentas canônicas e escrita continua
+    // bloqueada sem confirmação. Falha do provedor cai para o motor nativo.
+    const allowCloud = hasProviderReady && !isRecurringIntent(message);
     if (allowCloud) {
       try {
         const llmRes = await runExternalLlmAgent(
