@@ -30,6 +30,15 @@
     'PIX Enviado', 'PIX Recebido', 'Mesada / Transferência Familiar',
     'Investimento / Aplicação'
   ]);
+  // Trava estrutural (27/12/2026): empréstimo liberado, resgate e aplicação
+  // são NATUREZA patrimonial, não categoria comum. IA/Luna nunca os classifica
+  // em Receitas/Financeiro comum (nem "Empréstimo / Financiamento" nem
+  // "Rendimento Financeiro" como rótulo solto): vão para a fila estrutural da
+  // prévia, com natureza proposta (loan/investment) e flags propostas.
+  // Dado existente NUNCA muda sem prévia + confirmação digitada + snapshot.
+  const AI_STRUCTURAL_TARGETS = new Set([
+    'Empréstimo / Financiamento', 'Rendimento Financeiro', 'Investimento / Aplicação'
+  ]);
 
   const BUCKETS = Object.freeze({
     MANUAL: 'manual_definite',
@@ -52,6 +61,67 @@
     return String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().trim();
   }
   function isSoftDeleted(tx) { return Boolean(tx && tx.deletedAt); }
+
+  function foldText(v) {
+    return String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  }
+  // Detector único de sinal estrutural (descrição/operação + direção).
+  // Rendimento/remuneração/juros de aplicação é yield legítimo (Receitas) e
+  // NÃO entra aqui; resgate devolve principal+ganho e entra. Parcela/
+  // pagamento de empréstimo (saída) é despesa real e não entra; empréstimo
+  // LIBERADO (entrada) é dívida nova, não receita, e entra.
+  function structuralNatureOf(input, directionHint) {
+    const tx = (input && typeof input === 'object') ? input : { description: input };
+    const desc = foldText(tx.description || tx.descricao || tx.displayName || '');
+    const op = foldText(tx.operationType || '');
+    const dir = directionHint || tx.direction ||
+      (txAmount(tx) >= 0 ? 'inflow' : 'outflow');
+    const inflow = dir === 'inflow' || dir === 'bill_payment' || dir === 'income';
+    const make = (nature, kind, label) => ({
+      nature, kind, label,
+      proposedCategory: nature === 'loan' ? 'Empréstimo / Financiamento' : 'Investimento / Aplicação',
+      proposedCategoryGroup: 'Financeiro',
+      proposedFlags: {
+        structuralNature: nature, structuralKind: kind,
+        excludedFromAnalytics: true,
+        isInvestment: nature === 'investment', isLoan: nature === 'loan'
+      },
+      gate: 'structural_queue_preview_only', requiresPreview: true,
+      reason: 'Natureza patrimonial: fora de Receitas/Financeiro comum; só muda com prévia e confirmação.'
+    });
+    const isYieldText = /\b(rendimento|remuneracao|juros|proventos|dividendos)\b/.test(desc) &&
+      !/\bresgate\b/.test(desc);
+    if (isYieldText) return null;
+    if (inflow) {
+      if (/\b(credito liberado|pix no credito|emprestimo (recebido|liberado|contratado|creditado)|financiamento (liberado|creditado|recebido)|credito pessoal liberado|liberacao de (credito|emprestimo|financiamento)|contratacao de emprestimo)\b/.test(desc) ||
+          /\b(loan|credit disbursement|emprestimo liberado)\b/.test(op)) {
+        return make('loan', 'loan_disbursement', 'Empréstimo liberado (dívida, não receita)');
+      }
+      if (/\bemprestimo\b/.test(desc) && !/\b(pagamento|parcela|prestacao|amortizacao|debito)\b/.test(desc)) {
+        return make('loan', 'loan_disbursement', 'Empréstimo recebido (dívida, não receita)');
+      }
+      if (/\bresgate\b/.test(desc) ||
+          /\b(credito|devolucao|vencimento|liquidacao) (de )?(aplicacao|investimento|fundo|cdb|rdb|lci|lca|tesouro)\b/.test(desc) ||
+          /\b(redemption|resgate)\b/.test(op)) {
+        return make('investment', 'investment_redemption', 'Resgate de investimento (principal+ganho, não rendimento)');
+      }
+    } else {
+      if (/\b(aplicacao|aporte)\b/.test(desc) ||
+          /\binvestimento\b.*\b(cdb|rdb|lci|lca|fundo|tesouro|poupanca)\b/.test(desc) ||
+          /\b(application|investment application|aplicacao)\b/.test(op)) {
+        return make('investment', 'investment_application', 'Aplicação em investimento (patrimônio, não despesa)');
+      }
+    }
+    return null;
+  }
+  function alreadyStructural(tx, structural) {
+    return Boolean(structural && tx?.structuralNature === structural.nature &&
+      tx?.excludedFromAnalytics === true &&
+      (structural.nature !== 'investment' || tx?.isInvestment === true) &&
+      (structural.nature !== 'loan' || tx?.isLoan === true));
+  }
+
 
   // Fingerprint determinístico da base que a prévia leu. A store inteira pode
   // ser sobrescrita entre a prévia e a aplicação (sync Pluggy automático a
@@ -79,7 +149,9 @@
       String(tx?.merchantKey || ''), String(tx?.subcategory || ''),
       String(tx?.categoryGroup || ''), String(tx?.direction || ''),
       tx?.userEditedCat ? 'userEditedCat' : '',
-      String(tx?.categoryConfidence ?? ''), tx?.needsIdentification ? 'needsId' : ''
+      String(tx?.categoryConfidence ?? ''), tx?.needsIdentification ? 'needsId' : '',
+      String(tx?.structuralNature || ''), String(tx?.structuralKind || ''),
+      tx?.excludedFromAnalytics ? 'excluded' : '', tx?.isLoan ? 'loan' : '', tx?.isInvestment ? 'investment' : ''
     ].join('|');
   }
   function baseFingerprint(store) {
@@ -289,6 +361,7 @@
     const unchanged = [];
     const applyChanges = [];
     const suggestions = [];
+    const structuralQueue = [];
 
     for (const tx of txs) {
       if (hasManualCategory(tx)) { preservedManual.push(tx); continue; }
@@ -309,6 +382,47 @@
       const aiSuggestion = aiRaw ? { ...aiRaw, category: aiRaw.subcategory || aiRaw.category } : null;
       const classified = engine.classifyTransaction(tx, { rules, history, aiSuggestion });
       const target = classified.category;
+      // Trava estrutural antes de qualquer balde comum: sinal de
+      // empréstimo liberado/resgate/aplicação (ou IA tentando categoria
+      // estrutural comum) nunca vira aplicar/sugestão/pergunta genérica.
+      const signalStructural = structuralNatureOf(tx, txDirection);
+      const aiStructuralTarget = aiSuggestion && AI_STRUCTURAL_TARGETS.has(target)
+        ? { nature: target === 'Empréstimo / Financiamento' ? 'loan' : 'investment',
+            kind: 'ai_structural_suggestion',
+            label: 'Sugestão de IA em categoria estrutural (revisar natureza)',
+            proposedCategory: target === 'Rendimento Financeiro' ? 'Investimento / Aplicação' : target,
+            proposedCategoryGroup: 'Financeiro',
+            proposedFlags: { structuralNature: target === 'Empréstimo / Financiamento' ? 'loan' : 'investment',
+              structuralKind: 'ai_structural_suggestion', excludedFromAnalytics: true,
+              isInvestment: target !== 'Empréstimo / Financiamento',
+              isLoan: target === 'Empréstimo / Financiamento' },
+            gate: 'structural_queue_preview_only', requiresPreview: true,
+            reason: 'IA não classifica natureza patrimonial em categoria comum.' }
+        : null;
+      const structural = signalStructural || aiStructuralTarget;
+      if (structural) {
+        if (alreadyStructural(tx, structural)) { unchanged.push(tx); continue; }
+        structuralQueue.push({
+          id: tx.id || null,
+          description: tx.description || tx.descricao || '',
+          displayName: classified.estabelecimento_normalizado || null,
+          from, fromIsGeneric: GENERIC_CATEGORIES.has(from) || fold(from) === 'IDENTIFICAR',
+          to: structural.proposedCategory,
+          confidence: classified.confidence ?? null,
+          source: aiStructuralTarget && !signalStructural ? classified.source : 'structural_signal',
+          justification: structural.reason,
+          merchantKey: merchantKey || classified.merchantKey || null,
+          categoryGroup: structural.proposedCategoryGroup,
+          subcategory: structural.proposedCategory,
+          amount: txAmount(tx), date: txDate(tx),
+          accountId: tx.accountId || tx.contaId || null,
+          direction: txDirection,
+          structuralNature: structural.nature, structuralKind: structural.kind,
+          structuralLabel: structural.label, proposedFlags: structural.proposedFlags,
+          gate: 'structural_queue_preview_only', requiresPreview: true
+        });
+        continue;
+      }
       if (!target || classified.action === 'perguntar_usuario' ||
           classified.confidence < SUGGEST_THRESHOLD || !isSpecificCategory(target) ||
           STRUCTURAL_TARGETS.has(target)) {
@@ -387,6 +501,7 @@
       String(a.id).localeCompare(String(b.id));
     applyChanges.sort(byDateId);
     suggestions.sort(byDateId);
+    structuralQueue.sort(byDateId);
     const previewObj = {
       kind: 'recategorization_preview',
       baseFingerprint: baseFingerprint(store),
@@ -404,15 +519,25 @@
       unchanged: total(unchanged),
       apply: { ...total(applyChanges), byFromTo: aggregate(applyChanges), items: applyChanges },
       suggestions: { ...total(suggestions), byFromTo: aggregate(suggestions), items: suggestions },
+      structuralQueue: {
+        ...total(structuralQueue), items: structuralQueue,
+        byNature: {
+          loan: total(structuralQueue.filter((i) => i.structuralNature === 'loan')),
+          investment: total(structuralQueue.filter((i) => i.structuralNature === 'investment'))
+        },
+        note: 'Empréstimo liberado/resgate/aplicação: natureza patrimonial, fora de Receitas/Financeiro comum. Nada muda sem prévia estrutural e confirmação digitada.'
+      },
       gates: {
         applySources: [...APPLY_SOURCES],
         shadowSources: [...SHADOW_SOURCES],
         structuralTargetsBlocked: [...STRUCTURAL_TARGETS],
+        aiStructuralTargetsBlocked: [...AI_STRUCTURAL_TARGETS],
+        structuralQueue: 'preview_only_never_ai_common_category',
         aiMode: 'shadow_suggestion_only',
         keywordSolo: 'suggestion_only'
       },
       reconciliation: (() => {
-        const parts = [preservedManual, preservedRule, questions, unchanged, applyChanges, suggestions];
+        const parts = [preservedManual, preservedRule, questions, unchanged, applyChanges, suggestions, structuralQueue];
         const count = parts.reduce((n, a) => n + a.length, 0);
         const signed = round2(parts.flat().reduce((sum, i) => sum + (i.amount ?? txAmount(i)), 0));
         const analyzedSigned = round2(txs.reduce((sum, t) => sum + txAmount(t), 0));
@@ -474,7 +599,7 @@
   const RECAT_FIELDS = ['cat', 'categorySource', 'categoryLayer', 'categoryConfidence',
     'categoryJustification', 'userEditedCat', 'needsIdentification', 'ruleAppliedId',
     'merchantKey', 'merchantDisplayName', 'categoryGroup', 'subcategory', 'isTransfer', 'isInvestment',
-    'excludedFromAnalytics', 'updatedAt'];
+    'excludedFromAnalytics', 'structuralNature', 'structuralKind', 'isLoan', 'updatedAt'];
 
   function clone(value) { return value === undefined ? undefined : JSON.parse(JSON.stringify(value)); }
 
@@ -636,6 +761,92 @@
       if (tx) item.after = snapshotFields(tx, RECAT_FIELDS);
     }
     return { appliedCount: applied, batchId, idempotent: false, previewDigest: preview.previewDigest, snapshot: { batchId, itemCount: items.length }, preview };
+  }
+
+
+  // ---------- Aplicar natureza estrutural (só após prévia) ----------
+  // Único caminho que grava natureza empréstimo/investimento em dado
+  // existente: recomputa a prévia, exige base idêntica (fingerprint) e
+  // confirmação digitada com o número exato, grava snapshot antes e o lote
+  // inteiro é restaurável. Sem isso, fila estrutural é só leitura.
+  function structuralDigest(preview) {
+    const line = (i) => [i.id || '', i.from || '', i.to || '',
+      i.structuralNature || '', i.structuralKind || '', i.amount ?? '',
+      i.date || '', i.description || '', i.accountId || ''].join('|');
+    const canonical = `structural:${(preview?.structuralQueue?.items || []).map(line).sort().join('\n')}`;
+    return `sd-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
+  }
+  function applyStructuralNature(store, options = {}) {
+    const already = (Array.isArray(store?.operationSnapshots) ? store.operationSnapshots : [])
+      .find((sn) => sn.type === 'structural_nature' && (
+        (options.idempotencyKey && sn.summary?.idempotencyKey === String(options.idempotencyKey)) ||
+        (options.structuralDigest && sn.summary?.structuralDigest === String(options.structuralDigest))));
+    if (already) {
+      return { appliedCount: already.summary?.appliedCount ?? (already.items || []).length,
+        batchId: already.batchId, idempotent: true,
+        snapshot: { batchId: already.batchId, itemCount: (already.items || []).length },
+        message: 'Natureza estrutural já aplicada; nada foi reaplicado.' };
+    }
+    assertFreshPreview(store, options);
+    const now = options.now || new Date().toISOString();
+    const preview = buildRecategorizationPreview(store, { ...options, now });
+    const digest = structuralDigest(preview);
+    if (options.structuralDigest && String(options.structuralDigest) !== digest) {
+      const err = new Error('A fila estrutural mudou desde a prévia. Nada foi aplicado. Reabra a prévia e confirme de novo.');
+      err.code = 'PREVIEW_STALE'; err.structuralDigest = digest; err.preview = preview; throw err;
+    }
+    const idFilter = Array.isArray(options.transactionIds) && options.transactionIds.length
+      ? new Set(options.transactionIds.map(String)) : null;
+    const items0 = preview.structuralQueue.items.filter((i) => !idFilter || idFilter.has(String(i.id)));
+    const expected = `APLICAR ESTRUTURAL ${items0.length}`;
+    if (options.confirmationText !== expected) {
+      const err = new Error(`Confirmação não confere com a prévia estrutural recontada. Esperado digitar exatamente: "${expected}". Nada foi aplicado.`);
+      err.code = 'CONFIRMATION_MISMATCH'; err.expectedConfirmation = expected; err.preview = preview; throw err;
+    }
+    if (!items0.length) return { appliedCount: 0, batchId: null, preview, structuralDigest: digest, message: 'Nada estrutural a aplicar.' };
+    const byId = new Map((store.transactions || []).map((t) => [String(t.id), t]));
+    const batchId = options.batchId || makeBatchId('structural', now);
+    const items = [];
+    for (const change of items0) {
+      const tx = byId.get(String(change.id));
+      if (!tx || isSoftDeleted(tx) || hasManualCategory(tx) || hasRuleCategory(tx)) continue;
+      items.push({ id: tx.id, before: snapshotFields(tx, RECAT_FIELDS), change: clone(change) });
+    }
+    recordSnapshot(store, {
+      batchId, type: 'structural_nature', createdAt: now, userId: options.userId || null,
+      summary: { baseFingerprint: preview.baseFingerprint, structuralDigest: digest,
+        idempotencyKey: options.idempotencyKey ? String(options.idempotencyKey) : null,
+        confirmationText: expected, appliedCount: items.length,
+        byNature: preview.structuralQueue.byNature },
+      items, restoredAt: null, restoredBy: null
+    });
+    let applied = 0;
+    for (const item of items) {
+      const tx = byId.get(String(item.id)); const change = item.change;
+      tx.cat = change.to;
+      tx.categoryGroup = change.categoryGroup;
+      tx.subcategory = change.subcategory;
+      tx.categorySource = 'structural_preview';
+      tx.categoryLayer = 'structural_preview';
+      tx.categoryConfidence = 1;
+      tx.categoryJustification = change.structuralLabel + '. Natureza aplicada após prévia e confirmação.';
+      tx.userEditedCat = false;
+      tx.needsIdentification = false;
+      tx.structuralNature = change.structuralNature;
+      tx.structuralKind = change.structuralKind;
+      tx.excludedFromAnalytics = true;
+      tx.isInvestment = change.structuralNature === 'investment';
+      tx.isLoan = change.structuralNature === 'loan';
+      tx.isTransfer = false;
+      tx.updatedAt = now;
+      applied += 1;
+    }
+    for (const item of items) {
+      const tx = byId.get(String(item.id));
+      if (tx) item.after = snapshotFields(tx, RECAT_FIELDS);
+    }
+    return { appliedCount: applied, batchId, idempotent: false, structuralDigest: digest,
+      snapshot: { batchId, itemCount: items.length }, preview };
   }
 
   // ---------- Soft-delete por balde (Pluggy nunca) ----------
@@ -802,7 +1013,9 @@
     isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
     classifyOriginBucket, isSpecificCategory, previewScope, baseFingerprint, previewDigest,
     buildRecategorizationPreview, buildDeletionPreview,
-    applyRecategorization, softDeleteByBuckets, restoreBatch, listBatches
+    applyRecategorization, applyStructuralNature, structuralDigest,
+    structuralNatureOf, AI_STRUCTURAL_TARGETS,
+    softDeleteByBuckets, restoreBatch, listBatches
   };
   global.FiFlowSafeOperations = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

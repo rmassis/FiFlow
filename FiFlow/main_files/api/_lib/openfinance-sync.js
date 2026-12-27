@@ -709,14 +709,18 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
 
           if (existingIdx > -1) {
             const existingTx = currentStore.transactions[existingIdx];
-            const nextCat = existingTx.userEditedCat ? existingTx.cat : normTx.cat;
+            // Natureza estrutural aprovada em prévia sobrevive ao resync:
+            // extrato não desfaz empréstimo/resgate/aplicação adjudicado.
+            const preserveStructural = Boolean(existingTx.structuralNature);
+            const preserveCat = existingTx.userEditedCat || preserveStructural;
+            const nextCat = preserveCat ? existingTx.cat : normTx.cat;
             const changed =
               existingTx.date !== normTx.date ||
               Number(existingTx.amount) !== Number(normTx.amount) ||
               existingTx.description !== normTx.description ||
               existingTx.status !== normTx.status ||
               existingTx.cat !== nextCat ||
-              (!existingTx.userEditedCat && (
+              (!preserveCat && (
                 existingTx.categorySource !== normTx.categorySource ||
                 existingTx.categoryConfidence !== normTx.categoryConfidence ||
                 Boolean(existingTx.needsIdentification) !== Boolean(normTx.needsIdentification) ||
@@ -746,16 +750,16 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
               installmentNumber: normTx.installmentNumber ?? existingTx.installmentNumber ?? null,
               totalInstallments: normTx.totalInstallments ?? existingTx.totalInstallments ?? null,
               cat: nextCat,
-              categorySource: existingTx.userEditedCat ? (existingTx.categorySource || 'manual') : normTx.categorySource,
-              categoryLayer: existingTx.userEditedCat ? (existingTx.categoryLayer || existingTx.categorySource || 'manual') : normTx.categoryLayer,
-              categoryConfidence: existingTx.userEditedCat ? (existingTx.categoryConfidence ?? 1) : normTx.categoryConfidence,
-              categoryJustification: existingTx.userEditedCat ? (existingTx.categoryJustification || 'Categoria definida manualmente pelo usuário.') : normTx.categoryJustification,
+              categorySource: preserveCat ? (existingTx.categorySource || 'manual') : normTx.categorySource,
+              categoryLayer: preserveCat ? (existingTx.categoryLayer || existingTx.categorySource || 'manual') : normTx.categoryLayer,
+              categoryConfidence: preserveCat ? (existingTx.categoryConfidence ?? 1) : normTx.categoryConfidence,
+              categoryJustification: preserveCat ? (existingTx.categoryJustification || 'Categoria definida manualmente pelo usuário.') : normTx.categoryJustification,
               merchantKey: normTx.merchantKey || existingTx.merchantKey || null,
               merchantDisplayName: normTx.merchantDisplayName || existingTx.merchantDisplayName || null,
-              needsIdentification: existingTx.userEditedCat ? false : Boolean(normTx.needsIdentification),
-              ruleAppliedId: existingTx.userEditedCat ? (existingTx.ruleAppliedId || null) : (normTx.ruleAppliedId || null),
-              isTransfer: existingTx.userEditedCat ? Boolean(existingTx.isTransfer) : normTx.isTransfer,
-              isInvestment: existingTx.userEditedCat ? Boolean(existingTx.isInvestment) : normTx.isInvestment
+              needsIdentification: preserveCat ? false : Boolean(normTx.needsIdentification),
+              ruleAppliedId: preserveCat ? (existingTx.ruleAppliedId || null) : (normTx.ruleAppliedId || null),
+              isTransfer: preserveCat ? Boolean(existingTx.isTransfer) : normTx.isTransfer,
+              isInvestment: preserveCat ? Boolean(existingTx.isInvestment) : normTx.isInvestment
             };
             currentStore.transactions[existingIdx] = updatedTx;
             if (changed) touchedTransactions.push(updatedTx);

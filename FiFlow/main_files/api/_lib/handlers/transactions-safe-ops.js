@@ -10,7 +10,7 @@ import { persistFullUserDataToSupabase } from '../db-persistence.js';
 import safeOps from '../../../assets/js/fiflow-safe-operations.js';
 import { buildShadowPreview } from '../ai-categorization.js';
 
-const MUTATING = new Set(['apply-recategorization', 'soft-delete', 'restore-batch']);
+const MUTATING = new Set(['apply-recategorization', 'apply-structural-nature', 'soft-delete', 'restore-batch']);
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -75,6 +75,22 @@ export default async function handler(req, res) {
           })
         };
         break;
+      case 'apply-structural-nature':
+        // Natureza empréstimo/investimento só após prévia: fingerprint da
+        // base + digest da fila + confirmação digitada, com snapshot/undo.
+        result = {
+          success: true,
+          ...safeOps.applyStructuralNature(store, {
+            userId: user.id,
+            confirmationText: String(body.confirmationText || ''),
+            baseFingerprint: body.baseFingerprint ? String(body.baseFingerprint) : undefined,
+            structuralDigest: body.structuralDigest ? String(body.structuralDigest) : undefined,
+            idempotencyKey: body.idempotencyKey ? String(body.idempotencyKey).slice(0, 128) : undefined,
+            batchId: body.batchId ? String(body.batchId).slice(0, 128) : undefined,
+            transactionIds: Array.isArray(body.transactionIds) ? body.transactionIds : undefined
+          })
+        };
+        break;
       case 'soft-delete':
         result = {
           success: true,
@@ -102,7 +118,7 @@ export default async function handler(req, res) {
         return res.status(400).json({
           error: `Ação segura desconhecida: ${action || '(vazia)'}. ` +
             'Use preview-recategorization, preview-ai-shadow, preview-deletion, apply-recategorization, ' +
-            'soft-delete, list-batches ou restore-batch.'
+            'apply-structural-nature, soft-delete, list-batches ou restore-batch.'
         });
     }
 
@@ -120,11 +136,12 @@ export default async function handler(req, res) {
     }
     // Prévia completa pode ser grande: itens individuais só quando pedido.
     if (result.preview && body.includeItems !== true) {
-      const { apply, suggestions, ...rest } = result.preview;
+      const { apply, suggestions, structuralQueue, ...rest } = result.preview;
       result.preview = {
         ...rest,
         ...(apply ? { apply: { ...apply, items: undefined } } : {}),
-        ...(suggestions ? { suggestions: { ...suggestions, items: undefined } } : {})
+        ...(suggestions ? { suggestions: { ...suggestions, items: undefined } } : {}),
+        ...(structuralQueue ? { structuralQueue: { ...structuralQueue, items: undefined } } : {})
       };
     }
     return res.status(200).json(result);

@@ -86,6 +86,7 @@
             <li>Já corretos, inalterados: <strong>${num(preview.unchanged.count)}</strong></li>
             <li>Específicas para aplicar (confiança ≥ 85%): <strong>${num(preview.apply.count)}</strong> (${brl(preview.apply.absoluteTotal)})</li>
             <li>Sugestões (55–85%, só se você selecionar): <strong>${num(preview.suggestions.count)}</strong> (${brl(preview.suggestions.absoluteTotal)})</li>
+            <li>Fila estrutural — empréstimo liberado/resgate/aplicação (natureza, fora da IA e desta aplicação): <strong>${num(preview.structuralQueue?.count || 0)}</strong> (${brl(preview.structuralQueue?.absoluteTotal || 0)})</li>
           </ul>
           ${preview.apply.byFromTo.length ? `<table class="mt-3 w-full"><thead><tr><th class="text-left">De → Para</th><th class="text-right">Qtd</th><th class="text-right">Total</th><th class="text-right">Confiança</th></tr></thead><tbody>${rows(preview.apply.byFromTo)}</tbody></table>` : ''}
           ${sugg.length ? `<h4 class="mt-4 font-bold">Sugestões — selecione explicitamente</h4>

@@ -380,6 +380,7 @@ export function formatAiShadowPreview(shadow = {}) {
     `- Aplicar determinístico validado (não aplicado): **${bucket(preview.apply)}**`,
     `- Sugestões em sombra: **${bucket(preview.suggestions)}**`,
     `- Perguntas de identificação: **${bucket(preview.identificationQuestions)}**`,
+    `- Fila estrutural (empréstimo/resgate/aplicação, fora da IA): **${bucket(preview.structuralQueue)}**`,
     '',
     `**Luna em sombra:** ${shadow.candidateGroups || 0} grupo(s) comercial(is) · ${shadow.candidateTx || 0} lançamento(s); resolvidos **${shadow.resolvedGroups || 0}**, abstenções **${shadow.abstainedGroups || 0}**. Pessoas fora da IA: **${shadow.personQueueGroups || 0} grupo(s) · ${shadow.personQueueTx || 0} lançamento(s)**.`
   ];
@@ -390,6 +391,14 @@ export function formatAiShadowPreview(shadow = {}) {
       lines.push(`${groupLine(g)} → ${g.luna.category} / ${g.luna.subcategory} (${formatPctBR((g.luna.confidence || 0) * 100)})`);
     }
     if (suggested.length > 10) lines.push(`- …e mais ${suggested.length - 10} grupo(s) sugerido(s).`);
+  }
+  const structuralGroups = Array.isArray(shadow.structuralGroups) ? shadow.structuralGroups : [];
+  if (structuralGroups.length) {
+    lines.push('', '**Fila estrutural — natureza, não categoria comum**');
+    for (const g of structuralGroups.slice(0, 10)) {
+      lines.push(`${groupLine(g)} → ${g.structuralLabel || g.structuralNature} (só muda com prévia estrutural e confirmação)`);
+    }
+    if (structuralGroups.length > 10) lines.push(`- …e mais ${structuralGroups.length - 10} grupo(s) estrutural(is).`);
   }
   if (abstained.length) {
     lines.push('', '**Abstenções comerciais**');
@@ -405,6 +414,8 @@ export function formatAiShadowPreview(shadow = {}) {
       candidateGroups: shadow.candidateGroups || 0, candidateTx: shadow.candidateTx || 0,
       resolvedGroups: shadow.resolvedGroups || 0, abstainedGroups: shadow.abstainedGroups || 0,
       personQueueGroups: shadow.personQueueGroups || 0, personQueueTx: shadow.personQueueTx || 0,
+      structuralQueueGroups: shadow.structuralQueueGroups || 0, structuralQueueTx: shadow.structuralQueueTx || 0,
+      structuralQueue: { count: preview.structuralQueue?.count || 0, absoluteTotal: preview.structuralQueue?.absoluteTotal || 0 },
       apply: { count: preview.apply?.count || 0, absoluteTotal: preview.apply?.absoluteTotal || 0 },
       suggestions: { count: preview.suggestions?.count || 0, absoluteTotal: preview.suggestions?.absoluteTotal || 0 },
       reconciliation: rec, invariantsOk: Boolean(shadow.invariants?.ok),
@@ -780,7 +791,7 @@ export function buildCopilotPreview(store, tool, args = {}) {
     count = safe.apply.count; total = safe.apply.absoluteTotal;
     sample = safe.apply.byFromTo.slice(0, 6).map((g) => `${g.count} lançamento(s): ${g.from} → ${g.to} · ${formatBRL(g.absoluteTotal)}`);
     title = 'Organizar pendências com segurança';
-    before = `${safe.identificationQuestions.count} lançamento(s) precisam da sua identificação e ficam de fora; ${safe.suggestions.count} sugestão(ões) incerta(s) também ficam de fora`;
+    before = `${safe.identificationQuestions.count} lançamento(s) precisam da sua identificação e ficam de fora; ${safe.suggestions.count} sugestão(ões) incerta(s) e ${safe.structuralQueue?.count || 0} estrutural(is) (empréstimo/resgate/aplicação) também ficam de fora`;
     after = count ? `${count} lançamento(s) em categoria específica de alta confiança, com desfazer do lote inteiro` : 'Nada seguro para aplicar agora; o que resta precisa da sua identificação';
   } else if (tool === 'remember_preference') {
     clean.text = String(clean.text||'').trim().slice(0,240);
