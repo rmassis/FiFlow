@@ -670,6 +670,42 @@
       ofInstByNameLower.set(nome.toLowerCase(), inst);
     }
 
+    // Fallback de fonte única: conta Open Finance sem _connections na
+    // store (cache local, retorno do sync ou store lida pelo Copiloto,
+    // onde _connections é removido por segurança) continua sendo banco
+    // conectado. Deriva a instituição da própria conta; sem data real
+    // dos dados, o frescor fica desconhecido/desatualizado — nunca
+    // saudável por omissão e nunca lista vazia com contas conectadas.
+    for (const acc of rawAccounts) {
+      if (!isOpenFinanceAccount(acc) || acc.isDemo) continue;
+      const itemId = acc.itemId || acc.pluggyItemId || null;
+      if (itemId && instByItemId.has(String(itemId))) continue;
+      const nome = String(acc.bankLabel || acc.bank || acc.institution || 'Instituição Conectada').trim();
+      if (!itemId && ofInstByNameLower.has(nome.toLowerCase())) continue;
+      const inst = {
+        id: String(itemId || `inst-of-${slugify(nome)}`),
+        itemId: itemId || null,
+        nome,
+        origem: 'open_finance',
+        status: 'ativo',
+        ultimaSync: firstSaneSyncTimestamp(
+          [acc.metadata?.lastUpdatedAt, acc.dataUpdatedAt, acc.lastUpdatedAt],
+          referenceDate
+        ),
+        ultimaTentativaSync: firstSaneSyncTimestamp(
+          [acc.lastAttemptAt, acc.metadata?.lastAttemptAt],
+          referenceDate
+        ),
+        consentimentoExpiraEm: acc.expiresAt || acc.metadata?.consentExpiresAt || null,
+        ultimoErro: acc.lastError || acc.errorMessage || null,
+        primaryColor: acc.color || '#22C55E',
+        logoUrl: ''
+      };
+      instituicoes.push(inst);
+      if (itemId) instByItemId.set(String(itemId), inst);
+      ofInstByNameLower.set(nome.toLowerCase(), inst);
+    }
+
     for (const acc of rawAccounts) {
       if (isOpenFinanceAccount(acc)) continue;
       const bankName = String(acc.bankLabel || acc.bank || acc.institution || 'Conta Manual').trim();
@@ -889,7 +925,7 @@
       return {
         ...acc,
         id: String(acc.id),
-        instituicaoId: inst?.id || `inst-manual-${slugify(bankLabel)}`,
+        instituicaoId: inst?.id || (isOf ? `inst-of-${slugify(bankLabel)}` : `inst-manual-${slugify(bankLabel)}`),
         instituicaoAtiva: inst ? (inst.origem === 'open_finance' && inst.status === 'ativo') : false,
         tipo,
         nome: acc.nome || acc.name || bankLabel,

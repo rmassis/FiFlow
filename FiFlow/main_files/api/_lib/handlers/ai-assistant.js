@@ -1,7 +1,7 @@
 // api/ai/assistant.js
 // Endpoint backend do Copiloto IA FiFlow (Análises Avançadas + Agente de Tarefas sob RLS por Usuário).
 
-import { getAuthenticatedUser, getSystemConfig, getUserStore, saveUserStore } from '..//supabase.js';
+import { getAuthenticatedUser, getSystemConfig, getUserStore, saveUserStore, getUserBankConnections } from '..//supabase.js';
 import {
   checkAiRequestAllowance,
   hasActiveByok,
@@ -1867,11 +1867,21 @@ export default async function handler(req, res) {
           if (!isWritePath) {
             let rawReadStore = null;
             try {
-              rawReadStore = await getUserStore(user.id, false, {
-                sharedReadOnly: true,
-                staleFallback: true,
-                timeoutMs: copilotReadStoreTimeoutMs()
-              });
+              // Frescor/lista de bancos: a store JSON não traz
+              // _connections; hidrata de bank_connections em paralelo
+              // (somente leitura) para Atenção hoje citar banco parado
+              // (PicPay) e declarar totais parciais.
+              const [loadedStore, bankConnections] = await Promise.all([
+                getUserStore(user.id, false, {
+                  sharedReadOnly: true,
+                  staleFallback: true,
+                  timeoutMs: copilotReadStoreTimeoutMs()
+                }),
+                getUserBankConnections(user.id).catch(() => [])
+              ]);
+              rawReadStore = loadedStore && typeof loadedStore === 'object'
+                ? { ...loadedStore, _connections: bankConnections }
+                : loadedStore;
             } catch (readStoreErr) {
               console.error('[FiFlow Copiloto IA] Leitura determinística sem store:', readStoreErr?.message || readStoreErr);
             }
