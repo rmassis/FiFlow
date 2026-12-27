@@ -108,6 +108,9 @@
           out.querySelector('#fso-recat-expected').textContent = `APLICAR ${total}`;
         };
         out.querySelectorAll('.fso-sugg').forEach((c) => c.addEventListener('change', updateExpected));
+        // Chave estável desta prévia: retry do mesmo clique é idempotente;
+        // prévia nova (mesmo com itens iguais) ganha chave nova.
+        const idempotencyKey = `ui-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         out.querySelector('#fso-apply-recat').addEventListener('click', async () => {
           try {
             const suggestionIds = [...out.querySelectorAll('.fso-sugg:checked')].map((c) => c.value);
@@ -115,6 +118,8 @@
               action: 'apply-recategorization',
               confirmationText: out.querySelector('#fso-recat-confirm').value.trim(),
               baseFingerprint: preview.baseFingerprint,
+              previewDigest: preview.previewDigest,
+              idempotencyKey,
               suggestionIds
             });
             out.innerHTML = `<p class="font-semibold">Aplicado: ${num(r.appliedCount)} lançamento(s). ` +
