@@ -362,7 +362,7 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
   const storeTxByKey = new Map();
   for (let i = 0; i < currentStore.transactions.length; i++) {
     const t = currentStore.transactions[i];
-    for (const key of [t.pluggyTransactionId, t.hash, t.id].filter(Boolean)) {
+    for (const key of [t.canonicalId, t.pluggyTransactionId, t.hash, t.id].filter(Boolean)) {
       if (!storeTxByKey.has(key)) storeTxByKey.set(key, i);
     }
     if (t.accountId && t.openFinance) {
@@ -695,7 +695,7 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
 
         for (const rawTx of rawTxs) {
           const normTx = normalizePluggyTransaction(rawTx, cleanAcc, currentStore.userRules || []);
-          const lookupKeys = [normTx.pluggyTransactionId, normTx.hash, normTx.id].filter(Boolean);
+          const lookupKeys = [normTx.canonicalId, normTx.pluggyTransactionId, normTx.hash, normTx.id].filter(Boolean);
           let existingIdx = -1;
           for (const k of lookupKeys) {
             if (storeTxByKey.has(k)) {
@@ -719,7 +719,8 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
                 Boolean(existingTx.needsIdentification) !== Boolean(normTx.needsIdentification) ||
                 String(existingTx.ruleAppliedId || '') !== String(normTx.ruleAppliedId || '')
               )) ||
-              existingTx.billId !== (normTx.billId || existingTx.billId || null);
+              existingTx.billId !== (normTx.billId || existingTx.billId || null) ||
+              existingTx.canonicalId !== normTx.canonicalId;
 
             const updatedTx = {
               ...existingTx,
@@ -731,6 +732,11 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
               status: normTx.status,
               openFinance: true,
               pluggyTransactionId: normTx.pluggyTransactionId,
+              provider: normTx.provider,
+              externalId: normTx.externalId,
+              canonicalId: normTx.canonicalId,
+              currency: normTx.currency,
+              direction: normTx.direction,
               operationType: normTx.operationType,
               billId: normTx.billId || existingTx.billId || null,
               billForecastDate: normTx.billForecastDate || existingTx.billForecastDate || null,

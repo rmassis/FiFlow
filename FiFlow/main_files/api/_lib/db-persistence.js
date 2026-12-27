@@ -1259,8 +1259,14 @@ export async function persistFullUserDataToSupabase(user, store, options = {}) {
     reconcileInternalTransfersRpc(userId)
   ]);
 
+  // Fonte de verdade declarada: fiflow_stores (JSON). Relacional é projeção
+  // reconciliável; ok só é true se verdade E projeção gravaram.
+  const projectionOk = !txSyncResult || txSyncResult.error == null;
   return {
-    ok: storeSaved,
+    ok: Boolean(storeSaved && projectionOk),
+    storeSaved: Boolean(storeSaved),
+    projectionOk,
+    sourceOfTruth: 'fiflow_stores',
     accountsCount: (store.accounts || []).length,
     transactionsCount: (store.transactions || []).length,
     txSyncResult
@@ -1303,8 +1309,12 @@ export async function persistFastOpenFinanceDeltaToSupabase(user, store, options
     );
   }
 
+  const projectionOk = !txSyncResult || txSyncResult.error == null;
   return {
-    ok: storeSaved,
+    ok: Boolean(storeSaved && projectionOk),
+    storeSaved: Boolean(storeSaved),
+    projectionOk,
+    sourceOfTruth: 'fiflow_stores',
     fastPath: true,
     accountsCount: (store.accounts || []).length,
     transactionsCount: (store.transactions || []).length,
