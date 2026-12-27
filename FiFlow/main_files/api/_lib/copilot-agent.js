@@ -713,7 +713,7 @@ export function buildCopilotPreview(store, tool, args = {}) {
     const residue = buildMerchantResidue(store);
     const { suggestions: aiSuggestions } = cachedSuggestions(store, residue.aiCandidates);
     const safe = safeOps.buildRecategorizationPreview(store, { aiSuggestionsByMerchantKey: aiSuggestions, aiAutoThreshold: AI_AUTO_THRESHOLD, aiSuggestThreshold: AI_SUGGEST_THRESHOLD });
-    clean.baseFingerprint = safe.baseFingerprint;
+    clean.baseFingerprint = safe.baseFingerprint; clean.previewDigest = safe.previewDigest;
     count = safe.apply.count; total = safe.apply.absoluteTotal;
     sample = safe.apply.byFromTo.slice(0, 6).map((g) => `${g.count} lançamento(s): ${g.from} → ${g.to} · ${formatBRL(g.absoluteTotal)}`);
     title = 'Organizar pendências com segurança';
@@ -892,6 +892,8 @@ function executeWrite(store, action) {
     const result = safeOps.applyRecategorization(store, {
       confirmationText: `APLICAR ${action.preview.count}`,
       baseFingerprint: args.baseFingerprint,
+      previewDigest: args.previewDigest,
+      idempotencyKey: action.id,
       userId: action.userId,
       aiSuggestionsByMerchantKey: aiSuggestions,
       aiAutoThreshold: AI_AUTO_THRESHOLD, aiSuggestThreshold: AI_SUGGEST_THRESHOLD

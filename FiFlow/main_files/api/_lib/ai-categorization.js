@@ -84,10 +84,16 @@ export function buildMerchantResidue(store) {
       groups.set(gk, {
         merchantKey: key, direction: dir, person,
         displayName: sanitizeMerchantName(normalized.displayName || normalized.clean),
-        count: 0, absoluteTotal: 0, maxAbs: 0, txIds: [], from: {}
+        count: 0, absoluteTotal: 0, maxAbs: 0, txIds: [], from: {},
+        personTx: 0, commercialTx: 0, mixed: false
       });
     }
     const g = groups.get(gk);
+    // Gate pessoa OR: grupo misto (comercial + pessoa no mesmo merchantKey)
+    // inteiro sai da IA — a primeira tx nunca decide sozinha.
+    g.person = g.person || person;
+    if (person) g.personTx += 1; else g.commercialTx += 1;
+    g.mixed = g.personTx > 0 && g.commercialTx > 0;
     g.count += 1; g.absoluteTotal = round2(g.absoluteTotal + Math.abs(Number(tx.amount) || 0));
     g.maxAbs = Math.max(g.maxAbs, Math.abs(Number(tx.amount) || 0));
     g.txIds.push(tx.id); g.from[from] = (g.from[from] || 0) + 1;
@@ -112,6 +118,7 @@ export function cachedSuggestions(store, groups) {
   const cache = ensureAiCategoryCache(store);
   const out = new Map(); const missing = [];
   for (const g of groups) {
+    if (g.person) continue; // pessoa/misto: nem cache vira sugestão
     const hit = cache[cacheKey(g)];
     const pair = hit && taxonomyPair(hit.subcategory || hit.category);
     const versionOk = hit && hit.taxonomyVersion === TAXONOMY_VERSION &&
@@ -138,7 +145,7 @@ export function validateAiResults(groups, results) {
     seenIds.add(Number(r?.id));
     const pair = taxonomyPair(r?.subcategory || r?.category);
     const confidence = Math.max(0, Math.min(1, Number(r?.confidence) || 0));
-    if (r?.abstain || r?.person || !pair || GENERIC.has(pair.subcategory) || confidence < AI_SUGGEST_THRESHOLD ||
+    if (g.person || r?.abstain || r?.person || !pair || GENERIC.has(pair.subcategory) || confidence < AI_SUGGEST_THRESHOLD ||
         (r?.category && categoryGroupOf(pair.subcategory) !== r.category)) {
       abstained.push(suggestionKey(g.merchantKey, g.direction)); continue;
     }
@@ -155,9 +162,12 @@ export function validateAiResults(groups, results) {
   return { suggestions: out, abstained };
 }
 
-export async function classifyMerchantsWithLuna(groups, options = {}) {
+export async function classifyMerchantsWithLuna(allGroups, options = {}) {
+  const groups = (allGroups || []).filter((g) => !g.person);
+  const personAbstained = (allGroups || []).filter((g) => g.person)
+    .map((g) => suggestionKey(g.merchantKey, g.direction));
   const apiKey = options.apiKey || process.env.OPENAI_API_KEY || process.env.AI_API_KEY;
-  if (!apiKey || !groups.length) return { suggestions: new Map(), abstained: groups.map((g) => suggestionKey(g.merchantKey, g.direction)), calls: 0, skipped: !apiKey ? 'sem_chave' : 'sem_grupos', model: options.model || process.env.AI_MODEL || 'gpt-6-luna', promptVersion: AI_PROMPT_VERSION };
+  if (!apiKey || !groups.length) return { suggestions: new Map(), abstained: [...personAbstained, ...groups.map((g) => suggestionKey(g.merchantKey, g.direction))], calls: 0, skipped: !apiKey ? 'sem_chave' : 'sem_grupos', model: options.model || process.env.AI_MODEL || 'gpt-6-luna', promptVersion: AI_PROMPT_VERSION };
   const fetchFn = options.fetchFn || globalThis.fetch;
   const taxonomy = engine.CATEGORY_TAXONOMY.map((g) => `${g.group}: ${g.items.join(', ')}`).join('\n');
   const merged = new Map(); const abstained = []; let calls = 0;
@@ -189,12 +199,13 @@ export async function classifyMerchantsWithLuna(groups, options = {}) {
       if (!validated.suggestions.has(k) && !validated.abstained.includes(k)) abstained.push(k);
     }
   }
-  return { suggestions: merged, abstained, calls, model: options.model || process.env.AI_MODEL || 'gpt-6-luna', promptVersion: AI_PROMPT_VERSION, shadow: AI_SHADOW_MODE };
+  return { suggestions: merged, abstained: [...personAbstained, ...abstained], calls, model: options.model || process.env.AI_MODEL || 'gpt-6-luna', promptVersion: AI_PROMPT_VERSION, shadow: AI_SHADOW_MODE };
 }
 
 export function rememberAiSuggestions(store, groups, suggestions, now = new Date().toISOString()) {
   const cache = ensureAiCategoryCache(store);
   for (const g of groups) {
+    if (g.person) continue;
     const s = suggestions.get(suggestionKey(g.merchantKey, g.direction)) || suggestions.get(g.merchantKey);
     if (!s) continue;
     cache[cacheKey(g)] = { ...s, merchantKey: g.merchantKey, direction: g.direction, updatedAt: now };
@@ -283,7 +294,8 @@ export function buildGoldenSet(store) {
     const key = tx.merchantKey || n.merchantKey;
     if (!key) continue;
     if (!byKey.has(key)) byKey.set(key, { merchantKey: key, displayName: sanitizeMerchantName(n.displayName), labels: {}, count: 0, sample: tx, person: looksLikePerson(tx, n) });
-    const g = byKey.get(key); g.labels[tx.cat] = (g.labels[tx.cat] || 0) + 1; g.count += 1;
+    const g = byKey.get(key); g.person = g.person || looksLikePerson(tx, n);
+    g.labels[tx.cat] = (g.labels[tx.cat] || 0) + 1; g.count += 1;
   }
   return [...byKey.values()].map((g) => {
     const [label, votes] = Object.entries(g.labels).sort((a, b) => b[1] - a[1])[0];
