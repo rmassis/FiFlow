@@ -11325,7 +11325,7 @@ ${userName}`;
     if (!itemId) return;
     const okDisconnect = await confirmActionDialog({
       title: 'Revogar consentimento e desconectar?',
-      message: `A conexão Open Finance com ${bankName || 'esta instituição'} será encerrada e o FiFlow para de sincronizar saldos, faturas e novos lançamentos dela. O histórico já sincronizado permanece na sua conta; para voltar a sincronizar, será preciso conectar e autorizar de novo no banco.`,
+      message: `A conexão Open Finance com ${bankName || 'esta instituição'} será encerrada e ela some na hora das suas contas, saldos e análises. O histórico já sincronizado fica guardado por 30 dias, sem entrar em nenhum cálculo: se você reconectar esta conta nesse prazo, tudo volta; depois de 30 dias sem reconectar, os dados dela são apagados de vez.`,
       confirmLabel: 'Revogar e desconectar'
     });
     if (!okDisconnect) return;
