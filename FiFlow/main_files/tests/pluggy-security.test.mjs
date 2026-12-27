@@ -120,14 +120,16 @@ test('8. Reconexão bancária (updateItemId) só permitida ao proprietário do i
   );
 });
 
-test('9. Desconexão preserva dados históricos por padrão (soft disconnect)', async () => {
+test('9. Desconexão preserva dados históricos em standby de 30 dias (soft disconnect)', async () => {
   const mod = await import('../api/_lib/handlers/pluggy-disconnect.js');
   assert.equal(typeof mod.default, 'function');
-  // Garantia estrutural: pluggy-disconnect preserva transações quando purgeHistoricalData !== true
+  // Garantia estrutural (27/12/2026): revogar nunca apaga — marca standby
+  // de 30 dias; o apagamento é exclusivo do job de purge pós-prazo.
   const fs = await import('node:fs');
   const src = fs.readFileSync(new URL('../api/_lib/handlers/pluggy-disconnect.js', import.meta.url), 'utf8');
   assert.match(src, /assertItemOwnership\(user\.id,\s*itemId\)/);
-  assert.match(src, /purgeHistoricalData\s*===\s*true/);
+  assert.match(src, /applyStandbyToStore/);
+  assert.doesNotMatch(src, /purgeHistoricalData/);
 });
 
 test('10. Webhooks validam segredo e garantem idempotência em eventos duplicados', async () => {

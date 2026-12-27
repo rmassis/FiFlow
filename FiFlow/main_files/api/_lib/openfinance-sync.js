@@ -12,6 +12,7 @@ import {
   deduplicateTransactions
 } from './categorizer.js';
 import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } from './db-persistence.js';
+import { restoreStandbyInStore } from './connection-standby.js';
 import { enqueueAiCategorization } from './ai-categorization.js';
 import {
   buildPluggyRawRecords, persistRawTransactions,
@@ -339,6 +340,16 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
   const targetItemIds = Array.isArray(requestedItemIds) && requestedItemIds.length > 0
     ? requestedItemIds
     : await discoverActiveItemIds(userId, currentStore);
+
+  // Reconexão dentro do standby de 30 dias: sincronizar um item que estava
+  // em standby pós-revogação restaura contas e histórico (o upsert de
+  // bank_connections mais abaixo já limpa o metadata de standby).
+  for (const targetItemId of targetItemIds) {
+    const restored = restoreStandbyInStore(currentStore, targetItemId, now);
+    if (restored.accountCount > 0) {
+      console.log(`[OpenFinance Sync] Standby restaurado na reconexão do item ${targetItemId}: ${restored.accountCount} contas, ${restored.txCount} lançamentos.`);
+    }
+  }
 
   if (targetItemIds.length === 0) {
     return {

@@ -311,6 +311,39 @@ export default async function handler(req, res) {
       normalized.accounts = normalized.accounts.filter(a => !a?.isDemo);
       normalized.transactions = normalized.transactions.filter(t => !t?.isDemo);
 
+      // Standby pós-revogação é estado do SERVIDOR: se o cliente salvou
+      // uma cópia sem a conta revogada (ela some da UI ao revogar), o
+      // servidor reinjeta contas e lançamentos em standby para o prazo
+      // de 30 dias não ser furado por um save comum.
+      try {
+        const serverStore = await getUserStore(user.id);
+        const serverStandbyAccounts = (serverStore?.accounts || [])
+          .filter((a) => a && (a.standby === true || a.status === 'standby'));
+        if (serverStandbyAccounts.length > 0) {
+          const incomingIds = new Set(normalized.accounts.map((a) => String(a?.id || '')));
+          const missing = serverStandbyAccounts.filter((a) => !incomingIds.has(String(a.id)));
+          if (missing.length > 0) {
+            const missingIds = new Set(missing.map((a) => String(a.id)));
+            normalized.accounts.push(...missing);
+            const incomingTxIds = new Set(normalized.transactions.map((t) => String(t?.id || '')));
+            for (const tx of serverStore.transactions || []) {
+              if (tx && missingIds.has(String(tx.accountId || tx.contaId || '')) && !incomingTxIds.has(String(tx.id))) {
+                normalized.transactions.push(tx);
+              }
+            }
+          } else {
+            // Presentes no payload: garante as flags do servidor.
+            const serverById = new Map(serverStandbyAccounts.map((a) => [String(a.id), a]));
+            normalized.accounts = normalized.accounts.map((a) => {
+              const srv = a && serverById.get(String(a.id));
+              return srv ? { ...a, standby: true, status: 'standby', standbyRevokedAt: srv.standbyRevokedAt, standbyPurgeAfter: srv.standbyPurgeAfter, excludedFromAnalytics: true } : a;
+            });
+          }
+        }
+      } catch (standbyGuardError) {
+        console.warn('[Store] Guarda de standby indisponível:', standbyGuardError?.message || standbyGuardError);
+      }
+
       // Proteção contra sobrescrita acidental por cliente ainda não hidratado no boot:
       // Se o payload recebido está completamente vazio (0 contas e 0 transações) e não houve
       // comando explícito de reset pelo usuário (meta.explicitReset), preserva o banco de dados.

@@ -4,6 +4,7 @@
 import { getAuthenticatedUser, supabaseRequest } from './_lib/supabase.js';
 import { isCronAuthorized, sanitizeStoreForClient } from './_lib/security-gate0.js';
 import { syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
+import { purgeExpiredStandbyConnections } from './_lib/standby-purge.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -39,7 +40,18 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Usuário não autenticado' });
     }
 
-    // Cron autenticado por segredo: sincroniza usuários com conexões ativas
+    // Cron autenticado: primeiro purga standbys vencidos (>30 dias sem
+    // reconectar), depois sincroniza usuários com conexões ativas.
+    let standbyPurge = { expiredCount: 0, results: [] };
+    try {
+      standbyPurge = await purgeExpiredStandbyConnections();
+      if (standbyPurge.expiredCount > 0) {
+        console.log(`[Cron] Standby purge: ${standbyPurge.expiredCount} conexão(ões) expirada(s) processada(s).`);
+      }
+    } catch (purgeError) {
+      console.error('[Cron] Standby purge falhou (sync segue):', purgeError?.message || purgeError);
+    }
+
     const connRes = await supabaseRequest('/bank_connections?is_active=eq.true&select=user_id');
     const connRows = connRes.ok ? await connRes.json() : [];
     const userIds = [...new Set((connRows || []).map(r => r.user_id).filter(Boolean))];
@@ -57,7 +69,8 @@ export default async function handler(req, res) {
       success: true,
       usersSynced: userIds.length,
       syncedItemsCount: totalSyncedItems,
-      newTransactionsCount: totalNewTransactions
+      newTransactionsCount: totalNewTransactions,
+      standbyPurged: standbyPurge.expiredCount
     });
   } catch (error) {
     console.error('Error in sync:', error);

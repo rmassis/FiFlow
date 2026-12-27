@@ -620,6 +620,34 @@
       ? store.savingsGoals
       : (Array.isArray(store?.metas) ? store.metas : []);
 
+    // Standby pós-revogação (30 dias): conta revogada some de TODOS os
+    // seletores — Painel, Radar, Contas, análises e Copiloto leem deste
+    // modelo — sem apagar o histórico, que fica guardado no store até a
+    // reconexão (restaura) ou o purge pós-30 dias. Espelho server-side:
+    // api/_lib/connection-standby.js.
+    const standbyItemIds = new Set();
+    for (const conn of rawConnections) {
+      if (conn?.metadata?.standby === true || String(conn?.connection_status || conn?.status || '').toLowerCase() === 'standby') {
+        const cid = conn.item_id || conn.itemId || conn.id;
+        if (cid) standbyItemIds.add(String(cid));
+      }
+    }
+    const standbyAccountIds = new Set();
+    for (const acc of rawAccounts) {
+      if (!acc) continue;
+      const isStandby = acc.standby === true || acc.status === 'standby'
+        || (acc.itemId && standbyItemIds.has(String(acc.itemId)));
+      if (isStandby && acc.id) standbyAccountIds.add(String(acc.id));
+      if (isStandby && acc.itemId) standbyItemIds.add(String(acc.itemId));
+    }
+    const visibleAccounts = standbyAccountIds.size === 0
+      ? rawAccounts
+      : rawAccounts.filter((acc) => acc && !standbyAccountIds.has(String(acc.id)));
+    const visibleTransactions = standbyAccountIds.size === 0
+      ? rawTransactions.filter((t) => !(t && t.standbyConnection === true))
+      : rawTransactions.filter((t) => t && t.standbyConnection !== true
+          && !standbyAccountIds.has(String(t.accountId || t.contaId || '')));
+
     // 1. Instituições (Open Finance ativas + Manuais — sempre isoladas entre si)
     const instituicoes = [];
     const instByItemId = new Map();
@@ -628,6 +656,8 @@
 
     for (const conn of rawConnections) {
       if (conn.is_active === false) continue;
+      if (conn?.metadata?.standby === true) continue; // standby pós-revogação: fora da lista de instituições
+      if (standbyItemIds.has(String(conn.item_id || conn.itemId || conn.id || ''))) continue;
       const itemId = conn.item_id || conn.itemId || conn.id;
       const nome = conn.bank_name || conn.bankName || conn.nome || 'Instituição Conectada';
       const ultimoErro = conn.error_message || conn.lastError || conn.metadata?.errorMessage || null;
@@ -676,7 +706,7 @@
     // conectado. Deriva a instituição da própria conta; sem data real
     // dos dados, o frescor fica desconhecido/desatualizado — nunca
     // saudável por omissão e nunca lista vazia com contas conectadas.
-    for (const acc of rawAccounts) {
+    for (const acc of visibleAccounts) {
       if (!isOpenFinanceAccount(acc) || acc.isDemo) continue;
       const itemId = acc.itemId || acc.pluggyItemId || null;
       if (itemId && instByItemId.has(String(itemId))) continue;
@@ -706,7 +736,7 @@
       ofInstByNameLower.set(nome.toLowerCase(), inst);
     }
 
-    for (const acc of rawAccounts) {
+    for (const acc of visibleAccounts) {
       if (isOpenFinanceAccount(acc)) continue;
       const bankName = String(acc.bankLabel || acc.bank || acc.institution || 'Conta Manual').trim();
       const lower = bankName.toLowerCase();
@@ -734,7 +764,7 @@
 
     // 2. Pré-mapeamento básico das contas para classificar lançamentos
     const rawAccById = new Map();
-    for (const acc of rawAccounts) {
+    for (const acc of visibleAccounts) {
       if (acc?.id) rawAccById.set(String(acc.id), acc);
     }
 
@@ -744,7 +774,7 @@
     const allTxCountByAccount = new Map();
     const realizedTxCountByAccount = new Map();
 
-    for (const t of rawTransactions) {
+    for (const t of visibleTransactions) {
       if (!t || t.isDemo || t.deletedAt) continue; // soft-delete: fora de seletores/Radar/contas/parcelamentos
       const contaId = String(t.contaId || t.accountId || '');
       const acc = rawAccById.get(contaId);
@@ -872,7 +902,7 @@
     lancamentos.sort((a, b) => String(b.data).localeCompare(String(a.data)));
 
     // 4. Contas normalizadas (saldo apenas realizado; previsto nunca entra em saldo realizado)
-    const contas = rawAccounts.map((acc) => {
+    const contas = visibleAccounts.map((acc) => {
       const tipo = mapContaTipo(acc);
       const isOf = isOpenFinanceAccount(acc);
       const bankLabel = acc.bankLabel || acc.bank || acc.institution || 'Instituição';
@@ -1023,11 +1053,16 @@
 
     // 6. Contas a Pagar normalizadas (ContaPagar)
     // Conta vinculada a lançamento soft-deletado some junto com ele.
-    const softDeletedTxIds = new Set(rawTransactions.filter((t) => t && t.deletedAt).map((t) => String(t.id)));
+    const softDeletedTxIds = new Set(visibleTransactions.filter((t) => t && t.deletedAt).map((t) => String(t.id)));
     const contasPagar = rawContasPagar
       .filter((item) => {
         const linked = String(item?.transactionId || item?.transacaoId || item?.lancamentoId || item?.txId || '');
         return !linked || !softDeletedTxIds.has(linked);
+      })
+      .filter((item) => {
+        // Conta a pagar de conta em standby pós-revogação também some.
+        const accId = String(item?.accountId || item?.contaId || '');
+        return !accId || !standbyAccountIds.has(accId);
       })
       .filter((item) => item && typeof item === 'object')
       .map((item, idx) => {
