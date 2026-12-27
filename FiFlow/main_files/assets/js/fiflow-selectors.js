@@ -123,6 +123,9 @@
   }
 
   function isYieldCategoryOrDescription(tx) {
+    // Natureza estrutural aplicada (empréstimo/resgate/aplicação) nunca é
+    // yield, mesmo se o rótulo legado disser Rendimento Financeiro.
+    if (tx?.structuralNature) return false;
     const cat = String(tx?.cat || tx?.categoriaId || '').trim();
     const desc = String(tx?.description || tx?.descricao || '');
     if (cat === 'Rendimento Financeiro' || cat === 'Dividendos') return true;

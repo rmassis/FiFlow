@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.10'; // 3.10: digest da consequencia aprovada (falso stale) // 3.09: comando Copiloto previa completa em sombra // 3.08: hardening gates (pessoa OR, undo seguro, previewDigest/idempotencia) // 3.04: motor modular (adapter -> DTO canonico -> nucleo), sem layout
+const ASSET_VERSION = '3.11'; // 3.11: trava estrutural IA (emprestimo/resgate/aplicacao) + fila estrutural // 3.10: digest da consequencia aprovada (falso stale) // 3.09: comando Copiloto previa completa em sombra // 3.08: hardening gates (pessoa OR, undo seguro, previewDigest/idempotencia) // 3.04: motor modular (adapter -> DTO canonico -> nucleo), sem layout
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->

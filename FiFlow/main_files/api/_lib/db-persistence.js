@@ -873,7 +873,7 @@ async function fetchUserDbTransactionsByExtKeys(userId, extKeys = []) {
  */
 function buildDbTransactionPayload(userId, tx, isCard, dbAccountId, categoryId, extKey, now) {
   const amount = round2(tx.amount);
-  const isYield = tx.cat === 'Rendimento Financeiro' || tx.cat === 'Dividendos';
+  const isYield = !tx.structuralNature && (tx.cat === 'Rendimento Financeiro' || tx.cat === 'Dividendos');
   const isTransfer = !isYield && Boolean(tx.isTransfer);
   const isInvestment = !isYield && Boolean(tx.isInvestment);
   const excluded = !isYield && Boolean(tx.excludedFromAnalytics);

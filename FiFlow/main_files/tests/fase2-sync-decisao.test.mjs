@@ -42,11 +42,12 @@ test('dedupe herda decisão manual completa', () => {
   assert.equal(deduplicated[0].needsIdentification, false);
 });
 
-test('sync atualiza categoria e decisão juntas e preserva manual', () => {
-  assert.match(syncSrc, /categorySource: existingTx\.userEditedCat/);
-  assert.match(syncSrc, /categoryConfidence: existingTx\.userEditedCat/);
-  assert.match(syncSrc, /needsIdentification: existingTx\.userEditedCat \? false/);
-  assert.match(syncSrc, /ruleAppliedId: existingTx\.userEditedCat/);
+test('sync atualiza categoria e decisão juntas e preserva manual/estrutural', () => {
+  assert.match(syncSrc, /preserveStructural = Boolean\(existingTx\.structuralNature\)/);
+  assert.match(syncSrc, /categorySource: preserveCat/);
+  assert.match(syncSrc, /categoryConfidence: preserveCat/);
+  assert.match(syncSrc, /needsIdentification: preserveCat \? false/);
+  assert.match(syncSrc, /ruleAppliedId: preserveCat/);
 });
 
 test('Bebidas fora do macrogrupo Lazer também no Copiloto', () => {
