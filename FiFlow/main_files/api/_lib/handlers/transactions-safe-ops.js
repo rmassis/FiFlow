@@ -55,6 +55,14 @@ export default async function handler(req, res) {
         // Luna só sugere e sugestão nunca entra no balde aplicar.
         result = { success: true, shadowPreview: await buildShadowPreview(store) };
         break;
+      case 'preview-structural-reconciliation':
+        // Somente leitura: poupança duplicada e natureza DARF. Não existe
+        // ação de aplicar aqui; proposta exata exige aprovação separada.
+        result = { success: true, reconciliationPreview:
+          safeOps.buildStructuralReconciliationPreview(store, {
+            actualAmount: body.actualAmount == null ? undefined : Number(body.actualAmount)
+          }) };
+        break;
       case 'preview-deletion':
         result = { success: true, preview: safeOps.buildDeletionPreview(store) };
         break;
@@ -117,7 +125,7 @@ export default async function handler(req, res) {
       default:
         return res.status(400).json({
           error: `Ação segura desconhecida: ${action || '(vazia)'}. ` +
-            'Use preview-recategorization, preview-ai-shadow, preview-deletion, apply-recategorization, ' +
+            'Use preview-recategorization, preview-ai-shadow, preview-structural-reconciliation, preview-deletion, apply-recategorization, ' +
             'apply-structural-nature, soft-delete, list-batches ou restore-batch.'
         });
     }

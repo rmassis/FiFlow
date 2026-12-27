@@ -769,41 +769,102 @@
   // existente: recomputa a prévia, exige base idêntica (fingerprint) e
   // confirmação digitada com o número exato, grava snapshot antes e o lote
   // inteiro é restaurável. Sem isso, fila estrutural é só leitura.
-  function structuralDigest(preview) {
+  function structuralDigest(preview, transactionIds) {
     const line = (i) => [i.id || '', i.from || '', i.to || '',
       i.structuralNature || '', i.structuralKind || '', i.amount ?? '',
       i.date || '', i.description || '', i.accountId || ''].join('|');
-    const canonical = `structural:${(preview?.structuralQueue?.items || []).map(line).sort().join('\n')}`;
+    const idFilter = Array.isArray(transactionIds) && transactionIds.length
+      ? new Set(transactionIds.map(String)) : null;
+    const items = (preview?.structuralQueue?.items || [])
+      .filter((i) => !idFilter || idFilter.has(String(i.id)));
+    // Digest da consequência SELECIONADA: excluir poupança da seleção não
+    // pode ser invalidado por mudança nela, e incluir item novo sem
+    // aprovar muda o digest. Sem seleção, mantém o digest da fila inteira.
+    const canonical = `structural:${items.map(line).sort().join('\n')}`;
     return `sd-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
   }
+  function structuralSelection(preview, transactionIds) {
+    const all = preview?.structuralQueue?.items || [];
+    const requested = Array.isArray(transactionIds) ? transactionIds.map(String) : [];
+    const uniqueRequested = [...new Set(requested)];
+    const idFilter = uniqueRequested.length ? new Set(uniqueRequested) : null;
+    const selected = all.filter((i) => !idFilter || idFilter.has(String(i.id)));
+    const excluded = all.filter((i) => idFilter && !idFilter.has(String(i.id)));
+    const found = new Set(selected.map((i) => String(i.id)));
+    const missingIds = uniqueRequested.filter((id) => !found.has(id));
+    const totalOf = (items) => ({
+      count: items.length,
+      signedTotal: round2(items.reduce((sum, i) => sum + (Number(i.amount) || 0), 0)),
+      absoluteTotal: round2(items.reduce((sum, i) => sum + Math.abs(Number(i.amount) || 0), 0))
+    });
+    return {
+      selected, excluded, missingIds,
+      duplicateIds: requested.filter((id, idx) => requested.indexOf(id) !== idx),
+      selectedTotal: totalOf(selected), excludedTotal: totalOf(excluded),
+      byNature: {
+        loan: totalOf(selected.filter((i) => i.structuralNature === 'loan')),
+        investment: totalOf(selected.filter((i) => i.structuralNature === 'investment'))
+      },
+      structuralDigest: structuralDigest(preview, uniqueRequested.length ? uniqueRequested : undefined)
+    };
+  }
   function applyStructuralNature(store, options = {}) {
+    const requestedIds = Array.isArray(options.transactionIds)
+      ? options.transactionIds.map(String) : [];
+    const uniqueRequestedIds = [...new Set(requestedIds)];
     const already = (Array.isArray(store?.operationSnapshots) ? store.operationSnapshots : [])
       .find((sn) => sn.type === 'structural_nature' && (
         (options.idempotencyKey && sn.summary?.idempotencyKey === String(options.idempotencyKey)) ||
         (options.structuralDigest && sn.summary?.structuralDigest === String(options.structuralDigest))));
     if (already) {
+      if ((options.structuralDigest && already.summary?.structuralDigest &&
+          String(options.structuralDigest) !== already.summary.structuralDigest) ||
+          (uniqueRequestedIds.length && Array.isArray(already.summary?.transactionIds) &&
+          JSON.stringify([...uniqueRequestedIds].sort()) !==
+            JSON.stringify([...already.summary.transactionIds].map(String).sort()))) {
+        const err = new Error('Chave de idempotência já usada com outra seleção estrutural. Nada foi aplicado.');
+        err.code = 'IDEMPOTENCY_CONFLICT'; throw err;
+      }
       return { appliedCount: already.summary?.appliedCount ?? (already.items || []).length,
         batchId: already.batchId, idempotent: true,
+        structuralDigest: already.summary?.structuralDigest || null,
+        selected: already.summary?.selected || null,
+        excluded: already.summary?.excluded || null,
         snapshot: { batchId: already.batchId, itemCount: (already.items || []).length },
         message: 'Natureza estrutural já aplicada; nada foi reaplicado.' };
     }
-    assertFreshPreview(store, options);
     const now = options.now || new Date().toISOString();
     const preview = buildRecategorizationPreview(store, { ...options, now });
-    const digest = structuralDigest(preview);
-    if (options.structuralDigest && String(options.structuralDigest) !== digest) {
-      const err = new Error('A fila estrutural mudou desde a prévia. Nada foi aplicado. Reabra a prévia e confirme de novo.');
-      err.code = 'PREVIEW_STALE'; err.structuralDigest = digest; err.preview = preview; throw err;
+    const selection = structuralSelection(preview,
+      uniqueRequestedIds.length ? uniqueRequestedIds : undefined);
+    if (selection.missingIds.length) {
+      const err = new Error('Seleção estrutural contém lançamento fora da fila atual. Nada foi aplicado. Reabra a prévia e selecione de novo.');
+      err.code = 'PREVIEW_STALE'; err.missingIds = selection.missingIds;
+      err.structuralDigest = selection.structuralDigest; err.preview = preview; throw err;
     }
-    const idFilter = Array.isArray(options.transactionIds) && options.transactionIds.length
-      ? new Set(options.transactionIds.map(String)) : null;
-    const items0 = preview.structuralQueue.items.filter((i) => !idFilter || idFilter.has(String(i.id)));
+    // Com digest, a consequência aprovada é só a seleção (ex.: Pix no
+    // crédito + resgate, poupança fora): mudança fora dela não gera falso
+    // stale; item selecionado mudou/entrou/saiu => digest muda e recusa.
+    // Sem digest, legado continua exigindo fingerprint da base inteira.
+    if (options.structuralDigest) {
+      if (String(options.structuralDigest) !== selection.structuralDigest) {
+        const err = new Error('A seleção estrutural mudou desde a prévia. Nada foi aplicado. Reabra a prévia e confirme de novo.');
+        err.code = 'PREVIEW_STALE'; err.structuralDigest = selection.structuralDigest;
+        err.preview = preview; throw err;
+      }
+    } else {
+      assertFreshPreview(store, options);
+    }
+    const items0 = selection.selected;
     const expected = `APLICAR ESTRUTURAL ${items0.length}`;
     if (options.confirmationText !== expected) {
       const err = new Error(`Confirmação não confere com a prévia estrutural recontada. Esperado digitar exatamente: "${expected}". Nada foi aplicado.`);
       err.code = 'CONFIRMATION_MISMATCH'; err.expectedConfirmation = expected; err.preview = preview; throw err;
     }
-    if (!items0.length) return { appliedCount: 0, batchId: null, preview, structuralDigest: digest, message: 'Nada estrutural a aplicar.' };
+    if (!items0.length) return { appliedCount: 0, batchId: null, preview,
+      structuralDigest: selection.structuralDigest,
+      selected: selection.selectedTotal, excluded: selection.excludedTotal,
+      message: 'Nada estrutural a aplicar.' };
     const byId = new Map((store.transactions || []).map((t) => [String(t.id), t]));
     const batchId = options.batchId || makeBatchId('structural', now);
     const items = [];
@@ -812,12 +873,20 @@
       if (!tx || isSoftDeleted(tx) || hasManualCategory(tx) || hasRuleCategory(tx)) continue;
       items.push({ id: tx.id, before: snapshotFields(tx, RECAT_FIELDS), change: clone(change) });
     }
+    if (items.length !== items0.length) {
+      const err = new Error('Seleção estrutural mudou durante a validação. Nada foi aplicado. Reabra a prévia.');
+      err.code = 'PREVIEW_STALE'; err.preview = preview; throw err;
+    }
     recordSnapshot(store, {
       batchId, type: 'structural_nature', createdAt: now, userId: options.userId || null,
-      summary: { baseFingerprint: preview.baseFingerprint, structuralDigest: digest,
+      summary: { baseFingerprint: preview.baseFingerprint,
+        structuralDigest: selection.structuralDigest,
+        transactionIds: items0.map((i) => String(i.id)),
+        excludedTransactionIds: selection.excluded.map((i) => String(i.id)),
+        selected: selection.selectedTotal, excluded: selection.excludedTotal,
         idempotencyKey: options.idempotencyKey ? String(options.idempotencyKey) : null,
         confirmationText: expected, appliedCount: items.length,
-        byNature: preview.structuralQueue.byNature },
+        byNature: selection.byNature },
       items, restoredAt: null, restoredBy: null
     });
     let applied = 0;
@@ -845,8 +914,146 @@
       const tx = byId.get(String(item.id));
       if (tx) item.after = snapshotFields(tx, RECAT_FIELDS);
     }
-    return { appliedCount: applied, batchId, idempotent: false, structuralDigest: digest,
+    return { appliedCount: applied, batchId, idempotent: false,
+      structuralDigest: selection.structuralDigest,
+      selected: selection.selectedTotal, excluded: selection.excludedTotal,
       snapshot: { batchId, itemCount: items.length }, preview };
+  }
+
+  // ---------- Prévias de reconciliação (somente leitura) ----------
+  // Poupança e DARF mudam natureza/sinal, não só categoria. Estas prévias
+  // explicam pernas, impacto e proposta, mas NÃO têm caminho de aplicação:
+  // aplicar exige decisão separada sobre a proposta exata.
+  function accountLabel(store, accountId) {
+    const acc = (Array.isArray(store?.accounts) ? store.accounts : [])
+      .find((a) => String(a?.id) === String(accountId));
+    return acc?.name || acc?.nome || acc?.bankLabel || acc?.bank || String(accountId || '(sem conta)');
+  }
+  function reconciliationItem(store, tx, extra = {}) {
+    return {
+      id: tx.id || null, date: txDate(tx),
+      description: tx.description || tx.descricao || '',
+      amount: txAmount(tx), absoluteAmount: Math.abs(txAmount(tx)),
+      accountId: tx.accountId || tx.contaId || null,
+      accountName: accountLabel(store, tx.accountId || tx.contaId),
+      category: txCategory(tx) || 'Outros',
+      isTransfer: tx.isTransfer === true, isInvestment: tx.isInvestment === true,
+      excludedFromAnalytics: tx.excludedFromAnalytics === true,
+      structuralNature: tx.structuralNature || null,
+      structuralKind: tx.structuralKind || null,
+      ...extra
+    };
+  }
+  function buildSavingsReconciliationPreview(store, options = {}) {
+    const actualAmount = options.actualAmount == null ? null : round2(options.actualAmount);
+    const txs = activeTransactions(store);
+    const applications = txs.filter((tx) => {
+      const desc = foldText(tx.description || tx.descricao || '');
+      return txAmount(tx) < 0 && /\bpoupanca\b/.test(desc) &&
+        (/\b(aplicacao|aporte|transferencia|deposito)\b/.test(desc) ||
+          tx.isInvestment === true || tx.structuralKind === 'investment_application');
+    });
+    const groups = new Map();
+    for (const tx of applications) {
+      const key = `${txDate(tx)}|${Math.abs(txAmount(tx)).toFixed(2)}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(tx);
+    }
+    const duplicateGroups = [...groups.values()]
+      .filter((items) => new Set(items.map((t) => String(t.accountId || t.contaId || ''))).size > 1)
+      .map((items) => {
+        const sorted = [...items].sort((a, b) =>
+          accountLabel(store, a.accountId || a.contaId)
+            .localeCompare(accountLabel(store, b.accountId || b.contaId)) ||
+          String(a.id).localeCompare(String(b.id)));
+        const amount = Math.abs(txAmount(sorted[0]));
+        const relatedInflows = txs.filter((tx) =>
+          txDate(tx) === txDate(sorted[0]) &&
+          Math.abs(Math.abs(txAmount(tx)) - amount) < 0.005 &&
+          txAmount(tx) > 0 &&
+          (tx.isTransfer === true || /\b(pix|transferencia|ted|doc)\b/.test(
+            foldText(tx.description || tx.descricao || ''))));
+        return {
+          date: txDate(sorted[0]), amount,
+          legs: sorted.map((tx) => reconciliationItem(store, tx, {
+            role: 'application_leg',
+            accountLooksSavings: /poupanca/i.test(foldText(accountLabel(store, tx.accountId || tx.contaId)))
+          })),
+          relatedInflows: relatedInflows.map((tx) => reconciliationItem(store, tx, {
+            role: 'related_transfer_inflow'
+          })),
+          recordedApplicationTotal: round2(sorted.reduce((sum, t) => sum + Math.abs(txAmount(t)), 0)),
+          economicApplicationAmount: amount,
+          excessRecorded: round2(sorted.reduce((sum, t) => sum + Math.abs(txAmount(t)), 0) - amount)
+        };
+      })
+      .sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+    const recordedTotal = round2(duplicateGroups.reduce((s, g) => s + g.recordedApplicationTotal, 0));
+    const economicTotal = round2(duplicateGroups.reduce((s, g) => s + g.economicApplicationAmount, 0));
+    const matchesActual = actualAmount == null ? null : Math.abs(economicTotal - actualAmount) < 0.005;
+    return {
+      kind: 'savings_reconciliation_preview', executed: false, requiresConfirmation: true,
+      baseFingerprint: baseFingerprint(store),
+      actualAmount, recordedApplicationTotal: recordedTotal,
+      economicApplicationTotal: economicTotal,
+      excessRecorded: round2(recordedTotal - economicTotal), matchesActual,
+      duplicateGroups,
+      proposal: duplicateGroups.length ? {
+        action: 'preview_only',
+        keepOneApplicationLegPerAmount: true,
+        reviewDuplicateOrSignInvertedSavingsLegs: true,
+        reviewRelatedTransferInflows: true,
+        impact: {
+          investmentApplicationRecordedFrom: recordedTotal,
+          investmentApplicationEconomicTo: economicTotal,
+          enteredLeftRemainedImpactIfOnlyDuplicateInvestmentLegsExcluded: 0,
+          note: 'Se as pernas duplicadas já estão como investimento/excluídas, corrigir a duplicidade não muda entrou/saiu/sobrou; muda patrimônio/aplicação registrada e saldo por conta. Corrigir sinal da perna da poupança exige proposta separada, porque altera saldo da conta.'
+        }
+      } : null,
+      note: 'Prévia somente leitura: nenhuma perna foi alterada, excluída ou teve sinal invertido.'
+    };
+  }
+  function buildDarfNaturePreview(store, options = {}) {
+    const txs = activeTransactions(store).filter((tx) =>
+      /\bdarf\b/.test(foldText(tx.description || tx.descricao || '')));
+    const items = txs.map((tx) => {
+      const amount = txAmount(tx);
+      const expenseAmount = Math.abs(amount);
+      return reconciliationItem(store, tx, {
+        proposedCategory: 'IR / Imposto de Renda',
+        proposedCategoryGroup: 'Impostos e Taxas',
+        proposedFlags: { isTransfer: false, isInvestment: false, excludedFromAnalytics: false },
+        currentTreatment: tx.isTransfer === true
+          ? 'transferência (fora do saiu)' : 'despesa/categoria atual',
+        proposedTreatment: 'imposto/despesa (entra no saiu)',
+        period: txDate(tx).slice(0, 7),
+        impact: tx.isTransfer === true
+          ? { expenseDelta: expenseAmount, remainedDelta: -expenseAmount, enteredDelta: 0 }
+          : { expenseDelta: 0, remainedDelta: 0, enteredDelta: 0 }
+      });
+    }).sort((a, b) => a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id)));
+    return {
+      kind: 'darf_nature_preview', executed: false, requiresConfirmation: true,
+      baseFingerprint: baseFingerprint(store), count: items.length,
+      absoluteTotal: round2(items.reduce((s, i) => s + i.absoluteAmount, 0)),
+      transferFlaggedCount: items.filter((i) => i.isTransfer).length,
+      impact: {
+        expenseDelta: round2(items.reduce((s, i) => s + i.impact.expenseDelta, 0)),
+        remainedDelta: round2(items.reduce((s, i) => s + i.impact.remainedDelta, 0)),
+        enteredDelta: 0
+      },
+      items,
+      note: 'Prévia somente leitura: recategorizar sozinho não basta quando isTransfer=true; a natureza precisa mudar junto. Nada foi aplicado.'
+    };
+  }
+  function buildStructuralReconciliationPreview(store, options = {}) {
+    return {
+      kind: 'structural_reconciliation_preview', executed: false,
+      baseFingerprint: baseFingerprint(store),
+      savings: buildSavingsReconciliationPreview(store, options),
+      darf: buildDarfNaturePreview(store, options),
+      note: 'Prévias de reconciliação sem aplicação. Poupança e DARF exigem aprovação separada da proposta exata.'
+    };
   }
 
   // ---------- Soft-delete por balde (Pluggy nunca) ----------
@@ -1013,7 +1220,9 @@
     isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
     classifyOriginBucket, isSpecificCategory, previewScope, baseFingerprint, previewDigest,
     buildRecategorizationPreview, buildDeletionPreview,
-    applyRecategorization, applyStructuralNature, structuralDigest,
+    applyRecategorization, applyStructuralNature, structuralDigest, structuralSelection,
+    buildSavingsReconciliationPreview, buildDarfNaturePreview,
+    buildStructuralReconciliationPreview,
     structuralNatureOf, AI_STRUCTURAL_TARGETS,
     softDeleteByBuckets, restoreBatch, listBatches
   };

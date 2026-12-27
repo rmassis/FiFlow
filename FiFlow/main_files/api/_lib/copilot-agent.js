@@ -17,7 +17,7 @@ export const COPILOT_WRITE_TOOLS = new Set([
   'create_transaction', 'soft_delete_transaction', 'create_goal', 'organize_safe_batch',
   'update_transaction', 'duplicate_transaction', 'split_transaction', 'restore_transaction',
   'update_bill', 'delete_bill', 'update_goal', 'delete_goal', 'rename_category', 'delete_category',
-  'remember_preference', 'forget_preference', 'composite_action'
+  'remember_preference', 'forget_preference', 'composite_action', 'apply_structural_nature'
 ]);
 
 const PENDING_TTL_MS = 15 * 60 * 1000;
@@ -102,6 +102,41 @@ export function parseCopilotIntent(message, allowComposite = true) {
     return { tool: 'ai_shadow_preview', args: {} };
   }
   const q = quoted(raw);
+  // Natureza estrutural selecionável: frase com "e" não pode virar tarefa
+  // composta nem cair em recategorização comum. A seleção é por termos
+  // auditáveis; IDs/digest são recalculados no servidor na prévia.
+  if (/\b(natureza estrutural|estrutural parcial|fila estrutural)\b/.test(text) &&
+      /\b(aplique|aplicar|aplica|execute|executar|confirme|confirmar)\b/.test(text)) {
+    const includeTerms = [];
+    const excludeTerms = [];
+    if (/pix no credito/.test(text)) includeTerms.push('pix no credito');
+    if (/resgate/.test(text)) includeTerms.push('resgate');
+    if (/emprestimo|credito liberado/.test(text) && !includeTerms.length) includeTerms.push('emprestimo');
+    if (/aplicacao/.test(text) && !/excluindo|sem|fora/.test(text)) includeTerms.push('aplicacao');
+    for (const term of q) {
+      if (!includeTerms.some((x) => normalizeText(x) === normalizeText(term))) includeTerms.push(term);
+    }
+    const excludeMatch = text.match(/\b(?:excluindo|sem|fora|nao aplicar(?: em)?)\b\s+(.+)$/);
+    if (excludeMatch) {
+      for (const part of excludeMatch[1].split(/\s+e\s+|,/)) {
+        const term = part.trim().replace(/^(a|o|as|os)\s+/, '');
+        if (term) excludeTerms.push(term);
+      }
+    }
+    if (/poupanca/.test(text) && /excluindo|sem|fora|nao/.test(text) &&
+        !excludeTerms.some((x) => /poupanca/.test(x))) excludeTerms.push('poupanca');
+    return { tool: 'apply_structural_nature', args: { includeTerms, excludeTerms } };
+  }
+  // Prévias de reconciliação poupança/DARF: leitura, sem cartão/aplicar.
+  if (/\b(previa|reconciliacao|reconciliar)\b/.test(text) &&
+      /\b(poupanca|darf)\b/.test(text)) {
+    const amountMatch = raw.match(/(?:r\$\s*)?(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i);
+    return { tool: 'structural_reconciliation_preview', args: {
+      actualAmount: amountMatch ? parseBRL(amountMatch[1]) : null,
+      includeSavings: /poupanca/.test(text) || !/darf/.test(text),
+      includeDarf: /darf/.test(text) || !/poupanca/.test(text)
+    } };
+  }
   if (allowComposite) {
     // Separadores naturais: ';', quebra de linha, 'e depois', 'e também' e
     // o ' e ' comum. Só vira composta se TODAS as partes forem tarefas de
@@ -424,6 +459,39 @@ export function formatAiShadowPreview(shadow = {}) {
   };
 }
 
+export function formatStructuralReconciliationPreview(preview = {}, args = {}) {
+  const savings = preview.savings || {};
+  const darf = preview.darf || {};
+  const lines = ['**Prévia de reconciliação — nada aplicado**', ''];
+  if (args.includeSavings !== false) {
+    lines.push(`**Poupança:** aplicação econômica informada ${savings.actualAmount == null ? 'não informada' : formatBRL(savings.actualAmount)}; registrado nas pernas duplicadas ${formatBRL(savings.recordedApplicationTotal || 0)}; econômico detectado ${formatBRL(savings.economicApplicationTotal || 0)}; excesso ${formatBRL(savings.excessRecorded || 0)}${savings.matchesActual == null ? '' : savings.matchesActual ? ' — bate com o valor real informado' : ' — NÃO bate com o valor real informado'}.`);
+    for (const group of savings.duplicateGroups || []) {
+      lines.push(`- ${fmtDate(group.date)} · ${formatBRL(group.amount)}: ${group.legs.map((leg) => `${leg.accountName} ${formatBRL(leg.amount)} (${leg.description})`).join(' × ')}${group.relatedInflows?.length ? `; entradas relacionadas: ${group.relatedInflows.map((leg) => `${leg.accountName} ${formatBRL(leg.amount)}`).join(', ')}` : ''}.`);
+    }
+    if (!(savings.duplicateGroups || []).length) lines.push('- Nenhuma perna duplicada de aplicação em poupança detectada.');
+    lines.push('- Proposta em prévia: manter uma perna de aplicação por valor e revisar a perna duplicada/sinal invertido e as entradas relacionadas. Não alterei sinal, categoria nem excluí lançamento.');
+  }
+  if (args.includeDarf !== false) {
+    lines.push('', `**DARF:** ${darf.count || 0} lançamento(s) · ${formatBRL(darf.absoluteTotal || 0)}; ${darf.transferFlaggedCount || 0} marcado(s) como transferência.`);
+    for (const item of darf.items || []) {
+      lines.push(`- ${fmtDate(item.date)} · ${item.description} · ${formatBRL(item.absoluteAmount)}: ${item.currentTreatment} → ${item.proposedCategory}, ${item.proposedTreatment}.`);
+    }
+    lines.push(`- Impacto se a natureza for aprovada depois: saiu ${formatBRL(darf.impact?.expenseDelta || 0)} a mais; sobrou ${formatBRL(Math.abs(darf.impact?.remainedDelta || 0))} a menos; entrou sem mudança. Nada foi aplicado.`);
+  }
+  return {
+    reply: lines.join('\n'),
+    data: { kind: 'structural_reconciliation_preview', executed: false,
+      baseFingerprint: preview.baseFingerprint || null,
+      savings: { actualAmount: savings.actualAmount ?? null,
+        recordedApplicationTotal: savings.recordedApplicationTotal || 0,
+        economicApplicationTotal: savings.economicApplicationTotal || 0,
+        excessRecorded: savings.excessRecorded || 0,
+        duplicateGroupCount: (savings.duplicateGroups || []).length },
+      darf: { count: darf.count || 0, absoluteTotal: darf.absoluteTotal || 0,
+        transferFlaggedCount: darf.transferFlaggedCount || 0, impact: darf.impact || null } }
+  };
+}
+
 export function runCopilotRead(store, tool, args = {}) {
   ensureCopilotLists(store);
   const referenceDate = args.referenceDate instanceof Date
@@ -433,6 +501,10 @@ export function runCopilotRead(store, tool, args = {}) {
   const period = canonicalPeriod(model, referenceDate);
   const lancamentos = model.lancamentos || [];
 
+  if (tool === 'structural_reconciliation_preview') {
+    return formatStructuralReconciliationPreview(
+      safeOps.buildStructuralReconciliationPreview(store, args), args);
+  }
   if (tool === 'summary') {
     const income = selectors.getReceitaMes(model, period, referenceDate);
     const expense = selectors.getDespesaMes(model, period, referenceDate);
@@ -690,6 +762,7 @@ function relevantSlice(store, tool, args) {
   // lote muda no sync/cache entre prévia e confirmação e gerava falso
   // "dados mudaram" com prévia idêntica.
   if (tool === 'organize_safe_batch') return [args.previewDigest || ''];
+  if (tool === 'apply_structural_nature') return [args.structuralDigest || '', ...(args.transactionIds || [])];
   if (tool === 'remember_preference' || tool === 'forget_preference') return (store.copilotPreferences||[]).map(x=>[x.id,x.text]);
   if (tool === 'composite_action') return (args.steps||[]).map(st=>[st.tool, relevantSlice(store, st.tool, st.args||{})]);
   if (['update_transaction','duplicate_transaction','split_transaction','restore_transaction'].includes(tool)) {
@@ -793,6 +866,39 @@ export function buildCopilotPreview(store, tool, args = {}) {
     title = 'Organizar pendências com segurança';
     before = `${safe.identificationQuestions.count} lançamento(s) precisam da sua identificação e ficam de fora; ${safe.suggestions.count} sugestão(ões) incerta(s) e ${safe.structuralQueue?.count || 0} estrutural(is) (empréstimo/resgate/aplicação) também ficam de fora`;
     after = count ? `${count} lançamento(s) em categoria específica de alta confiança, com desfazer do lote inteiro` : 'Nada seguro para aplicar agora; o que resta precisa da sua identificação';
+  } else if (tool === 'apply_structural_nature') {
+    const safe = safeOps.buildRecategorizationPreview(store);
+    const queue = safe.structuralQueue?.items || [];
+    const includeTerms = (Array.isArray(clean.includeTerms) ? clean.includeTerms : [])
+      .map((x) => normalizeText(x)).filter(Boolean);
+    const excludeTerms = (Array.isArray(clean.excludeTerms) ? clean.excludeTerms : [])
+      .map((x) => normalizeText(x)).filter(Boolean);
+    const haystack = (item) => normalizeText([
+      item.description, item.displayName, item.merchantKey, item.structuralLabel,
+      item.structuralKind, item.structuralNature, item.to
+    ].filter(Boolean).join(' '));
+    const selected = queue.filter((item) => {
+      const textItem = haystack(item);
+      const included = !includeTerms.length || includeTerms.some((term) => textItem.includes(term));
+      const excluded = excludeTerms.some((term) => textItem.includes(term));
+      return included && !excluded;
+    });
+    const excluded = queue.filter((item) => !selected.includes(item));
+    if (!selected.length) {
+      throw Object.assign(new Error('Não encontrei item estrutural com essa seleção. Peça "prévia completa em sombra" para ver a fila; nada foi alterado.'), { code: 'NOT_FOUND' });
+    }
+    clean.transactionIds = selected.map((item) => String(item.id));
+    clean.excludedTransactionIds = excluded.map((item) => String(item.id));
+    clean.baseFingerprint = safe.baseFingerprint;
+    clean.structuralDigest = safeOps.structuralDigest(safe, clean.transactionIds);
+    clean.selectedTotal = round2(selected.reduce((sum, i) => sum + Math.abs(Number(i.amount) || 0), 0));
+    clean.excludedTotal = round2(excluded.reduce((sum, i) => sum + Math.abs(Number(i.amount) || 0), 0));
+    count = selected.length; total = clean.selectedTotal;
+    sample = selected.map((item) =>
+      `${fmtDate(item.date)} · ${item.description} · ${item.from} → ${item.to} · ${formatBRL(Math.abs(Number(item.amount) || 0))}`);
+    title = 'Aplicar natureza estrutural selecionada';
+    before = `${queue.length} lançamento(s) na fila estrutural; ${excluded.length} fora desta seleção (${formatBRL(clean.excludedTotal)}), incluindo poupança quando excluída`;
+    after = `${count} lançamento(s) (${formatBRL(total)}) como natureza empréstimo/investimento, fora de entrou/saiu comum, com snapshot e desfazer do lote`;
   } else if (tool === 'remember_preference') {
     clean.text = String(clean.text||'').trim().slice(0,240);
     if (clean.text.length < 3) throw new Error('Diga o que devo lembrar.');
@@ -861,11 +967,16 @@ export function buildCopilotPreview(store, tool, args = {}) {
     title = `Criar meta "${clean.name}"`; before = 'Não existe'; after = `Meta de ${formatBRL(total)}`;
   }
 
-  const requiresTyped = tool === 'delete_bill' || tool === 'delete_goal' || tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || tool === 'composite_action' || (tool === 'recategorize_pattern' && count > 1);
+  const requiresTyped = tool === 'delete_bill' || tool === 'delete_goal' || tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || tool === 'apply_structural_nature' || tool === 'composite_action' || (tool === 'recategorize_pattern' && count > 1);
   // baseFingerprint da base inteira fica fora do hash do organizar (e de
   // composta que o contenha): quem amarra é o previewDigest dos itens.
   const fingerprintArgs = (t, a) => {
     if (t === 'organize_safe_batch') return { previewDigest: a.previewDigest || '' };
+    if (t === 'apply_structural_nature') return {
+      structuralDigest: a.structuralDigest || '',
+      transactionIds: a.transactionIds || [],
+      excludedTransactionIds: a.excludedTransactionIds || []
+    };
     if (t === 'composite_action') {
       return { steps: (a.steps || []).map((st) => ({ tool: st.tool, args: fingerprintArgs(st.tool, st.args || {}) })) };
     }
@@ -982,6 +1093,22 @@ function executeWrite(store, action) {
       aiAutoThreshold: AI_AUTO_THRESHOLD, aiSuggestThreshold: AI_SUGGEST_THRESHOLD
     });
     return { summary: result.appliedCount ? `${result.appliedCount} lançamento(s) organizado(s) em categorias específicas. Sugestões incertas e pessoas para identificar ficaram de fora.` : 'Nada seguro para organizar agora.', undo: { safeBatchId: result.batchId } };
+  }
+  if (tool === 'apply_structural_nature') {
+    const result = safeOps.applyStructuralNature(store, {
+      confirmationText: `APLICAR ESTRUTURAL ${action.preview.count}`,
+      baseFingerprint: args.baseFingerprint,
+      structuralDigest: args.structuralDigest,
+      transactionIds: args.transactionIds,
+      idempotencyKey: action.id,
+      userId: action.userId
+    });
+    return {
+      summary: result.appliedCount
+        ? `${result.appliedCount} lançamento(s) estrutural(is) aplicado(s) (${formatBRL(result.selected?.absoluteTotal || action.preview.total)}). ${result.excluded?.count || 0} lançamento(s) ficaram fora da seleção.`
+        : 'Nada estrutural selecionado para aplicar.',
+      undo: { safeBatchId: result.batchId }
+    };
   }
   if (tool === 'remember_preference') {
     const exists=(store.copilotPreferences||[]).some(x=>normalizeText(x.text)===normalizeText(args.text));
