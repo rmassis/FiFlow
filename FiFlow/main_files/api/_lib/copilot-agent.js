@@ -8,11 +8,12 @@
 // confiado sem revalidação no servidor sobre a store do próprio usuário.
 
 import { selectors, insights, buildCanonicalModel, canonicalPeriod } from './canonical-model.js';
+import safeOps from '../../assets/js/fiflow-safe-operations.js';
 
 export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
   'create_category', 'create_bill', 'update_bill_status',
-  'create_transaction', 'soft_delete_transaction', 'create_goal'
+  'create_transaction', 'soft_delete_transaction', 'create_goal', 'organize_safe_batch'
 ]);
 
 const PENDING_TTL_MS = 15 * 60 * 1000;
@@ -81,6 +82,9 @@ export function parseCopilotIntent(message) {
   const q = quoted(raw);
 
   // ---- Escrita (sempre vira prévia + confirmação) ----
+  if (/\b(organize|organizar|arrume|arrumar|limpe|limpar|corrija|corrigir)\b[^.]{0,50}\b(pendencias|categorizacao|categorias|base|lancamentos)\b|\b(aplique|aplicar)\b[^.]{0,40}\bcategorias seguras\b/.test(text)) {
+    return { tool: 'organize_safe_batch', args: {} };
+  }
   let m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i)
     || raw.match(/identifique\s+["“”']([^"“”']+)["“”']\s+como\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
   if (m) return { tool: 'recategorize_pattern', args: { pattern: m[1].trim(), category: m[2].trim(), createRule: true } };
@@ -114,6 +118,7 @@ export function parseCopilotIntent(message) {
   if (m) return { tool: 'create_goal', args: { name: m[1].trim(), targetAmount: parseBRL(m[2]) } };
 
   // ---- Leitura (executa direto) ----
+  if (/precisa.*minha atencao|o que.*fazer hoje|plano de acao|prioridades de hoje|atencao hoje/.test(text)) return { tool: 'attention_today', args: {} };
   if (/\b(hist[óo]rico de a[çc][õo]es|o que voc[êe] fez|a[çc][õo]es do copiloto)\b/.test(text)) return { tool: 'history', args: {} };
   if (/\b(relat[óo]rio|exportar|exporta[çc][ãa]o|resumo para o contador)\b/.test(text)) return { tool: 'report', args: {} };
   // Resumo do mês (inclusive pedido longo citando contas/carteira/atenção)
@@ -327,6 +332,25 @@ export function runCopilotRead(store, tool, args = {}) {
       data: { rules: rules.length }
     };
   }
+  if (tool === 'attention_today') {
+    const summary = runCopilotRead(store, 'summary', args);
+    const bills = runCopilotRead(store, 'bills', args);
+    const pend = runCopilotRead(store, 'pendencies', args);
+    const spent = new Map();
+    for (const l of lancamentos) {
+      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.period !== period) continue;
+      spent.set(l.cat || 'Outros', round2((spent.get(l.cat || 'Outros') || 0) + (Number(l.valor) || 0)));
+    }
+    const over = Object.entries(store.budgets || {}).filter(([cat, limit]) => limit > 0 && (spent.get(cat) || 0) > limit)
+      .map(([cat, limit]) => `${cat} ${formatBRL(spent.get(cat))} de ${formatBRL(limit)}`);
+    const priorities = [];
+    if (bills.data.overdue) priorities.push(`1. Resolver ${bills.data.overdue} conta(s) atrasada(s), ${formatBRL(bills.data.overdueTotal)}.`);
+    else if (bills.data.open) priorities.push(`1. Acompanhar ${bills.data.open} conta(s) em aberto, ${formatBRL(bills.data.total)}.`);
+    if (over.length) priorities.push(`${priorities.length + 1}. Orçamento acima do teto: ${over.slice(0, 3).join('; ')}.`);
+    if (pend.data.organization || pend.data.action) priorities.push(`${priorities.length + 1}. Organizar ${pend.data.organization} grupo(s) e revisar ${pend.data.action} alerta(s) do Radar. Peça: "organize minhas pendências com segurança" e eu preparo só o lote confiável para sua confirmação.`);
+    if (!priorities.length) priorities.push('Nada urgente hoje: sem conta atrasada, orçamento estourado ou pendência no Radar.');
+    return { reply: ['**O que precisa da sua atenção hoje**', ...priorities, '', `Neste mês entrou ${formatBRL(summary.data.income)}, saiu ${formatBRL(summary.data.expense)} e sobrou ${formatBRL(summary.data.net)}.`].join('\n'), data: { priorities: priorities.length, bills: bills.data, pendencies: pend.data, overBudgets: over } };
+  }
   if (tool === 'report') {
     const s = runCopilotRead(store, 'summary', args);
     const b = runCopilotRead(store, 'bills', args);
@@ -363,6 +387,7 @@ function relevantSlice(store, tool, args) {
   }
   if (tool === 'create_transaction') return (store.transactions || []).length;
   if (tool === 'create_goal') return (store.savingsGoals || []).map((g) => g.name);
+  if (tool === 'organize_safe_batch') return [safeOps.baseFingerprint(store)];
   return [];
 }
 
@@ -436,13 +461,21 @@ export function buildCopilotPreview(store, tool, args = {}) {
     title = `Excluir ${count} lançamento(s) manual(is) "${clean.query}"`;
     before = `${hits.length} encontrado(s)${protectedCount ? `, ${protectedCount} do Open Finance/Pluggy protegido(s) e NÃO será(ão) excluído(s)` : ''}`;
     after = 'Exclusão suave (soft-delete) com desfazer; nada é apagado definitivamente';
+  } else if (tool === 'organize_safe_batch') {
+    const safe = safeOps.buildRecategorizationPreview(store);
+    clean.baseFingerprint = safe.baseFingerprint;
+    count = safe.apply.count; total = safe.apply.absoluteTotal;
+    sample = safe.apply.byFromTo.slice(0, 6).map((g) => `${g.count} lançamento(s): ${g.from} → ${g.to} · ${formatBRL(g.absoluteTotal)}`);
+    title = 'Organizar pendências com segurança';
+    before = `${safe.identificationQuestions.count} lançamento(s) precisam da sua identificação e ficam de fora; ${safe.suggestions.count} sugestão(ões) incerta(s) também ficam de fora`;
+    after = count ? `${count} lançamento(s) em categoria específica de alta confiança, com desfazer do lote inteiro` : 'Nada seguro para aplicar agora; o que resta precisa da sua identificação';
   } else if (tool === 'create_goal') {
     if (!clean.name || !(Number(clean.targetAmount) > 0)) throw new Error('Informe nome e valor da meta.');
     total = round2(clean.targetAmount);
     title = `Criar meta "${clean.name}"`; before = 'Não existe'; after = `Meta de ${formatBRL(total)}`;
   }
 
-  const requiresTyped = tool === 'soft_delete_transaction' || (tool === 'recategorize_pattern' && count > 1);
+  const requiresTyped = tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || (tool === 'recategorize_pattern' && count > 1);
   return {
     tool, args: clean, title, before, after, count, total, sample,
     fingerprint: hashCanonical({ tool, args: clean, slice: relevantSlice(store, tool, clean) }),
@@ -541,6 +574,14 @@ function executeWrite(store, action) {
     for (const t of hits) { t.deletedAt = now; t.deletedBy = 'copilot'; t.deleteReason = 'Exclusão solicitada ao Copiloto'; }
     return { summary: `${hits.length} lançamento(s) manual(is) excluído(s) de forma suave. Lançamentos do Open Finance nunca são excluídos.`, undo: { txIds: hits.map((t) => t.id) } };
   }
+  if (tool === 'organize_safe_batch') {
+    const result = safeOps.applyRecategorization(store, {
+      confirmationText: `APLICAR ${action.preview.count}`,
+      baseFingerprint: args.baseFingerprint,
+      userId: action.userId
+    });
+    return { summary: result.appliedCount ? `${result.appliedCount} lançamento(s) organizado(s) em categorias específicas. Sugestões incertas e pessoas para identificar ficaram de fora.` : 'Nada seguro para organizar agora.', undo: { safeBatchId: result.batchId } };
+  }
   if (tool === 'create_goal') {
     const goal = { id: `goal-copilot-${Date.now()}`, name: args.name, target: round2(args.targetAmount), current: 0, icon: '🎯', color: '#22C55E' };
     store.savingsGoals.unshift(goal);
@@ -626,6 +667,7 @@ export function undoCopilotAction(store, actionId, { userId } = {}) {
     const ids = new Set(u.txIds.map(String));
     for (const t of store.transactions || []) if (ids.has(String(t.id))) { delete t.deletedAt; delete t.deletedBy; delete t.deleteReason; }
   }
+  if (u.safeBatchId) safeOps.restoreBatch(store, { batchId: u.safeBatchId, confirmationText: 'RESTAURAR', userId });
   if (u.createdGoalId) store.savingsGoals = (store.savingsGoals || []).filter((g) => String(g.id) !== String(u.createdGoalId));
   action.status = 'undone'; action.undoneAt = new Date().toISOString();
   audit(store, { tool: action.tool, status: 'undone', summary: `Desfeito: ${action.preview?.title || action.tool}`, actionId: action.id });

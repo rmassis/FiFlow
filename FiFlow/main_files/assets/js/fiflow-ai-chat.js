@@ -25,8 +25,8 @@
       immediate: true
     },
     {
-      label: 'Pendências para organizar',
-      prompt: 'Quais são minhas pendências para organizar?',
+      label: 'Organizar com segurança',
+      prompt: 'Organize minhas pendências com segurança',
       immediate: true
     },
     {
@@ -35,8 +35,8 @@
       immediate: true
     },
     {
-      label: 'Histórico de ações',
-      prompt: 'Histórico de ações do Copiloto',
+      label: 'Atenção hoje',
+      prompt: 'O que precisa da minha atenção hoje?',
       immediate: true
     },
     {
