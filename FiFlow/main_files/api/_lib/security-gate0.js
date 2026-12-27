@@ -8,6 +8,7 @@ import { lookup } from 'node:dns/promises';
 
 export const SERVER_OWNED_STORE_FIELDS = Object.freeze([
   'subscription',
+  'billing',
   'usage',
   'byokConfig',
   'referralWallet',

@@ -28,6 +28,13 @@ import {
 } from './_lib/referral-engine.js';
 import { SERVER_ONLY_PLAN_ACTIONS, validateByokBaseUrl } from './_lib/security-gate0.js';
 import { encryptByokKey, isEncryptedByok } from './_lib/byok-crypto.js';
+import {
+  getAsaasConfig,
+  asaasRequest,
+  buildSubscriptionPayload,
+  ensureBillingState,
+  sanitizeBillingForClient
+} from './_lib/asaas-billing.js';
 
 async function countActiveBankConnections(userId, store) {
   try {
@@ -90,6 +97,7 @@ function buildEntitlementsResponse(store, userId, activeOpenFinanceConnections =
       economicIndicators: checkFeatureAccess(store, userId, 'economic_indicators'),
       advancedSimulators: checkFeatureAccess(store, userId, 'advanced_simulators')
     },
+    billing: sanitizeBillingForClient(store),
     referralWallet: {
       ...referralWallet,
       annualCap: getAnnualCapForPlan(sub.effectivePlan),
@@ -181,6 +189,15 @@ export default async function handler(req, res) {
       });
     }
 
+    if (req.method === 'GET' && action === 'billing_status') {
+      return res.status(200).json({
+        success: true,
+        billing: sanitizeBillingForClient(store),
+        subscription: resolveEffectiveSubscription(store, user.id),
+        billingConfigured: getAsaasConfig().configured
+      });
+    }
+
     if (req.method !== 'POST') {
       return res.status(405).json({ error: 'Method Not Allowed' });
     }
@@ -247,6 +264,121 @@ export default async function handler(req, res) {
           ? 'Configuração BYOK salva! Suas requisições ao Consultor IA agora não consomem a cota mensal gerenciada.'
           : 'Configuração BYOK desativada.',
         ...buildEntitlementsResponse(store, user.id, activeConns)
+      });
+    }
+
+
+    // =========================================================================
+    // BILLING ASAAS — checkout e cancelamento.
+    // Checkout só CRIA a assinatura/cobrança no Asaas. O plano do usuário
+    // NÃO muda aqui: quem ativa é o webhook PAYMENT_CONFIRMED/RECEIVED.
+    // =========================================================================
+    if (action === 'billing_checkout') {
+      const config = getAsaasConfig();
+      if (!config.configured) {
+        return res.status(503).json({ error: 'Billing não configurado no servidor.', code: 'BILLING_NOT_CONFIGURED' });
+      }
+      const plan = String(req.body?.plan || '').toLowerCase();
+      if (plan !== 'premium' && plan !== 'pro') {
+        return res.status(400).json({ error: 'Plano inválido para assinatura.', code: 'INVALID_PLAN' });
+      }
+      const cycle = String(req.body?.billingCycle || 'monthly') === 'annual' ? 'annual' : 'monthly';
+      const billing = ensureBillingState(store);
+      try {
+        if (!billing.asaasCustomerId) {
+          const customer = await asaasRequest(config, '/customers', {
+            method: 'POST',
+            body: {
+              name: String(store.userProfile?.name || user.email || 'Cliente FiFlow').slice(0, 120),
+              email: String(user.email || store.userProfile?.email || ''),
+              cpfCnpj: String(req.body?.cpfCnpj || '').replace(/\D/g, '') || undefined,
+              externalReference: String(user.id),
+              notificationDisabled: false
+            }
+          });
+          billing.asaasCustomerId = String(customer.id);
+        }
+        // Troca de plano: encerra a assinatura anterior no Asaas antes de
+        // criar a nova, para nunca cobrar duas assinaturas do mesmo usuário.
+        if (billing.asaasSubscriptionId && (billing.plan !== plan || billing.cycle !== cycle) && ['pending', 'active', 'past_due', 'canceling'].includes(billing.status)) {
+          await asaasRequest(config, `/subscriptions/${encodeURIComponent(billing.asaasSubscriptionId)}`, { method: 'DELETE' }).catch(() => {});
+          billing.asaasSubscriptionId = null;
+        }
+        let subscriptionId = billing.asaasSubscriptionId;
+        if (!subscriptionId) {
+          const payload = buildSubscriptionPayload({ customerId: billing.asaasCustomerId, plan, cycle, userId: user.id });
+          const created = await asaasRequest(config, '/subscriptions', { method: 'POST', body: payload });
+          subscriptionId = String(created.id);
+          billing.asaasSubscriptionId = subscriptionId;
+          billing.status = 'pending';
+          billing.plan = plan;
+          billing.cycle = cycle;
+          billing.cancelAtPeriodEnd = false;
+          billing.updatedAt = new Date().toISOString();
+          await saveUserStore(user.id, store);
+          await supabaseRequest('/billing_subscriptions', {
+            method: 'POST',
+            headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+            body: JSON.stringify({
+              user_id: String(user.id), provider: 'asaas',
+              asaas_customer_id: billing.asaasCustomerId, asaas_subscription_id: subscriptionId,
+              plan, cycle, status: 'pending', cancel_at_period_end: false,
+              updated_at: new Date().toISOString()
+            })
+          }).catch(() => {});
+        }
+        const payments = await asaasRequest(config, `/subscriptions/${encodeURIComponent(subscriptionId)}/payments?limit=1`);
+        const first = Array.isArray(payments?.data) ? payments.data[0] : null;
+        return res.status(200).json({
+          success: true,
+          status: billing.status,
+          plan,
+          billingCycle: cycle,
+          subscriptionId,
+          checkoutUrl: first?.invoiceUrl || null,
+          paymentId: first?.id || null
+        });
+      } catch (error) {
+        return res.status(502).json({ error: error.message || 'Falha ao criar checkout Asaas.', code: error.code || 'ASAAS_ERROR' });
+      }
+    }
+
+    if (action === 'billing_cancel') {
+      const config = getAsaasConfig();
+      if (!config.configured) {
+        return res.status(503).json({ error: 'Billing não configurado no servidor.', code: 'BILLING_NOT_CONFIGURED' });
+      }
+      const billing = ensureBillingState(store);
+      if (!billing.asaasSubscriptionId) {
+        return res.status(400).json({ error: 'Nenhuma assinatura Asaas ativa para cancelar.', code: 'NO_SUBSCRIPTION' });
+      }
+      try {
+        await asaasRequest(config, `/subscriptions/${encodeURIComponent(billing.asaasSubscriptionId)}`, { method: 'DELETE' });
+      } catch (error) {
+        return res.status(502).json({ error: error.message || 'Falha ao cancelar no Asaas.', code: error.code || 'ASAAS_ERROR' });
+      }
+      // Cancelar = não renovar. O plano continua até o fim do período pago;
+      // depois o resolvedor de entitlements reverte para Freemium sozinho.
+      billing.status = 'canceling';
+      billing.cancelAtPeriodEnd = true;
+      billing.canceledAt = new Date().toISOString();
+      billing.updatedAt = billing.canceledAt;
+      await saveUserStore(user.id, store);
+      await supabaseRequest('/billing_subscriptions', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        body: JSON.stringify({
+          user_id: String(user.id), provider: 'asaas',
+          asaas_customer_id: billing.asaasCustomerId, asaas_subscription_id: billing.asaasSubscriptionId,
+          plan: billing.plan, cycle: billing.cycle, status: 'canceling', cancel_at_period_end: true,
+          updated_at: billing.canceledAt
+        })
+      }).catch(() => {});
+      return res.status(200).json({
+        success: true,
+        message: 'Assinatura cancelada. Seu plano continua ativo até o fim do período já pago.',
+        billing: sanitizeBillingForClient(store),
+        subscription: resolveEffectiveSubscription(store, user.id)
       });
     }
 
