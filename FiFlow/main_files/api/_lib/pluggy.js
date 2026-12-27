@@ -4,7 +4,17 @@
 import { getSystemConfig } from './supabase.js';
 import { OPEN_FINANCE_BR_CATALOG } from './openfinance-catalog.js';
 
-let PLUGGY_BASE_URL = process.env.PLUGGY_BASE_URL || 'https://api.pluggy.ai';
+const PLUGGY_OFFICIAL_BASE_URL = 'https://api.pluggy.ai';
+function resolvePluggyBaseUrl(value) {
+  // Credenciais Pluggy só vão ao host oficial; config adulterada não vira SSRF/exfiltração.
+  try {
+    const url = new URL(String(value || PLUGGY_OFFICIAL_BASE_URL));
+    return url.protocol === 'https:' && url.hostname === 'api.pluggy.ai' && !url.port && !url.username && !url.password
+      ? PLUGGY_OFFICIAL_BASE_URL
+      : PLUGGY_OFFICIAL_BASE_URL;
+  } catch { return PLUGGY_OFFICIAL_BASE_URL; }
+}
+let PLUGGY_BASE_URL = resolvePluggyBaseUrl(process.env.PLUGGY_BASE_URL);
 
 let cachedApiKey = null;
 let apiKeyExpiresAt = 0;
@@ -19,7 +29,7 @@ function pluggyFetch(url, init = {}, timeoutMs = 15000) {
   const signal = init.signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout
     ? AbortSignal.timeout(timeoutMs)
     : undefined);
-  return fetch(url, { ...init, signal });
+  return fetch(url, { ...init, redirect: 'error', signal });
 }
 let capabilitiesExpiresAt = 0;
 
@@ -57,7 +67,7 @@ export async function getPluggyApiKey() {
   const clientId = process.env.PLUGGY_CLIENT_ID || dbProviderConfig?.clientId || '';
   const clientSecret = process.env.PLUGGY_CLIENT_SECRET || dbProviderConfig?.clientSecret || '';
   if (dbProviderConfig?.baseUrl) {
-    PLUGGY_BASE_URL = dbProviderConfig.baseUrl;
+    PLUGGY_BASE_URL = resolvePluggyBaseUrl(dbProviderConfig.baseUrl);
   }
 
   if (cachedClientId && cachedClientId !== clientId) {

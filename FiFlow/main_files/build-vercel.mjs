@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.13'; // 3.13: frescor/lista Open Finance sem _connections (instituicoes derivadas das contas + hidratacao bank_connections no Copiloto)
+const ASSET_VERSION = '3.14'; // 3.14: Gate 0 seguranca/comercial (sync autenticado, plano/referral server-only, store sem campos servidor, segredos sanitizados, gate IA e SSRF BYOK)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->

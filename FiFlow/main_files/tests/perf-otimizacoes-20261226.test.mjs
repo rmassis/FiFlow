@@ -68,7 +68,7 @@ test('perf: buildTransactionDisplayRows 1 passada, mesmo resultado', () => {
 
 test('perf: build remove peso morto, versiona tudo, defer seguro, immutable', () => {
   const build = read('build-vercel.mjs');
-  assert.match(build, /ASSET_VERSION = '3.13'/);
+  assert.match(build, /ASSET_VERSION = '3.14'/);
   assert.ok(build.includes('d3'));
   assert.ok(build.includes('quill'));
   assert.match(build, /card-slider/);

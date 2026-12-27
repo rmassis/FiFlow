@@ -2,6 +2,7 @@
 // Desconecta uma instituição bancária, remove item na Pluggy e sincroniza todas as tabelas no Supabase
 
 import { getAuthenticatedUser, supabaseRequest, getUserStore } from '..//supabase.js';
+import { sanitizeStoreForClient } from '..//security-gate0.js';
 import { deleteItem } from '..//pluggy.js';
 import { normalizeStoreShape } from '..//openfinance-sync.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
@@ -87,7 +88,7 @@ export default async function handler(req, res) {
       success: true,
       preservedHistory: purgeHistoricalData !== true,
       message: 'Instituição desconectada com sucesso. Seu histórico financeiro foi preservado.',
-      store: currentStore
+      store: sanitizeStoreForClient(currentStore)
     });
   } catch (error) {
     if (error instanceof ItemOwnershipError || error?.code === 'ITEM_OWNERSHIP_FORBIDDEN') {

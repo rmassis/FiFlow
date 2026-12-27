@@ -2,6 +2,7 @@
 // Registra nova conexão concluída no widget, busca contas e histórico completo de lançamentos
 
 import { getAuthenticatedUser, getUserStore, supabaseRequest } from '..//supabase.js';
+import { sanitizeStoreForClient } from '..//security-gate0.js';
 import { syncPluggyItemsForUser } from '..//openfinance-sync.js';
 import { getItem } from '..//pluggy.js';
 import { AccountOwnershipConflictError, ManualOpenFinanceConflictError } from '..//account-ownership-guard.js';
@@ -69,7 +70,7 @@ export default async function handler(req, res) {
       accountsCount: result.accountsCount,
       transactionsCount: result.transactionsCount,
       newTransactionsCount: result.newTransactionsCount,
-      store: result.store
+      store: sanitizeStoreForClient(result.store)
     });
   } catch (error) {
     if (error instanceof ManualOpenFinanceConflictError || error?.code === 'MANUAL_ACCOUNT_OPENFINANCE_CONFLICT') {

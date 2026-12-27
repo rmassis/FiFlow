@@ -4,6 +4,7 @@
 import { getAuthenticatedUser, getSystemConfig, getUserStore, saveUserStore, getUserBankConnections } from '..//supabase.js';
 import {
   checkAiRequestAllowance,
+  checkFeatureAccess,
   hasActiveByok,
   hydrateStoreEntitlementsFromDb,
   recordUsageIncrement,
@@ -32,6 +33,7 @@ import {
 } from '..//copilot-context.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
 import { processAiCategorizationQueue, buildShadowPreview } from '..//ai-categorization.js';
+import { assertPublicHttpsUrlResolvesPublic, validateByokBaseUrl } from '..//security-gate0.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -76,7 +78,7 @@ async function fetchLlmJsonWithDeadline(url, options, deadlineMs) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), remainingMs);
   try {
-    const resp = await fetch(url, { ...options, signal: controller.signal });
+    const resp = await fetch(url, { ...options, redirect: 'error', signal: controller.signal });
     if (!resp.ok) {
       let code = ''; let param = '';
       try { const e = (await resp.json())?.error || {}; code = String(e.code || e.type || '').slice(0, 80); param = String(e.param || '').slice(0, 80); } catch { }
@@ -1481,7 +1483,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   };
 
   if (provider === 'gemini') {
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
     const contents = (Array.isArray(history) ? history.slice(-6) : []).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: String(m.content || '') }]
@@ -1585,9 +1587,14 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
 
   // OpenAI / Groq / DeepSeek / Ollama local chat completions with function calling
   const defaultEndpoint = PROVIDER_ENDPOINTS[provider] || PROVIDER_ENDPOINTS.openai;
-  const endpoint = provider === 'ollama'
-    ? `${String(cfg.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '')}/v1/chat/completions`
-    : defaultEndpoint;
+  let endpoint = defaultEndpoint;
+  if (provider === 'ollama') {
+    const checked = validateByokBaseUrl('ollama', cfg.baseUrl);
+    if (!checked.ok) return null;
+    const resolved = await assertPublicHttpsUrlResolvesPublic(checked.url);
+    if (!resolved.ok) return null;
+    endpoint = `${resolved.url}/v1/chat/completions`;
+  }
   const messages = [{ role: 'system', content: systemPrompt }];
   (Array.isArray(history) ? history.slice(-6) : []).forEach((m) => {
     messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') });
@@ -1768,6 +1775,24 @@ export default async function handler(req, res) {
       if (ctxIntent) {
         const payload = await handleContextIntent(user, ctxIntent, ctxBody);
         if (payload) return res.status(200).json(payload);
+      }
+      // Gate 0/comercial: Copiloto (determinístico ou IA) é recurso Pro.
+      // Controles de privacidade/contexto acima continuam acessíveis para
+      // qualquer plano; nenhuma leitura/escrita financeira roda sem gate.
+      const gateStore = await getUserStore(user.id, false, {
+        sharedReadOnly: true,
+        staleFallback: true,
+        timeoutMs: copilotReadStoreTimeoutMs()
+      }).catch(() => ({}));
+      await hydrateStoreEntitlementsFromDb(gateStore || {}, user);
+      const copilotGate = checkFeatureAccess(gateStore || {}, user.id, 'ai_consultant');
+      if (!copilotGate.allowed) {
+        return res.status(403).json({
+          error: copilotGate.reason,
+          code: copilotGate.code,
+          plan: copilotGate.plan,
+          requiredPlan: copilotGate.requiredPlan
+        });
       }
       if (ctxMessage && !ctxBody.copilotAction && ctxBody.contextMode !== 'ephemeral') {
         let conversation = null;
@@ -2066,7 +2091,7 @@ export default async function handler(req, res) {
     const cloudModel = byokCfg
       ? resolveModel(provider, byokCfg.model || (provider === 'ollama' ? 'llama3.1' : ''))
       : resolveModel(provider, process.env.AI_MODEL || aiCfg?.model || '');
-    const hasProviderReady = Boolean(apiKey || (byokCfg && provider === 'ollama' && byokCfg.baseUrl));
+    const hasProviderReady = Boolean(apiKey || (byokCfg && provider === 'ollama' && validateByokBaseUrl('ollama', byokCfg.baseUrl).ok));
 
     if (req.method === 'GET') {
       const rawId = String(user.id);
@@ -2075,7 +2100,7 @@ export default async function handler(req, res) {
       const availableModels = [
         { id: 'fiflow-analytical', label: 'Copiloto FiFlow', provider: 'managed', badge: 'Sua base' }
       ];
-      if (hasProviderReady) {
+      if (hasProviderReady && aiAllowance.allowed) {
         availableModels.push({
           id: `cloud:${cloudModel}`,
           label: `${cloudModel} (${byokActive ? `BYOK ${provider}` : provider})`,
@@ -2090,7 +2115,7 @@ export default async function handler(req, res) {
       const defaultModel = 'fiflow-analytical';
 
       return res.status(200).json({
-        active: true,
+        active: aiAllowance.allowed,
         rlsEnforced: true,
         userIdMasked: `${rawId.slice(0, 6)}...${rawId.slice(-4)}`,
         engineMode: 'native-agent',

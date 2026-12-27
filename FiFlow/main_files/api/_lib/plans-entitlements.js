@@ -2,6 +2,7 @@
 // Fonte única da verdade (PLAN_CONFIGS) + PlanGuard / Entitlements Engine do FiFlow
 
 import { DEFAULT_USER_ID, supabaseRequest } from './supabase.js';
+import { sanitizeByokConfigForClient, validateByokBaseUrl } from './security-gate0.js';
 
 const ENTITLEMENTS_CACHE_TTL_MS = 30 * 1000;
 const entitlementsCache = new Map();
@@ -361,7 +362,7 @@ export function hasActiveByok(store = {}, effectivePlan = 'freemium') {
   if (!cfg || !cfg.enabled) return false;
   const provider = String(cfg.provider || '').toLowerCase().trim();
   if (provider === 'ollama') {
-    return Boolean(String(cfg.baseUrl || cfg.endpoint || '').trim());
+    return validateByokBaseUrl('ollama', cfg.baseUrl || cfg.endpoint).ok;
   }
   if (['openai', 'anthropic', 'gemini', 'groq', 'deepseek'].includes(provider)) {
     return Boolean(String(cfg.apiKey || '').trim());
@@ -529,19 +530,7 @@ export function checkAiRequestAllowance(store = {}, userId = null, now = new Dat
 }
 
 export function sanitizeByokForClient(store = {}) {
-  const cfg = store?.byokConfig;
-  if (!cfg || typeof cfg !== 'object') {
-    return { enabled: false, provider: 'openai', model: 'gpt-4o-mini', baseUrl: '', hasKey: false };
-  }
-  const key = String(cfg.apiKey || '').trim();
-  return {
-    enabled: Boolean(cfg.enabled),
-    provider: String(cfg.provider || 'openai').toLowerCase(),
-    model: String(cfg.model || ''),
-    baseUrl: String(cfg.baseUrl || ''),
-    hasKey: Boolean(key),
-    maskedKey: key ? `${key.slice(0, 4)}••••${key.slice(-4)}` : ''
-  };
+  return sanitizeByokConfigForClient(store?.byokConfig);
 }
 
 export function getEconomicIndicatorsSnapshot() {

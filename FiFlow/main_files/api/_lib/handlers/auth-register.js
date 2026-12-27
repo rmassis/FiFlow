@@ -2,6 +2,7 @@
 // Cadastro enterprise de novos usuários no Supabase Auth + diagnóstico inteligente de acesso + sessão imediata
 
 import { SUPABASE_URL, ANON_KEY, supabaseAdminAuthRequest } from '..//supabase.js';
+import { sanitizeStoreForClient } from '..//security-gate0.js';
 import { normalizeStoreShape } from '..//openfinance-sync.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
 
@@ -186,7 +187,7 @@ export default async function handler(req, res) {
         fullName: cleanName
       },
       session,
-      store: initialStore
+      store: sanitizeStoreForClient(initialStore)
     });
   } catch (error) {
     console.error('[Auth Register Error]:', error);
