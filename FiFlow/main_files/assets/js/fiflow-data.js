@@ -562,6 +562,16 @@
     };
   }
 
+  // Retorno do sync/cache pode vir sem _connections (a store JSON não
+  // guarda conexões); preservar as conhecidas evita a página Open
+  // Finance esvaziar com bancos/contas conectados.
+  function withPreservedConnections(nextStore, prevStore) {
+    if (!nextStore || typeof nextStore !== 'object') return nextStore;
+    if (Array.isArray(nextStore._connections) && nextStore._connections.length > 0) return nextStore;
+    const prev = Array.isArray(prevStore?._connections) ? prevStore._connections : [];
+    return prev.length > 0 ? { ...nextStore, _connections: prev } : nextStore;
+  }
+
   // Motor analítico centralizado via FiFlowSelectors (camada única de dados)
   function computeAnalytics(store) {
     const rawTransactions = Array.isArray(store?.transactions) ? store.transactions : [];
@@ -11288,9 +11298,9 @@ ${userName}`;
         localStorage.setItem('fiflow_last_auto_of_sync_at', String(Date.now()));
       } catch { }
       if (data.store && typeof data.store === 'object') {
-        state.store = data.store;
-        writeStoredCache(data.store);
-        state.analytics = computeAnalytics(data.store);
+        state.store = withPreservedConnections(data.store, state.store);
+        writeStoredCache(state.store);
+        state.analytics = computeAnalytics(state.store);
         renderAllPageComponents(state.store, state.analytics);
       } else {
         clearStoredCache();
@@ -13745,9 +13755,14 @@ ${userName}`;
     const accs = Array.isArray(store.accounts) ? store.accounts : [];
     let sum = 0;
     for (const t of txs) sum += Number(t?.amount ?? t?.valor) || 0;
+    const conns = Array.isArray(store._connections) ? store._connections : [];
+    const connKey = conns.map((c) => [
+      c.item_id || c.itemId || c.id || '', c.connection_status || c.status || '',
+      c.metadata?.lastUpdatedAt || c.dataUpdatedAt || '', c.error_message || ''
+    ].join(':')).join(',');
     return [txs.length, accs.length, Math.round(sum * 100),
       store.meta?.lastSyncedAt || store.meta?.lastCloudSavedAt || '',
-      txs[0]?.id || '', txs[txs.length - 1]?.id || ''].join('|');
+      txs[0]?.id || '', txs[txs.length - 1]?.id || '', connKey].join('|');
   }
 
   async function bootHydration(forceRefresh = false) {
@@ -13818,12 +13833,12 @@ ${userName}`;
       if (!res.ok) return;
       const data = await res.json().catch(() => null);
       if (data?.store && typeof data.store === 'object') {
-        const changed = storeFingerprint(data.store) !== storeFingerprint(state.store);
-        state.store = data.store;
-        writeStoredCache(data.store);
+        const changed = storeFingerprint(withPreservedConnections(data.store, state.store)) !== storeFingerprint(state.store);
+        state.store = withPreservedConnections(data.store, state.store);
+        writeStoredCache(state.store);
         // Sync sem mudança: sem recomputo de analytics nem re-render total.
         if (changed || !state.analytics) {
-          state.analytics = computeAnalytics(data.store);
+          state.analytics = computeAnalytics(state.store);
           renderAllPageComponents(state.store, state.analytics);
         }
         const newCount = Number(data.newTransactionsCount) || 0;

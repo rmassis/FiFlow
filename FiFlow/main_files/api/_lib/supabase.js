@@ -359,6 +359,26 @@ export async function getUserStore(userId, force = false, options = {}) {
   return data;
 }
 
+/**
+ * Conexões Open Finance ativas do usuário (somente leitura).
+ * A store JSON não guarda _connections (stripSensitiveSystemFields
+ * remove); quem lê frescor/lista de bancos no servidor precisa hidratar
+ * de bank_connections, senão banco parado some da evidência.
+ */
+export async function getUserBankConnections(userId) {
+  if (!userId) return [];
+  try {
+    const res = await supabaseRequest(
+      `/bank_connections?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=id,item_id,bank_name,bank_code,connector_id,connection_status,last_sync_at,expires_at,error_message,metadata,created_at,updated_at&order=created_at.desc`
+    );
+    if (!res.ok) return [];
+    const rows = await res.json().catch(() => []);
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
 export function invalidateUserStoreCache(userId) {
   if (userId) userStoreCache.delete(userId);
   else userStoreCache.clear();
