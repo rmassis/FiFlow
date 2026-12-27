@@ -850,6 +850,7 @@
     if (!action?.id || isSending) return;
     const input = document.querySelector(`.fiflow-copilot-confirm-input[data-msg-idx="${msgIdx}"]`);
     const confirmationText = input ? input.value.trim() : '';
+    if (type === 'confirm' && action.requiresTypedConfirmation && confirmationText.toUpperCase() !== String(action.requiresTypedConfirmation).toUpperCase()) { messages.push({role:'assistant',text:`Para executar com segurança, digite ${action.requiresTypedConfirmation} no cartão ou responda “${String(action.requiresTypedConfirmation).toLowerCase()}” no chat. Nada foi alterado.`,actions:[],uiBlocks:[],ts:Date.now()}); if(input)input.focus(); renderMessages(); return; }
     if (btn) btn.disabled = true;
     try {
       const headers = global.FiFlowApp?.getAuthHeaders

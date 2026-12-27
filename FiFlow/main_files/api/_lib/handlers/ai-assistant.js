@@ -449,7 +449,7 @@ function buildSystemPrompt(user, activeFilters = {}, contextNote = '') {
     `Você é o FiFlow Copiloto IA, analista financeiro pessoal e agente operacional exclusivo do titular "${userName}".`,
     'Responda sempre em Português Brasileiro (pt-BR), de forma clara, objetiva, estruturada com tópicos curtos e valores em R$ (ex.: R$ 1.250,00) e percentuais em pt-BR com vírgula decimal (ex.: 36,3%, nunca 36.3%).',
     'SEGURANÇA: Você só tem acesso aos dados deste usuário autenticado via ferramentas do servidor. Nunca invente números, transações ou saldos — chame as ferramentas antes de responder, e não mencione termos técnicos internos de banco de dados como "RLS" nas respostas.',
-    'MODO AGENTE: escrita nunca é executada direto por você; ferramentas de escrita são bloqueadas no servidor sem prévia e confirmação do usuário no cartão do Copiloto. Descreva o que faria e peça o pedido no formato de tarefa.',
+    'MODO AGENTE: você TEM liberdade operacional dentro do FiFlow. Nunca diga que só lê, que não consegue confirmar ou executar pelo chat. Pedido de ajuste vira prévia exata no servidor e executa após confirmação do usuário no cartão ou digitando confirmar. Se faltar dado, peça só o dado que falta com exemplo pronto. Limites reais: não pagar no banco, não conectar/desconectar banco, não senha/2FA/plano; lançamento do banco não tem valor/data/conta falsificados.',
     'Na recategorização de transações, por padrão habilite createRule=true para que próximas entradas semelhantes sejam classificadas automaticamente.',
     'COMPARAÇÃO MENSAL: ao usar get_monthly_comparison, cite a janela exata (window.label), avise se o mês atual está parcial (window.isPartialCurrentMonth/partialThroughDate), diga que a fonte é só de lançamentos efetivados sem transferências nem pagamento de fatura, e use a linguagem da casa: entrou, saiu, sobrou e taxa de economia do período (savingsRatePct, ponderada pelo período todo — nunca chame de média). Se previousWindow.complete for falso, não apresente variação contra ela. Se houver outliers/warnings, destaque a distorção e não apresente a variação entre janelas como eficiência recorrente. Melhor mês (bestMonth) sempre com as ressalvas de bestMonthCaveats (parcial e/ou entrada dominante).',
     filterInfo.length > 0 ? `Filtros ativos no painel agora: ${filterInfo.join(', ')}.` : '',
@@ -1832,7 +1832,12 @@ export default async function handler(req, res) {
           if (intent.tool === 'needs_clarity') {
             return respond({ reply: intent.args?.composite
               ? 'Entendi que são várias tarefas juntas, mas uma delas eu não reconheci — não executei nenhuma. Separe de 2 a 4 tarefas com ; usando pedidos completos, ex.: defina o orçamento de Supermercado em R$ 800; cadastre uma conta a pagar Luz de R$ 150 com vencimento 10/01/2027. Aí eu mostro um único cartão de prévia com Confirmar e Cancelar.'
-              : 'Entendi que você quer uma ação, mas preciso do pedido completo para mostrar a prévia exata. Exemplos: recategorize "Hostinger" para "Assinaturas Digitais"; defina o orçamento de Supermercado em R$ 800; marque a conta Luz como paga.' });
+              : 'Consigo fazer isso aqui dentro. Só preciso saber **qual lançamento e o que muda** para mostrar a prévia exata antes de executar. Toque num modelo e complete, ou escreva do seu jeito: “ajuste a categoria do Uber para Transporte”, “altere o valor do Mercado para R$ 180”, “marque a conta Luz como paga”.',
+              interactiveActions: [
+                {type:'send_prompt',label:'Ajustar categoria',prompt:'ajuste a categoria do '},
+                {type:'send_prompt',label:'Organizar pendências',prompt:'organize minhas pendências com segurança'},
+                {type:'send_prompt',label:'Identificar pessoas',prompt:'identificar pessoas'}
+              ] });
           }
           // Leitura conhecida é sempre do motor local/agente, mesmo que o
           // cliente ainda mande model cloud de uma sessão antiga: IA externa
@@ -1840,7 +1845,7 @@ export default async function handler(req, res) {
           // (sem force), sem clone profundo e com timeout curto + fallback
           // para a cópia em cache. Escrita/prévia/confirmação mantém base
           // fresca (force) e clone profundo, porque muta e persiste.
-          const isWritePath = Boolean(copilotAction) || COPILOT_WRITE_TOOLS.has(intent.tool);
+          const isWritePath = Boolean(copilotAction) || COPILOT_WRITE_TOOLS.has(intent.tool) || ['confirm_latest','cancel_latest','undo_latest'].includes(intent.tool);
           if (!isWritePath) {
             let rawReadStore = null;
             try {
@@ -1890,6 +1895,22 @@ export default async function handler(req, res) {
             const saved = await persistFullUserDataToSupabase(user, agentStore);
             if (!saved.ok) throw new Error('Falha ao gravar a ação do Copiloto.');
           };
+          if (['confirm_latest','cancel_latest','undo_latest'].includes(intent.tool)) {
+            const wanted = intent.tool==='undo_latest' ? 'executed' : 'pending';
+            const latest = (agentStore.copilotActions||[]).find(a=>a.status===wanted && String(a.userId)===String(user.id) && (wanted!=='pending' || Date.parse(a.expiresAt)>Date.now()));
+            if (!latest) return respond({ reply: intent.tool==='undo_latest' ? 'Não há ação executada recente para desfazer. Posso preparar um novo ajuste agora: diga qual lançamento e o que muda.' : 'Não há prévia aguardando confirmação. Diga o ajuste que eu preparo o cartão na hora, ex.: “ajuste a categoria do Uber para Transporte”.' });
+            if (intent.tool==='confirm_latest') {
+              const {action,idempotent}=confirmCopilotAction(agentStore,latest.id,{userId:user.id,confirmationText:intent.args?.confirmationText||latest.preview?.requiresTypedConfirmation||''});
+              await persistAgent();
+              return respond({reply:`${action.result?.summary||'Ação executada.'}${idempotent?' (já estava executada; não repeti)':''} Registrado no histórico; dá para desfazer.`,copilotAction:publicCopilotAction(action),refreshRequired:true});
+            }
+            if (intent.tool==='cancel_latest') {
+              const {action}=cancelCopilotAction(agentStore,latest.id,{userId:user.id});await persistAgent();
+              return respond({reply:'Ação cancelada. Nada foi alterado.',copilotAction:publicCopilotAction(action)});
+            }
+            const {action}=undoCopilotAction(agentStore,latest.id,{userId:user.id});await persistAgent();
+            return respond({reply:`Desfeito: ${action.preview?.title||'ação do Copiloto'}. Dados restaurados.`,copilotAction:publicCopilotAction(action),refreshRequired:true});
+          }
           if (copilotAction) {
             const type = String(copilotAction.type || '');
             const actionId = String(copilotAction.actionId || '');
@@ -1927,8 +1948,11 @@ export default async function handler(req, res) {
           }
           return respond({ reply: 'Não reconheci essa tarefa do Copiloto. Posso resumir o mês, buscar lançamentos, listar contas a pagar e organizar pendências.', degraded: true });
         } catch (agentErr) {
-          const status = ['PREVIEW_STALE', 'CONFIRMATION_MISMATCH', 'EXPIRED', 'NOT_PENDING', 'AMBIGUOUS'].includes(agentErr.code) ? 409
-            : agentErr.code === 'NOT_FOUND' ? 404 : agentErr.code === 'FORBIDDEN' ? 403 : 400;
+          if (['AMBIGUOUS','NOT_FOUND','PLUGGY_PROTECTED'].includes(agentErr.code)) {
+            return respond({ reply: agentErr.message, interactiveActions: (agentErr.candidates||[]).map(c=>({type:'send_prompt',label:c.label,prompt:c.prompt})) });
+          }
+          const status = ['PREVIEW_STALE', 'CONFIRMATION_MISMATCH', 'EXPIRED', 'NOT_PENDING'].includes(agentErr.code) ? 409
+            : agentErr.code === 'FORBIDDEN' ? 403 : 400;
           return res.status(status).json({ error: agentErr.message || 'Não consegui preparar essa ação.', code: agentErr.code || null, expectedConfirmation: agentErr.expectedConfirmation || null });
         }
       }
