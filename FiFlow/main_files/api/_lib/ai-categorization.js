@@ -5,6 +5,11 @@
 // pessoa, conta, saldo ou descrição bruta completa.
 import engine from '../../assets/js/fiflow-categorization-engine.js';
 import safeOps from '../../assets/js/fiflow-safe-operations.js';
+import { localSimilaritySuggestion } from './waterfall-metrics.js';
+
+export const LOCAL_SIMILARITY_VERSION = 'local-trigram-v1';
+const LOCAL_SIMILARITY_THRESHOLD = 0.45;
+const LOCAL_SIMILARITY_MAX_CONFIDENCE = 0.84; // sugestão apenas, nunca aplicar
 
 export const AI_CATEGORIZATION_VERSION = 'ai-cat-v3-structural-shadow';
 // Luna em sombra até ser medida no golden: sugestão revisável, nunca balde
@@ -121,6 +126,76 @@ export function buildMerchantResidue(store) {
     personQueue: all.filter((g) => g.person && !g.structural),
     structuralQueue: all.filter((g) => g.structural)
   };
+}
+
+/**
+ * Camada 2 produtiva — similaridade local (trigramas) como SUGESTÃO.
+ * Corpus = decisões manuais/regra do próprio usuário nesta store (a store é
+ * sempre de um único user_id; nenhum corpus de outro usuário é lido).
+ * Grupo com a mesma merchantKey|direção do corpus é fora: ele já é resolvido
+ * pelo histórico determinístico. Pessoa/estrutural nunca entram.
+ */
+export function buildLocalSimilarityCorpus(store) {
+  const owner = String(store?.userId || store?.user_id || 'store-owner');
+  const groups = new Map();
+  for (const tx of store?.transactions || []) {
+    if (!tx || tx.deletedAt || tx.isDemo) continue;
+    const src = String(tx.categoryLayer || tx.categorySource || '').toLowerCase();
+    if (!(tx.userEditedCat || src === 'manual' || src === 'rule' || tx.ruleAppliedId)) continue;
+    const pair = taxonomyPair(tx.cat);
+    if (!pair || GENERIC.has(pair.subcategory)) continue;
+    const normalized = engine.normalizeDescription(tx.description || '');
+    const merchantKey = tx.merchantKey || normalized.merchantKey;
+    if (!merchantKey) continue;
+    const direction = directionOf(tx);
+    const key = `${merchantKey}|${direction}`;
+    if (!groups.has(key)) groups.set(key, { merchantKey, direction, labels: {}, count: 0, displayName: sanitizeMerchantName(normalized.displayName || normalized.clean) });
+    const g = groups.get(key);
+    g.labels[pair.subcategory] = (g.labels[pair.subcategory] || 0) + 1;
+    g.count += 1;
+  }
+  const corpus = [];
+  for (const g of groups.values()) {
+    const [subcategory, votes] = Object.entries(g.labels).sort((a, b) => b[1] - a[1])[0] || [];
+    if (!subcategory || votes / g.count < 0.6) continue;
+    const pair = taxonomyPair(subcategory);
+    if (!pair) continue;
+    corpus.push({
+      user_id: owner, merchantKey: g.merchantKey, direction: g.direction,
+      merchant_norm: g.displayName || g.merchantKey,
+      category: pair.category, subcategory: pair.subcategory, validatedCount: g.count
+    });
+  }
+  return corpus;
+}
+
+export function buildLocalSimilaritySuggestions(store, groups = null) {
+  const owner = String(store?.userId || store?.user_id || 'store-owner');
+  const residue = groups || buildMerchantResidue(store).aiCandidates;
+  const corpus = buildLocalSimilarityCorpus(store);
+  const corpusKeys = new Set(corpus.map((c) => `${c.merchantKey}|${c.direction}`));
+  const out = new Map();
+  for (const g of residue) {
+    if (!g || g.person || g.structural) continue;
+    const key = suggestionKey(g.merchantKey, g.direction);
+    if (corpusKeys.has(key)) continue;
+    const directional = corpus.filter((c) => c.direction === g.direction);
+    const s = localSimilaritySuggestion(g.displayName || g.merchantKey, directional, { userId: owner, threshold: LOCAL_SIMILARITY_THRESHOLD });
+    if (s.abstained || !s.subcategory) continue;
+    const pair = taxonomyPair(s.subcategory);
+    if (!pair || GENERIC.has(pair.subcategory) || AI_STRUCTURAL_TARGETS.has(pair.subcategory)) continue;
+    if (g.direction === 'inflow' && pair.category !== 'Receitas' && pair.category !== 'Financeiro') continue;
+    if (g.direction === 'outflow' && pair.category === 'Receitas') continue;
+    out.set(key, {
+      ...pair,
+      confidence: Math.min(LOCAL_SIMILARITY_MAX_CONFIDENCE, Number(s.confidence) || 0),
+      source: 'ml', shadow: true, localSimilarity: true,
+      justification: s.reason,
+      model: LOCAL_SIMILARITY_VERSION, version: AI_CATEGORIZATION_VERSION,
+      taxonomyVersion: TAXONOMY_VERSION, promptVersion: null
+    });
+  }
+  return out;
 }
 
 export function cacheKey(group) { return `${TAXONOMY_VERSION}|${group.merchantKey}|${group.direction}`; }
@@ -243,10 +318,13 @@ export function rememberAiSuggestions(store, groups, suggestions, now = new Date
 // oportunista (Copiloto/próximo ciclo) e nunca trava a importação.
 export function enqueueAiCategorization(store, now = new Date().toISOString()) {
   const { aiCandidates, personQueue, structuralQueue, stats } = buildMerchantResidue(store);
+  const local = buildLocalSimilaritySuggestions(store, aiCandidates);
   const { missing } = cachedSuggestions(store, aiCandidates);
+  const pendingLuna = missing.filter((g) => !local.has(suggestionKey(g.merchantKey, g.direction)));
   store.aiCategorizationQueue = {
-    version: AI_CATEGORIZATION_VERSION, status: missing.length ? 'pending' : 'done',
-    enqueuedAt: now, merchantKeys: missing.map((g) => suggestionKey(g.merchantKey, g.direction)), shadow: AI_SHADOW_MODE,
+    version: AI_CATEGORIZATION_VERSION, status: pendingLuna.length ? 'pending' : 'done',
+    enqueuedAt: now, merchantKeys: pendingLuna.map((g) => suggestionKey(g.merchantKey, g.direction)), shadow: AI_SHADOW_MODE,
+    localSimilarityResolvedGroups: local.size, localSimilarityModel: LOCAL_SIMILARITY_VERSION,
     candidateGroups: aiCandidates.length, candidateTx: stats.residueTx,
     personQueueGroups: personQueue.length, personQueueTx: stats.personQueueTx,
     structuralQueueGroups: structuralQueue.length, structuralQueueTx: stats.structuralQueueTx,
@@ -258,17 +336,22 @@ export function enqueueAiCategorization(store, now = new Date().toISOString()) {
 
 export async function processAiCategorizationQueue(store, options = {}) {
   const { aiCandidates, structuralQueue } = buildMerchantResidue(store);
+  // Camada 2 local primeiro: grupo resolvido por similaridade validada do
+  // próprio usuário não consome chamada externa. Sempre sugestão sombra.
+  const local = buildLocalSimilaritySuggestions(store, aiCandidates);
   const { suggestions: cached, missing } = cachedSuggestions(store, aiCandidates);
+  const lunaMissing = missing.filter((g) => !local.has(suggestionKey(g.merchantKey, g.direction)));
   let fresh = { suggestions: new Map(), abstained: [], calls: 0 };
-  if (missing.length) {
-    fresh = await classifyMerchantsWithLuna(missing, options);
-    rememberAiSuggestions(store, missing, fresh.suggestions, options.now);
+  if (lunaMissing.length) {
+    fresh = await classifyMerchantsWithLuna(lunaMissing, options);
+    rememberAiSuggestions(store, lunaMissing, fresh.suggestions, options.now);
   }
-  const suggestions = new Map([...cached, ...fresh.suggestions]);
+  const suggestions = new Map([...local, ...cached, ...fresh.suggestions]);
   store.aiCategorizationQueue = {
     ...(store.aiCategorizationQueue || {}),
-    status: fresh.skipped === 'sem_chave' ? 'pending_no_key' : 'done',
+    status: fresh.skipped === 'sem_chave' && lunaMissing.length ? 'pending_no_key' : 'done',
     shadow: AI_SHADOW_MODE, model: fresh.model || null, promptVersion: AI_PROMPT_VERSION,
+    localSimilarityResolvedGroups: local.size, localSimilarityModel: LOCAL_SIMILARITY_VERSION,
     processedAt: options.now || new Date().toISOString(),
     resolvedGroups: suggestions.size, abstainedGroups: fresh.abstained.length, lunaCalls: fresh.calls,
     structuralQueueGroups: structuralQueue.length,
@@ -276,6 +359,7 @@ export async function processAiCategorizationQueue(store, options = {}) {
   };
   return { suggestions, abstained: fresh.abstained, structural: fresh.structural || [],
     calls: fresh.calls, candidateGroups: aiCandidates.length,
+    localSimilarityResolvedGroups: local.size, localSimilarityModel: LOCAL_SIMILARITY_VERSION,
     structuralQueueGroups: structuralQueue.length,
     structuralQueueTx: structuralQueue.reduce((sum, g) => sum + g.count, 0) };
 }
@@ -321,6 +405,63 @@ export function buildHistoricalPreview(store, suggestions = new Map(), options =
 
 // Golden set: rótulo = maioria manual/regra por merchantKey; avaliação sem
 // usar regra/histórico do próprio grupo (sem vazamento).
+function wilsonInterval(successes, total, z = 1.96) {
+  if (!total) return { lower: 0, upper: 0 };
+  const p = successes / total;
+  const den = 1 + (z * z) / total;
+  const centre = p + (z * z) / (2 * total);
+  const margin = z * Math.sqrt((p * (1 - p) + (z * z) / (4 * total)) / total);
+  return { lower: Math.max(0, (centre - margin) / den), upper: Math.min(1, (centre + margin) / den) };
+}
+
+/**
+ * Calibração da Luna SOMENTE no split "residue" do golden v2. Sem chamada
+ * se não houver chave: devolve `insufficient` e a Luna permanece em sombra.
+ * Portão de promoção (não aplicado automaticamente por esta função):
+ * precisão >= 0,95 E limite inferior do IC95% de Wilson >= 0,90.
+ */
+export async function evaluateLunaGoldenResidue(store, options = {}) {
+  const golden = buildGoldenV2(store);
+  // Precisão só pode ser medida em grupo comercial rotulado do split de
+  // teste. Grupo sem adjudicação entra na cobertura do resíduo, não inventa
+  // rótulo para a Luna "acertar".
+  const cases = golden.groups.filter((g) => g.split === 'test' && g.label && !g.person && !g.structural);
+  const groups = cases.map((g) => ({
+    merchantKey: g.merchantKey, direction: g.direction, displayName: g.merchantKey,
+    count: g.count, absoluteTotal: g.absoluteTotal, person: false, structural: false
+  }));
+  const result = await classifyMerchantsWithLuna(groups, options);
+  let answered = 0; let correct = 0; const strata = {};
+  const addStratum = (name, ok, wasAnswered) => {
+    strata[name] = strata[name] || { cases: 0, answered: 0, correct: 0 };
+    strata[name].cases += 1; if (wasAnswered) strata[name].answered += 1; if (ok) strata[name].correct += 1;
+  };
+  for (const c of cases) {
+    const s = result.suggestions.get(suggestionKey(c.merchantKey, c.direction));
+    const wasAnswered = Boolean(s);
+    const ok = wasAnswered && s.subcategory === c.label;
+    if (wasAnswered) answered += 1;
+    if (ok) correct += 1;
+    addStratum(`direction:${c.direction}`, ok, wasAnswered);
+    addStratum(`stratum:${c.stratum}`, ok, wasAnswered);
+    addStratum('source:ai', ok, wasAnswered);
+  }
+  const precision = answered ? correct / answered : 0;
+  const ci = wilsonInterval(correct, answered);
+  const gatePassed = answered >= 30 && precision >= 0.95 && ci.lower >= 0.90;
+  return {
+    version: 'luna-golden-residue-v1', split: 'test', shadowOnly: true,
+    cases: cases.length, groups: groups.length, answered, abstained: cases.length - answered,
+    residueGroupsTotal: golden.counts.total, unlabeledResidueGroups: golden.counts.unlabeled,
+    correct, precision, coverage: cases.length ? answered / cases.length : 0,
+    wilson95: ci, strata,
+    model: result.model || null, calls: result.calls, skipped: result.skipped || null,
+    gate: { requiredPrecision: 0.95, requiredWilsonLower: 0.90, minimumAnswered: 30, passed: gatePassed },
+    decision: gatePassed ? 'eligible_for_separate_promotion_approval' : 'insufficient_keep_shadow',
+    note: 'Esta calibração nunca autoaplica nem promove a Luna; promoção exige aprovação separada.'
+  };
+}
+
 export function buildGoldenSet(store) {
   const byKey = new Map();
   for (const tx of store?.transactions || []) {
@@ -486,11 +627,13 @@ export async function buildShadowPreview(store, options = {}) {
   const preview = buildHistoricalPreview(store, processed.suggestions);
   const groups = residue.aiCandidates.map((g) => {
     const s = processed.suggestions.get(suggestionKey(g.merchantKey, g.direction));
+    const suggestion = s ? { category: s.category, subcategory: s.subcategory, confidence: s.confidence, source: s.source, shadow: true } : { abstained: true };
     return {
       merchantKey: g.merchantKey, displayName: g.displayName, direction: g.direction,
       count: g.count, absoluteTotal: g.absoluteTotal, from: g.from,
-      luna: s ? { category: s.category, subcategory: s.subcategory, confidence: s.confidence, source: s.source, shadow: true }
-        : { abstained: true }
+      luna: s?.source === 'ml' ? { abstained: true, resolvedByLocalSimilarity: true } : suggestion,
+      localSimilarity: s?.source === 'ml' ? suggestion : null,
+      suggestion
     };
   });
   return {
@@ -498,6 +641,8 @@ export async function buildShadowPreview(store, options = {}) {
     shadow: true, model: processed.model || null, promptVersion: AI_PROMPT_VERSION,
     version: AI_CATEGORIZATION_VERSION, taxonomyVersion: TAXONOMY_VERSION,
     lunaCalls: processed.calls, skipped: processed.skipped || null,
+    localSimilarityResolvedGroups: processed.localSimilarityResolvedGroups || 0,
+    localSimilarityModel: processed.localSimilarityModel || LOCAL_SIMILARITY_VERSION,
     candidateGroups: residue.aiCandidates.length, candidateTx: residue.stats.residueTx,
     personQueueGroups: residue.personQueue.length, personQueueTx: residue.stats.personQueueTx,
     structuralQueueGroups: residue.structuralQueue.length,
