@@ -106,10 +106,18 @@ export async function purgeOneExpiredStandby(expired, nowIso) {
   return { userId, itemId, accountsRemoved, transactionsRemoved, rawRemoved };
 }
 
-export async function purgeExpiredStandbyConnections(nowIso = new Date().toISOString()) {
-  const res = await supabaseRequest('/bank_connections?select=id,user_id,item_id,metadata&limit=1000');
-  const rows = res.ok ? await res.json() : [];
+export async function purgeExpiredStandbyConnections(nowIso = new Date().toISOString(), opts = {}) {
+  // dryRun: só lista o que SERIA purgado (validação do cron sem apagar nada).
+  // listExpiredFn injetável para teste/E2E sem tocar no banco.
+  let rows;
+  if (typeof opts.listConnectionsFn === 'function') {
+    rows = await opts.listConnectionsFn();
+  } else {
+    const res = await supabaseRequest('/bank_connections?select=id,user_id,item_id,metadata&limit=1000');
+    rows = res.ok ? await res.json() : [];
+  }
   const expired = selectExpiredStandbyConnections(rows || [], nowIso);
+  if (opts.dryRun) return { dryRun: true, expiredCount: expired.length, wouldPurge: expired, results: [] };
   const results = [];
   for (const item of expired) {
     try {
