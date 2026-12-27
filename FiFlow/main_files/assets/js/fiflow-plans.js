@@ -126,6 +126,7 @@
       ledger: []
     },
     referrals: [],
+    billing: { provider: 'asaas', status: 'none', plan: null, cycle: null, cancelAtPeriodEnd: false },
     indicators: null,
     simulators: null,
     listeners: []
@@ -193,6 +194,7 @@
       activeOpenFinanceConnections: state.activeOpenFinanceConnections,
       allowances: { ...state.allowances },
       referralWallet: { ...state.referralWallet },
+      billing: { ...state.billing },
       referrals: state.referrals.slice(),
       indicators: state.indicators,
       simulators: state.simulators
@@ -236,6 +238,7 @@
         }
         if (data.allowances) state.allowances = { ...data.allowances };
         if (data.referralWallet) state.referralWallet = { ...data.referralWallet };
+        if (data.billing) state.billing = { ...data.billing };
         if (Array.isArray(data.referrals)) state.referrals = data.referrals.slice();
         emitChange();
       }
@@ -508,10 +511,6 @@
               ? `Cobrança anual de ${brl(cfg.annualTotal)}`
               : 'Cobrança mensal sem fidelidade';
 
-        const checkoutHref =
-          id === 'freemium'
-            ? '#'
-            : `https://www.fiflow.com.br/checkout?plan=${encodeURIComponent(id)}&cycle=${encodeURIComponent(activeBillingCycle)}`;
 
         return `
           <div class="flex flex-col justify-between rounded-2xl border p-5 ${isCurrent ? 'border-success-300 bg-success-50/40 dark:border-success-300 dark:bg-darkblack-500' : 'border-bgray-200 bg-white dark:border-darkblack-400 dark:bg-darkblack-600'}">
@@ -532,10 +531,14 @@
             <div class="mt-5 pt-3">
               ${
                 isCurrent
-                  ? '<button type="button" disabled class="w-full rounded-xl border border-success-300/40 bg-success-50 py-2.5 text-xs font-bold text-success-400 dark:bg-darkblack-600">Plano Ativo</button>'
+                  ? '<button type="button" disabled class="w-full rounded-xl border border-success-300/40 bg-success-50 py-2.5 text-xs font-bold text-success-400 dark:bg-darkblack-600">Plano Ativo</button>' + (state.billing?.provider === 'asaas' && state.billing?.status === 'canceling'
+                      ? '<div class="mt-2 text-center text-[11px] text-bgray-500">Renovação cancelada: ativo até o fim do período pago.</div>'
+                      : state.billing?.provider === 'asaas' && ['active', 'past_due'].includes(state.billing?.status)
+                        ? '<button type="button" data-ff-cancel-billing class="mt-2 w-full rounded-xl border border-bgray-200 py-2 text-[11px] font-semibold text-bgray-500 hover:text-bgray-700 dark:border-darkblack-400">Cancelar renovação</button>'
+                        : '')
                   : id === 'freemium'
                     ? '<span class="block text-center text-[11px] text-bgray-500">Plano base gratuito em nuvem segura</span>'
-                    : `<a href="${esc(checkoutHref)}" target="_blank" rel="noopener noreferrer" class="block w-full rounded-xl bg-success-300 py-2.5 text-center text-xs font-bold text-white hover:bg-success-400 transition-colors">Assinar ${esc(cfg.name)}</a>`
+                    : `<button type="button" data-ff-checkout="${esc(id)}" class="block w-full rounded-xl bg-success-300 py-2.5 text-center text-xs font-bold text-white hover:bg-success-400 transition-colors">Assinar ${esc(cfg.name)}</button>`
               }
             </div>
           </div>
@@ -777,6 +780,59 @@
           renderModalContent(modal);
         };
       });
+      body.querySelectorAll('[data-ff-checkout]').forEach((btn) => {
+        btn.onclick = async () => {
+          const plan = btn.getAttribute('data-ff-checkout');
+          btn.disabled = true;
+          const original = btn.textContent;
+          btn.textContent = 'Gerando cobrança…';
+          try {
+            const resp = await fetch('/api/plans', {
+              method: 'POST',
+              headers: getAuthHeaders(),
+              body: JSON.stringify({ action: 'billing_checkout', plan, billingCycle: activeBillingCycle })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.checkoutUrl) {
+              showToast(data.error || 'Não foi possível gerar a cobrança agora.', 'error');
+              btn.disabled = false;
+              btn.textContent = original;
+              return;
+            }
+            showToast('Cobrança gerada! Conclua o pagamento para ativar o plano.', 'success');
+            window.open(data.checkoutUrl, '_blank', 'noopener');
+          } catch (_) {
+            showToast('Falha de conexão ao gerar a cobrança.', 'error');
+            btn.disabled = false;
+            btn.textContent = original;
+          }
+        };
+      });
+      const cancelBtn = body.querySelector('[data-ff-cancel-billing]');
+      if (cancelBtn) {
+        cancelBtn.onclick = async () => {
+          cancelBtn.disabled = true;
+          try {
+            const resp = await fetch('/api/plans', {
+              method: 'POST',
+              headers: getAuthHeaders(),
+              body: JSON.stringify({ action: 'billing_cancel' })
+            });
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok || !data.success) {
+              showToast(data.error || 'Não foi possível cancelar agora.', 'error');
+              cancelBtn.disabled = false;
+              return;
+            }
+            if (data.billing) state.billing = { ...data.billing };
+            showToast(data.message || 'Renovação cancelada.', 'success');
+            renderModalContent(modal);
+          } catch (_) {
+            showToast('Falha de conexão ao cancelar.', 'error');
+            cancelBtn.disabled = false;
+          }
+        };
+      }
     } else if (activeModalTab === 'referral') {
       body.innerHTML = renderReferralTab();
       const copyBtn = body.querySelector('#ffCopyReferralBtn');
