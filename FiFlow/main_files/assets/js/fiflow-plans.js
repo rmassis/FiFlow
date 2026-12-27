@@ -171,6 +171,25 @@
     return PLAN_CONFIGS[String(planId || '').toLowerCase()] || PLAN_CONFIGS.freemium;
   }
 
+  function isUnlimitedSubscription() {
+    return Boolean(
+      state.subscription?.isUnlimited ||
+      state.subscription?.activeGrant?.isUnlimited ||
+      state.subscription?.source === 'plan_grant:admin_unlimited_lifetime'
+    );
+  }
+
+  function getEffectivePlanConfig(planId) {
+    const cfg = getPlanConfig(planId);
+    if (!isUnlimitedSubscription()) return cfg;
+    return {
+      ...cfg,
+      maxBankConnections: null,
+      maxMonthlyTransactions: null,
+      aiMonthlyQuota: null
+    };
+  }
+
   function emitChange() {
     state.listeners.forEach((fn) => {
       try {
@@ -187,7 +206,7 @@
     return {
       loaded: state.loaded,
       plan,
-      planConfig: getPlanConfig(plan),
+      planConfig: getEffectivePlanConfig(plan),
       subscription: { ...state.subscription },
       usage: { ...state.usage },
       byok: { ...state.byok },
@@ -252,7 +271,7 @@
 
   function checkFeature(featureKey, context) {
     const planId = getCurrentPlanId();
-    const cfg = getPlanConfig(planId);
+    const cfg = getEffectivePlanConfig(planId);
     const ctx = context || {};
 
     if (featureKey === 'openFinance') {
@@ -271,7 +290,7 @@
         ctx.activeConnections != null ? ctx.activeConnections : state.activeOpenFinanceConnections
       );
       const isReauth = Boolean(ctx.existingItemId);
-      if (!isReauth && activeCount >= cfg.maxBankConnections) {
+      if (!isReauth && cfg.maxBankConnections !== null && activeCount >= cfg.maxBankConnections) {
         return {
           allowed: false,
           code: 'OPEN_FINANCE_CONNECTION_LIMIT',
@@ -342,7 +361,7 @@
         return { allowed: true, plan: planId, mode: 'byok', limit: null };
       }
       const used = Number(state.usage.aiManagedRequestsCount || 0);
-      if (used >= cfg.aiMonthlyQuota) {
+      if (cfg.aiMonthlyQuota !== null && used >= cfg.aiMonthlyQuota) {
         return {
           allowed: false,
           code: 'AI_MONTHLY_QUOTA_REACHED',
@@ -467,9 +486,9 @@
   function renderPlanTab() {
     const currentId = getCurrentPlanId();
     const usedOfx = Number(state.usage.ofxImportedCount || 0);
-    const ofxCap = getPlanConfig(currentId).maxMonthlyTransactions;
-    const bankCap = getPlanConfig(currentId).maxBankConnections;
-    const aiCap = getPlanConfig(currentId).aiMonthlyQuota;
+    const ofxCap = getEffectivePlanConfig(currentId).maxMonthlyTransactions;
+    const bankCap = getEffectivePlanConfig(currentId).maxBankConnections;
+    const aiCap = getEffectivePlanConfig(currentId).aiMonthlyQuota;
     const usedAi = Number(state.usage.aiManagedRequestsCount || 0);
 
     const blockedHtml = activeBlockedContext?.reason
@@ -484,8 +503,8 @@
         <div class="text-xs text-bgray-600 dark:text-bgray-300">
           <span class="font-semibold text-bgray-900 dark:text-white">Uso no ciclo atual:</span>
           OFX/CSV ${usedOfx}${ofxCap === null ? ' (ilimitado)' : `/${ofxCap}`} •
-          Open Finance ${state.activeOpenFinanceConnections}/${bankCap} •
-          IA ${state.byok?.active ? 'BYOK ilimitado' : `${usedAi}/${aiCap}`}
+          Open Finance ${state.activeOpenFinanceConnections}${bankCap === null ? ' (ilimitado)' : `/${bankCap}`} •
+          IA ${state.byok?.active ? 'BYOK ilimitado' : aiCap === null ? `${usedAi} (ilimitado)` : `${usedAi}/${aiCap}`}
         </div>
         <div class="inline-flex rounded-lg bg-white p-1 shadow-sm dark:bg-darkblack-600">
           <button type="button" data-ff-cycle="monthly" class="rounded-md px-3 py-1.5 text-xs font-semibold ${activeBillingCycle === 'monthly' ? 'bg-success-300 text-white' : 'text-bgray-600 dark:text-bgray-300'}">Mensal</button>
@@ -624,7 +643,7 @@
   }
 
   function renderByokTab() {
-    const cfg = getPlanConfig(getCurrentPlanId());
+    const cfg = getEffectivePlanConfig(getCurrentPlanId());
     const b = state.byok || {};
     if (!cfg.byokEnabled) {
       return `
@@ -639,7 +658,7 @@
     return `
       <form id="ffByokForm" class="space-y-4">
         <div class="rounded-xl bg-bgray-100 p-4 text-xs text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-200">
-          Configure sua própria chave de API para ignorar o teto mensal da IA gerenciada (${Number(state.usage.aiManagedRequestsCount || 0)}/${cfg.aiMonthlyQuota} usadas no mês).
+          Configure sua própria chave de API para ignorar o teto mensal da IA gerenciada (${Number(state.usage.aiManagedRequestsCount || 0)}${cfg.aiMonthlyQuota === null ? ' usadas no mês; IA gerenciada ilimitada nesta concessão' : `/${cfg.aiMonthlyQuota} usadas no mês`}).
           ${b.hasKey ? `<div class="mt-1 font-semibold text-success-400">Chave atual salva: ${esc(b.maskedKey || '••••••••')} (${esc(b.provider)} / ${esc(b.model)})</div>` : ''}
         </div>
         <label class="flex items-center gap-2 text-sm font-semibold text-bgray-900 dark:text-white">

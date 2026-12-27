@@ -7,6 +7,25 @@ import { sanitizeByokConfigForClient, validateByokBaseUrl } from './security-gat
 const ENTITLEMENTS_CACHE_TTL_MS = 30 * 1000;
 const entitlementsCache = new Map();
 const PLAN_RANK = Object.freeze({ freemium: 0, premium: 1, pro: 2 });
+const UNLIMITED_GRANT_TYPES = new Set(['admin_unlimited_lifetime']);
+
+export function isUnlimitedGrant(grant) {
+  return Boolean(
+    grant &&
+    !grant.revoked_at &&
+    !grant.expires_at &&
+    UNLIMITED_GRANT_TYPES.has(String(grant.grant_type || '').toLowerCase())
+  );
+}
+
+export function getUnlimitedLimits() {
+  return {
+    maxBankConnections: null,
+    maxMonthlyImportedTransactions: null,
+    aiMonthlyQuota: null,
+    byokEnabled: true
+  };
+}
 
 function setNonEnumerableProp(target, key, value) {
   if (!target || typeof target !== 'object') return;
@@ -37,6 +56,8 @@ function pickBestActiveGrant(grants = [], nowMs = Date.now()) {
     const aLife = a.expires_at ? 0 : 1;
     const bLife = b.expires_at ? 0 : 1;
     if (bLife !== aLife) return bLife - aLife;
+    const unlimitedDiff = Number(isUnlimitedGrant(b)) - Number(isUnlimitedGrant(a));
+    if (unlimitedDiff !== 0) return unlimitedDiff;
     return (Date.parse(b.expires_at || 0) || 0) - (Date.parse(a.expires_at || 0) || 0);
   });
   return active[0];
@@ -223,6 +244,7 @@ export function resolveEffectiveSubscription(store = {}, userId = null, now = ne
     const endMs = grant.expires_at ? Date.parse(grant.expires_at) : null;
     const isActiveWindow = (!Number.isFinite(startMs) || startMs <= nowMs) && (endMs === null || (Number.isFinite(endMs) && endMs > nowMs));
     if ((grantPlan === 'premium' || grantPlan === 'pro') && isActiveWindow) {
+      const unlimited = isUnlimitedGrant(grant);
       return {
         plan: grantPlan,
         effectivePlan: grantPlan,
@@ -232,11 +254,14 @@ export function resolveEffectiveSubscription(store = {}, userId = null, now = ne
         currentPeriodStart: grant.starts_at || null,
         currentPeriodEnd: grant.expires_at || null,
         isLifetime: !grant.expires_at,
+        isUnlimited: unlimited,
+        limitsOverride: unlimited ? getUnlimitedLimits() : null,
         expiredFallback: false,
         activeGrant: {
           id: grant.id || null,
           grantType: grant.grant_type || 'grant',
           expiresAt: grant.expires_at || null,
+          isUnlimited: unlimited,
           reason: grant.reason || null
         }
       };
@@ -443,6 +468,18 @@ export function checkOpenFinanceConnectionAllowance(store = {}, userId = null, a
   const sub = resolveEffectiveSubscription(store, userId, now);
   const cfg = getPlanConfig(sub.effectivePlan);
   const current = Math.max(0, Number(activeConnectionsCount) || 0);
+  if (sub.isUnlimited) {
+    return {
+      allowed: true,
+      plan: cfg.id,
+      limit: null,
+      activeCount: current,
+      remaining: null,
+      requiredPlan: null,
+      code: 'OK_ADMIN_UNLIMITED',
+      reason: null
+    };
+  }
   const limit = cfg.limits.maxBankConnections;
 
   if (!cfg.features.hasOpenFinance || limit <= 0) {
@@ -507,6 +544,21 @@ export function checkAiRequestAllowance(store = {}, userId = null, now = new Dat
       remaining: null,
       requiredPlan: null,
       code: 'OK_BYOK'
+    };
+  }
+
+  if (sub.isUnlimited) {
+    return {
+      allowed: true,
+      plan: cfg.id,
+      bypassedByByok: false,
+      bypassedByAdminGrant: true,
+      quota: null,
+      used: usage.aiManagedRequestsCount,
+      byokUsed: usage.aiByokRequestsCount,
+      remaining: null,
+      requiredPlan: null,
+      code: 'OK_ADMIN_UNLIMITED'
     };
   }
 
