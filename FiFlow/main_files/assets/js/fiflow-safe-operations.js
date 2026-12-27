@@ -92,18 +92,21 @@
     const canonical = `tx:${txs.length}\n${txs.join('\n')}\nrules:${rules.length}\n${rules.join('\n')}`;
     return `bf-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
   }
-  // Digest da PRÉVIA (não só da base): amarra itens/destinos/fontes exatos
-  // que o usuário aprovou. Base igual com prévia diferente (sugestão nova,
-  // regra nova) gera digest diferente e a confirmação antiga não vale.
+  // Digest da CONSEQUÊNCIA aprovada: só os itens do balde aplicar, com
+  // origem/destino/fonte/valor/data/descrição exatos. Sugestões em sombra
+  // NÃO entram: não são aplicadas, e a fonte delas muda ao persistir o
+  // cache (ai -> ai-cache), o que recusava execução com prévia idêntica.
+  // Base inteira também não entra: sync enriquece metadados derivados
+  // (merchantKey/subcategoria/confiança/status) fora do lote entre prévia
+  // e confirmação. Item aprovado mudou/entrou/saiu => digest muda e a
+  // confirmação antiga é recusada; mudança fora do lote não altera a
+  // consequência que o usuário aprovou.
   function previewDigest(preview) {
     const line = (i) => [i.id || '', i.from || '', i.to || '', i.source || '',
       i.confidence ?? '', i.merchantKey || '', i.subcategory || '',
-      i.categoryGroup || '', i.amount ?? '', i.date || ''].join('|');
-    const canonical = [
-      `base:${preview?.baseFingerprint || ''}`,
-      `apply:${(preview?.apply?.items || []).map(line).sort().join('\n')}`,
-      `suggest:${(preview?.suggestions?.items || []).map(line).sort().join('\n')}`
-    ].join('\n');
+      i.categoryGroup || '', i.amount ?? '', i.date || '',
+      i.description || '', i.accountId || ''].join('|');
+    const canonical = `apply:${(preview?.apply?.items || []).map(line).sort().join('\n')}`;
     return `pd-${fnv1a(canonical, 0x811c9dc5)}${fnv1a(canonical, 0x01000193)}`;
   }
   function assertFreshPreview(store, options) {
@@ -541,15 +544,24 @@
         preview: null, message: 'Prévia já aplicada; nada foi reaplicado.'
       };
     }
-    assertFreshPreview(store, options);
     const now = options.now || new Date().toISOString();
     const preview = buildRecategorizationPreview(store, { ...options, now });
-    if (options.previewDigest && String(options.previewDigest) !== preview.previewDigest) {
-      const err = new Error('A prévia mudou desde a aprovação (digest diferente). Nada foi aplicado. Reabra a prévia e confirme de novo.');
-      err.code = 'PREVIEW_STALE'; err.previewDigest = preview.previewDigest; err.preview = preview;
-      throw err;
-    }
     const suggestionIds = new Set((options.suggestionIds || []).map(String));
+    if (options.previewDigest) {
+      // Digest presente: a consequência aprovada é revalidada item a item
+      // na base fresca. Idêntica => executa mesmo se metadado fora do lote
+      // mudou; diferente => recusa. Sugestão selecionada não está no
+      // digest, então seleção explícita continua exigindo base idêntica.
+      if (String(options.previewDigest) !== preview.previewDigest) {
+        const err = new Error('A prévia mudou desde a aprovação (digest diferente). Nada foi aplicado. Reabra a prévia e confirme de novo.');
+        err.code = 'PREVIEW_STALE'; err.previewDigest = preview.previewDigest; err.preview = preview;
+        throw err;
+      }
+      if (suggestionIds.size) assertFreshPreview(store, options);
+    } else {
+      // Legado sem digest: fingerprint da base inteira continua obrigatório.
+      assertFreshPreview(store, options);
+    }
     const selectedSuggestions = preview.suggestions.items.filter((i) => suggestionIds.has(String(i.id)));
     const toApply = [...preview.apply.items, ...selectedSuggestions];
 

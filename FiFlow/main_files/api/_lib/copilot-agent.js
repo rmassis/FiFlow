@@ -674,7 +674,11 @@ function relevantSlice(store, tool, args) {
   }
   if (tool === 'create_transaction') return (store.transactions || []).length;
   if (tool === 'create_goal') return (store.savingsGoals || []).map((g) => g.name);
-  if (tool === 'organize_safe_batch') return [safeOps.baseFingerprint(store)];
+  // Organizar: o vínculo é o digest da consequência aprovada (itens
+  // aplicar idênticos), não a base inteira — metadado derivado fora do
+  // lote muda no sync/cache entre prévia e confirmação e gerava falso
+  // "dados mudaram" com prévia idêntica.
+  if (tool === 'organize_safe_batch') return [args.previewDigest || ''];
   if (tool === 'remember_preference' || tool === 'forget_preference') return (store.copilotPreferences||[]).map(x=>[x.id,x.text]);
   if (tool === 'composite_action') return (args.steps||[]).map(st=>[st.tool, relevantSlice(store, st.tool, st.args||{})]);
   if (['update_transaction','duplicate_transaction','split_transaction','restore_transaction'].includes(tool)) {
@@ -847,9 +851,18 @@ export function buildCopilotPreview(store, tool, args = {}) {
   }
 
   const requiresTyped = tool === 'delete_bill' || tool === 'delete_goal' || tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || tool === 'composite_action' || (tool === 'recategorize_pattern' && count > 1);
+  // baseFingerprint da base inteira fica fora do hash do organizar (e de
+  // composta que o contenha): quem amarra é o previewDigest dos itens.
+  const fingerprintArgs = (t, a) => {
+    if (t === 'organize_safe_batch') return { previewDigest: a.previewDigest || '' };
+    if (t === 'composite_action') {
+      return { steps: (a.steps || []).map((st) => ({ tool: st.tool, args: fingerprintArgs(st.tool, st.args || {}) })) };
+    }
+    return a;
+  };
   return {
     tool, args: clean, title, before, after, count, total, sample,
-    fingerprint: hashCanonical({ tool, args: clean, slice: relevantSlice(store, tool, clean) }),
+    fingerprint: hashCanonical({ tool, args: fingerprintArgs(tool, clean), slice: relevantSlice(store, tool, clean) }),
     requiresTypedConfirmation: requiresTyped ? `CONFIRMAR ${count}` : null
   };
 }
