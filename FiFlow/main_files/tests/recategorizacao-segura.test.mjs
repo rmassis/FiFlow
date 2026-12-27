@@ -19,7 +19,7 @@ function makeStore() {
     userRules: [],
     transactions: [
       // Pluggy, categoria genérica, motor sabe específica (Farmácia ≥0,85)
-      { id: 'tx-of-1', pluggyTransactionId: 'p1', openFinance: true, hash: 'of-p1', accountId: 'acc-bank', date: '2026-01-01', period: '2026-01', description: 'DROGARIA SAO PAULO', amount: -50, cat: 'Outros', categorySource: 'auto', status: 'Liquidado' },
+      { id: 'tx-of-1', pluggyTransactionId: 'p1', openFinance: true, hash: 'of-p1', accountId: 'acc-bank', date: '2026-01-01', period: '2026-01', description: 'DROGASIL', amount: -50, cat: 'Outros', categorySource: 'auto', status: 'Liquidado' },
       // Pluggy com categoria MANUAL (tipo "177 manuais"): preservado e protegido
       { id: 'tx-of-2', pluggyTransactionId: 'p2', openFinance: true, hash: 'of-p2', accountId: 'acc-bank', date: '2026-01-02', period: '2026-01', description: 'UBER TRIP', amount: -30, cat: 'Uber / 99 / Táxi', userEditedCat: true, categorySource: 'manual', status: 'Liquidado' },
       // Criada manualmente, específica aplicável
@@ -49,15 +49,17 @@ test('prévia recontada: total, manual preservada, perguntas, específicas vs su
   assert.equal(p.preservedManualCategory.count, 2);
   assert.ok(p.identificationQuestions.count >= 1, 'pessoa física vira pergunta');
   const applyIds = p.apply.items.map((i) => i.id);
-  assert.ok(applyIds.includes('tx-of-1') && applyIds.includes('tx-manual-1'));
+  // Gate P0: dicionário aplica; keyword solo (Padaria) é só sugestão.
+  assert.ok(applyIds.includes('tx-of-1') && !applyIds.includes('tx-manual-1'));
+  assert.ok(p.suggestions.items.some((i) => i.id === 'tx-manual-1'));
   assert.ok(!applyIds.includes('tx-of-2'), 'categoria manual nunca recategoriza');
   assert.ok(p.apply.items.every((i) => i.confidence >= 0.85 && S.isSpecificCategory(i.to)));
-  assert.ok(p.suggestions.items.every((i) => i.confidence >= 0.55 && i.confidence < 0.85));
+  assert.ok(p.suggestions.items.every((i) => i.confidence >= 0.55));
   assert.ok(p.suggestions.items.some((i) => i.id === 'tx-manual-2'));
   assert.ok(p.apply.byFromTo.length >= 1);
   assert.equal(p.confirmationText, `APLICAR ${p.apply.count}`);
-  const accounted = p.preservedManualCategory.count + p.identificationQuestions.count +
-    p.unchanged.count + p.apply.count + p.suggestions.count;
+  const accounted = p.preservedManualCategory.count + p.preservedRuleCategory.count +
+    p.identificationQuestions.count + p.unchanged.count + p.apply.count + p.suggestions.count;
   assert.equal(accounted, p.totalAnalyzed, 'recontagem fecha');
 });
 
@@ -182,7 +184,7 @@ test('sync/dedupe/reconcile não ressuscita manual soft-deletado nem apaga Plugg
   // Manual soft-deletado duplicando um Pluggy (mesma conta/data/valor/descrição)
   store.transactions.push({
     id: 'tx-manual-dup', accountId: 'acc-bank', date: '2026-01-01', period: '2026-01',
-    description: 'DROGARIA SAO PAULO', amount: -50, cat: 'Farmácia', status: 'efetivado'
+    description: 'DROGASIL', amount: -50, cat: 'Farmácia', status: 'efetivado'
   });
   S.softDeleteByBuckets(store, {
     buckets: ['manual_definite'], transactionIds: ['tx-manual-dup'],

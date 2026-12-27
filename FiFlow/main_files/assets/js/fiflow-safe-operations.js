@@ -17,6 +17,19 @@
   const GENERIC_CATEGORIES = new Set(['Serviços', 'Outros', 'Outros Recebimentos', 'Excepcional']);
   const APPLY_THRESHOLD = 0.85;
   const SUGGEST_THRESHOLD = 0.55;
+  // Gates P0 (27/12/2026): só fonte validada entra no balde aplicar da
+  // recategorização em massa. Keyword solo (precisão medida 71,9%) e IA/Luna
+  // em sombra (ainda não medida no golden) são SEMPRE sugestão revisável,
+  // qualquer que seja a confiança autorrelatada.
+  const APPLY_SOURCES = new Set(['rule', 'history', 'dictionary']);
+  const SHADOW_SOURCES = new Set(['keyword', 'ai', 'ai-cache', 'ai-shadow']);
+  // Natureza estrutural nunca muda em massa: virar transferência/fatura/
+  // investimento mudaria totais e exclusões, não só a categoria.
+  const STRUCTURAL_TARGETS = new Set([
+    'Pagamento de Fatura', 'Transferência Enviada', 'Transferência Recebida',
+    'PIX Enviado', 'PIX Recebido', 'Mesada / Transferência Familiar',
+    'Investimento / Aplicação'
+  ]);
 
   const BUCKETS = Object.freeze({
     MANUAL: 'manual_definite',
@@ -62,7 +75,11 @@
       hasManualCategory(tx) ? 'manual' : '',
       String(tx?.categorySource || ''), String(tx?.ruleAppliedId || ''),
       tx?.deletedAt ? 'deleted' : '', tx?.isDemo ? 'demo' : '',
-      String(tx?.accountId || tx?.contaId || ''), String(tx?.status || '')
+      String(tx?.accountId || tx?.contaId || ''), String(tx?.status || ''),
+      String(tx?.merchantKey || ''), String(tx?.subcategory || ''),
+      String(tx?.categoryGroup || ''), String(tx?.direction || ''),
+      tx?.userEditedCat ? 'userEditedCat' : '',
+      String(tx?.categoryConfidence ?? ''), tx?.needsIdentification ? 'needsId' : ''
     ].join('|');
   }
   function baseFingerprint(store) {
@@ -245,12 +262,23 @@
       if (hasRuleCategory(tx)) { preservedRule.push(tx); continue; }
       const from = txCategory(tx) || 'Outros';
       const aiMap = options.aiSuggestionsByMerchantKey;
-      const aiRaw = aiMap ? (aiMap.get ? aiMap.get(tx.merchantKey) : aiMap[tx.merchantKey]) : null;
+      const merchantKey = tx.merchantKey ||
+        (engine.normalizeDescription ? engine.normalizeDescription(tx.description || tx.descricao || '').merchantKey : null);
+      const txDirection = tx.direction === 'outflow' ? 'outflow'
+        : (tx.direction === 'inflow' || tx.direction === 'bill_payment') ? 'inflow'
+        : (['credit', 'CREDIT', 'credit_card'].includes(tx.accountType)
+          ? (txAmount(tx) >= 0 ? 'outflow' : 'inflow')
+          : (txAmount(tx) >= 0 ? 'inflow' : 'outflow'));
+      const aiGet = (k) => (aiMap ? (aiMap.get ? aiMap.get(k) : aiMap[k]) : null);
+      const aiRaw = merchantKey
+        ? (aiGet(`${merchantKey}|${txDirection}`) || aiGet(merchantKey))
+        : null;
       const aiSuggestion = aiRaw ? { ...aiRaw, category: aiRaw.subcategory || aiRaw.category } : null;
       const classified = engine.classifyTransaction(tx, { rules, history, aiSuggestion });
       const target = classified.category;
       if (!target || classified.action === 'perguntar_usuario' ||
-          classified.confidence < SUGGEST_THRESHOLD || !isSpecificCategory(target)) {
+          classified.confidence < SUGGEST_THRESHOLD || !isSpecificCategory(target) ||
+          STRUCTURAL_TARGETS.has(target)) {
         // Categoria específica atual sem evidência de troca = inalterado,
         // não pergunta. Pergunta só para genérico/identificar.
         if (isSpecificCategory(from)) unchanged.push(tx); else questions.push(tx);
@@ -275,10 +303,12 @@
         date: txDate(tx),
         accountId: tx.accountId || tx.contaId || null
       };
-      const applyAt = classified.source === 'ai' || classified.source === 'ai-cache'
-        ? (options.aiAutoThreshold ?? 0.90) : APPLY_THRESHOLD;
-      if (classified.confidence >= applyAt) applyChanges.push(item);
-      else suggestions.push(item);
+      item.gate = APPLY_SOURCES.has(classified.source) ? 'validated_source'
+        : SHADOW_SOURCES.has(classified.source) ? 'shadow_suggestion_only'
+        : 'unvalidated_source_suggestion_only';
+      if (APPLY_SOURCES.has(classified.source) && classified.confidence >= APPLY_THRESHOLD) {
+        applyChanges.push(item);
+      } else suggestions.push(item);
     }
 
     const aggregate = (items) => {
@@ -341,6 +371,24 @@
       unchanged: total(unchanged),
       apply: { ...total(applyChanges), byFromTo: aggregate(applyChanges), items: applyChanges },
       suggestions: { ...total(suggestions), byFromTo: aggregate(suggestions), items: suggestions },
+      gates: {
+        applySources: [...APPLY_SOURCES],
+        shadowSources: [...SHADOW_SOURCES],
+        structuralTargetsBlocked: [...STRUCTURAL_TARGETS],
+        aiMode: 'shadow_suggestion_only',
+        keywordSolo: 'suggestion_only'
+      },
+      reconciliation: (() => {
+        const parts = [preservedManual, preservedRule, questions, unchanged, applyChanges, suggestions];
+        const count = parts.reduce((n, a) => n + a.length, 0);
+        const signed = round2(parts.flat().reduce((sum, i) => sum + (i.amount ?? txAmount(i)), 0));
+        const analyzedSigned = round2(txs.reduce((sum, t) => sum + txAmount(t), 0));
+        return {
+          analyzed: txs.length, partsCount: count, countMatches: count === txs.length,
+          analyzedSignedTotal: analyzedSigned, partsSignedTotal: signed,
+          signedMatchesToCent: signed === analyzedSigned
+        };
+      })(),
       confirmationText: `APLICAR ${applyChanges.length}`,
       note: 'Prévia recontada no servidor a partir da store real. Nada foi alterado. ' +
         'Categoria manual é preservada; só categorias específicas entram; ' +
@@ -498,11 +546,9 @@
       if (change.categoryGroup) tx.categoryGroup = change.categoryGroup;
       if (change.subcategory) tx.subcategory = change.subcategory;
       if (change.displayName) tx.merchantDisplayName = change.displayName;
-      const lower = fold(change.to);
-      tx.isTransfer = lower.includes('TRANSFERENCIA') || change.to === 'Pagamento de Fatura' ||
-        change.to === 'Mesada / Transferência Familiar';
-      tx.isInvestment = change.to === 'Investimento / Aplicação' || change.to === 'Rendimento Financeiro';
-      tx.excludedFromAnalytics = Boolean(tx.isTransfer || change.to === 'Investimento / Aplicação');
+      // Invariante P0: recategorização em massa muda só categoria/proveniência.
+      // isTransfer/isInvestment/excludedFromAnalytics são natureza estrutural
+      // do extrato e nunca são derivados da nova categoria aqui.
       tx.updatedAt = now;
       applied += 1;
     }
@@ -624,7 +670,7 @@
 
   const api = {
     BUCKETS, DELETABLE_BUCKETS, BUCKET_LABELS, GENERIC_CATEGORIES,
-    APPLY_THRESHOLD, SUGGEST_THRESHOLD,
+    APPLY_THRESHOLD, SUGGEST_THRESHOLD, APPLY_SOURCES, SHADOW_SOURCES, STRUCTURAL_TARGETS,
     isSoftDeleted, activeTransactions, hasManualCategory, isPluggyProtected,
     classifyOriginBucket, isSpecificCategory, previewScope, baseFingerprint,
     buildRecategorizationPreview, buildDeletionPreview,
