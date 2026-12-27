@@ -56,6 +56,27 @@ export function sanitizeContextText(raw, maxChars = CONTEXT_LIMITS.maxMessageCha
   return text;
 }
 
+// Ordem cronológica estável da conversa restaurada/modelo. Pergunta e
+// resposta gravadas no mesmo instante (batch antigo: created_at igual)
+// nunca invertem: no empate, user vem antes de assistant. Se um dia
+// houver seq monotônico, ele manda.
+export function sortContextMessages(messages = []) {
+  return (Array.isArray(messages) ? messages : [])
+    .map((m, index) => ({ m, index }))
+    .sort((a, b) => {
+      const seqA = Number(a.m?.seq), seqB = Number(b.m?.seq);
+      if (Number.isFinite(seqA) && Number.isFinite(seqB) && seqA !== seqB) return seqA - seqB;
+      const timeA = Date.parse(a.m?.created_at || a.m?.ts || '') || Number(a.m?.ts) || 0;
+      const timeB = Date.parse(b.m?.created_at || b.m?.ts || '') || Number(b.m?.ts) || 0;
+      if (timeA !== timeB) return timeA - timeB;
+      const roleA = a.m?.role === 'assistant' ? 1 : 0;
+      const roleB = b.m?.role === 'assistant' ? 1 : 0;
+      if (roleA !== roleB) return roleA - roleB;
+      return a.index - b.index;
+    })
+    .map(({ m }) => m);
+}
+
 const fold = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 // Título curto a partir da primeira mensagem do usuário (sem IA).
@@ -178,13 +199,13 @@ export async function loadConversationWindow(userId, conversationId) {
   if (!isConversationId(conversationId)) return { summary: '', messages: [] };
   const [convRows, msgRows] = await Promise.all([
     sb(`/copilot_conversations?id=eq.${conversationId}&user_id=eq.${encodeURIComponent(userId)}&deleted_at=is.null&select=id,summary`),
-    sb(`/copilot_messages?conversation_id=eq.${conversationId}&user_id=eq.${encodeURIComponent(userId)}&select=role,content,created_at&order=created_at.desc&limit=${CONTEXT_LIMITS.modelWindowMessages}`)
+    sb(`/copilot_messages?conversation_id=eq.${conversationId}&user_id=eq.${encodeURIComponent(userId)}&select=role,content,created_at&order=created_at.desc,role.asc&limit=${CONTEXT_LIMITS.modelWindowMessages}`)
   ]);
   const conv = Array.isArray(convRows) ? convRows[0] : null;
   if (!conv) return { summary: '', messages: [] };
   return {
     summary: conv.summary || '',
-    messages: (Array.isArray(msgRows) ? msgRows : []).reverse()
+    messages: sortContextMessages(msgRows)
   };
 }
 
@@ -195,13 +216,19 @@ export async function recordExchange(userId, conversation, userText, assistantTe
   const u = sanitizeContextText(userText);
   const a = sanitizeContextText(assistantText);
   if (!conversation?.id || (!u && !a)) return conversation;
+  // created_at explícito e distinto: batch com now() igual fazia a
+  // restauração ordenar resposta acima da pergunta.
+  const baseMs = Date.now();
   const rows = [];
-  if (u) rows.push({ conversation_id: conversation.id, user_id: userId, role: 'user', content: u });
-  if (a) rows.push({ conversation_id: conversation.id, user_id: userId, role: 'assistant', content: a });
+  if (u) rows.push({ conversation_id: conversation.id, user_id: userId, role: 'user', content: u, created_at: new Date(baseMs).toISOString() });
+  if (a) rows.push({ conversation_id: conversation.id, user_id: userId, role: 'assistant', content: a, created_at: new Date(baseMs + 1).toISOString() });
   const summary = rollSummary(conversation.summary, u, a);
   const messageCount = (Number(conversation.message_count) || 0) + rows.length;
+  // Sequencial (pergunta, depois resposta), nunca batch simultâneo.
+  for (const row of rows) {
+    await sb('/copilot_messages', { method: 'POST', body: JSON.stringify([row]) });
+  }
   await Promise.all([
-    sb('/copilot_messages', { method: 'POST', body: JSON.stringify(rows) }),
     sb(`/copilot_conversations?id=eq.${conversation.id}&user_id=eq.${encodeURIComponent(userId)}`, {
       method: 'PATCH',
       body: JSON.stringify({
@@ -226,7 +253,7 @@ async function pruneUserContext(userId, conversationId, messageCount) {
   await sb(`/copilot_conversations?user_id=eq.${encodeURIComponent(userId)}&deleted_at=lt.${encodeURIComponent(daysFromNow(-CONTEXT_LIMITS.undoDeleteDays))}`, { method: 'DELETE' }).catch(() => {});
   if (messageCount > CONTEXT_LIMITS.maxMessagesPerConversation) {
     const excess = messageCount - CONTEXT_LIMITS.maxMessagesPerConversation;
-    const old = await sb(`/copilot_messages?conversation_id=eq.${conversationId}&user_id=eq.${encodeURIComponent(userId)}&select=id&order=created_at.asc&limit=${excess}`);
+    const old = await sb(`/copilot_messages?conversation_id=eq.${conversationId}&user_id=eq.${encodeURIComponent(userId)}&select=id&order=created_at.asc,role.desc&limit=${excess}`);
     const ids = (Array.isArray(old) ? old : []).map((r) => r.id).filter(isConversationId);
     if (ids.length) {
       await sb(`/copilot_messages?id=in.(${ids.join(',')})&user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' });
@@ -248,16 +275,16 @@ export async function latestConversation(userId) {
   const rows = await listConversations(userId, 1);
   const conv = rows[0] || null;
   if (!conv) return null;
-  const msgs = await sb(`/copilot_messages?conversation_id=eq.${conv.id}&user_id=eq.${encodeURIComponent(userId)}&select=role,content,created_at&order=created_at.desc&limit=30`);
-  return { ...conv, messages: (Array.isArray(msgs) ? msgs : []).reverse() };
+  const msgs = await sb(`/copilot_messages?conversation_id=eq.${conv.id}&user_id=eq.${encodeURIComponent(userId)}&select=role,content,created_at&order=created_at.desc,role.asc&limit=30`);
+  return { ...conv, messages: sortContextMessages(msgs) };
 }
 
 export async function exportContext(userId, preferences = []) {
   const conversations = await listConversations(userId, CONTEXT_LIMITS.maxConversationsPerUser);
   const out = [];
   for (const conv of conversations) {
-    const msgs = await sb(`/copilot_messages?conversation_id=eq.${conv.id}&user_id=eq.${encodeURIComponent(userId)}&select=role,content,created_at&order=created_at.asc&limit=${CONTEXT_LIMITS.maxMessagesPerConversation}`);
-    out.push({ id: conv.id, title: conv.title, lastMessageAt: conv.last_message_at, messages: Array.isArray(msgs) ? msgs : [] });
+    const msgs = await sb(`/copilot_messages?conversation_id=eq.${conv.id}&user_id=eq.${encodeURIComponent(userId)}&select=role,content,created_at&order=created_at.asc,role.desc&limit=${CONTEXT_LIMITS.maxMessagesPerConversation}`);
+    out.push({ id: conv.id, title: conv.title, lastMessageAt: conv.last_message_at, messages: sortContextMessages(msgs) });
   }
   return {
     exportedAt: nowIso(),

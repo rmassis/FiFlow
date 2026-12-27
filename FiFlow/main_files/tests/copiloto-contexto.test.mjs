@@ -69,3 +69,33 @@ test('handler: efêmero não grava, Luna recebe janela limitada', () => {
   assert.match(front, /loadLatestConversation/);
   assert.match(front, /download_context/);
 });
+
+test('restauração: ordem cronológica estável, resposta nunca acima da pergunta', async () => {
+  const { sortContextMessages } = await import('../api/_lib/copilot-context.js');
+  const t = '2026-12-27T17:30:00.000Z';
+  // Batch antigo: pergunta e resposta com o MESMO created_at, vindas
+  // invertidas do banco (desc + reverse) — regressão do reload.
+  const inverted = [
+    { role: 'assistant', content: 'resposta 1', created_at: t },
+    { role: 'user', content: 'pergunta 1', created_at: t },
+    { role: 'assistant', content: 'resposta 2', created_at: '2026-12-27T17:31:00.000Z' },
+    { role: 'user', content: 'pergunta 2', created_at: '2026-12-27T17:31:00.000Z' }
+  ];
+  assert.deepEqual(sortContextMessages(inverted).map((m) => m.content),
+    ['pergunta 1', 'resposta 1', 'pergunta 2', 'resposta 2']);
+  // Idempotente e não muta a entrada.
+  assert.deepEqual(sortContextMessages(sortContextMessages(inverted)).map((m) => m.content),
+    ['pergunta 1', 'resposta 1', 'pergunta 2', 'resposta 2']);
+  assert.equal(inverted[0].content, 'resposta 1');
+  const ctx = fs.readFileSync(new URL('../api/_lib/copilot-context.js', import.meta.url), 'utf8');
+  assert.match(ctx, /order=created_at\.desc,role\.asc/); // desempate no banco
+  assert.match(ctx, /baseMs \+ 1/); // resposta 1ms depois da pergunta
+  assert.doesNotMatch(ctx, /\.reverse\(\)/); // sem reverse instável
+});
+
+test('restauração: saudação volta no topo e atualiza com os dados', () => {
+  const front = fs.readFileSync(new URL('../assets/js/fiflow-ai-chat.js', import.meta.url), 'utf8');
+  assert.match(front, /messages = \[buildWelcomeMessage\(\), \.\.\.sortRestoredMessages\(conv\.messages\)/);
+  assert.match(front, /else if \(messages\[0\]\?\.isWelcome\) \{/); // refresh mesmo restaurada
+  assert.match(front, /filter\(\(m\) => !m\.isWelcome\)/); // saudação fora do histórico do modelo
+});
