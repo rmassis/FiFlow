@@ -11,6 +11,8 @@ import { selectors, insights, buildCanonicalModel, canonicalPeriod, selectFourVi
 import safeOps from '../../assets/js/fiflow-safe-operations.js';
 import { buildMerchantResidue, cachedSuggestions, AI_AUTO_THRESHOLD, AI_SUGGEST_THRESHOLD } from './ai-categorization.js';
 import { buildOrganizationEvidence, renderOrganizationAnomalies, renderAttentionToday } from './skill-organizacao.js';
+import { reconcileTransactions } from './reconciliation-engine.js';
+import { todayInSaoPaulo } from './financial-model.js';
 
 export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
@@ -505,6 +507,19 @@ export function runCopilotRead(store, tool, args = {}) {
   const period = canonicalPeriod(model, referenceDate);
   const lancamentos = model.lancamentos || [];
 
+  if (tool === 'reconciliation_preview') {
+    // Ferramenta interna de leitura: reconciliação produtiva pura sobre a
+    // mesma store/modelo, sem mutar categoria, valor ou flags.
+    const reconciliation = reconcileTransactions(
+      store.transactions || [], store.accounts || [],
+      { todaySP: todayInSaoPaulo(referenceDate || new Date()) });
+    const s = reconciliation.summary;
+    return {
+      reply: [`Reconciliação interna (somente leitura): **${s.confirmedTransfers} transferência(s)** confirmada(s), **${s.confirmedBillPairs} pagamento(s) de fatura** fechado(s) por cartão/ciclo, **${s.linkedRefunds} estorno(s)** ligado(s) ao original e **${s.unlinkedRefunds} sem original** compatível.`,
+        'Nada foi alterado: pares e ciclos são evidência para as visões internas, não uma edição dos lançamentos.'].join('\n'),
+      data: { reconciliation }
+    };
+  }
   if (tool === 'structural_reconciliation_preview') {
     return formatStructuralReconciliationPreview(
       safeOps.buildStructuralReconciliationPreview(store, args), args);
