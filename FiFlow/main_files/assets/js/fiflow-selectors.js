@@ -4434,6 +4434,12 @@
     if (!Array.isArray(transactions) || transactions.length === 0) {
       return { deduplicated: [], removedCount: 0, removedIds: [] };
     }
+    // Soft-deletado nunca elimina lançamento vivo na leitura (paridade server).
+    const softDeleted = transactions.filter((t) => t && t.deletedAt);
+    if (softDeleted.length > 0) {
+      const inner = deduplicateTransactions(transactions.filter((t) => !(t && t.deletedAt)));
+      return { deduplicated: [...inner.deduplicated, ...softDeleted], removedCount: inner.removedCount, removedIds: inner.removedIds };
+    }
 
     const groups = new Map();
     for (const t of transactions) {

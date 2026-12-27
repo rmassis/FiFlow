@@ -281,10 +281,19 @@
     { r: /(^|[^A-Z])PIX RECEBIDO([^A-Z]|$)/, cat: 'PIX Recebido' },
     { r: /(^|[^A-Z])(SALARIO|CREDITO SALARIO|PAGAMENTO DE SALARIO)([^A-Z]|$)/, cat: 'Salário' },
     { r: /(^|[^A-Z])(ESTORNO|REEMBOLSO|RESSARCIMENTO|DEVOLUCAO)([^A-Z]|$)/, cat: 'Reembolso' },
-    { r: /(^|[^A-Z])(DIVIDENDOS?|JCP|CASHBACK)([^A-Z]|$)/, cat: 'Dividendos' }
+    { r: /(^|[^A-Z])CASHBACK([^A-Z]|$)/, cat: 'Cashback' },
+    { r: /(^|[^A-Z])(DIVIDENDOS?|JCP)([^A-Z]|$)/, cat: 'Dividendos' }
   ];
+  function economicAmount(tx) {
+    const raw = txAmountOf(tx);
+    if (raw == null) return null;
+    if (tx?.direction === 'outflow') return -Math.abs(raw);
+    if (tx?.direction === 'inflow' || tx?.direction === 'bill_payment') return Math.abs(raw);
+    if (['credit', 'CREDIT', 'credit_card'].includes(tx?.accountType)) return -raw;
+    return raw;
+  }
   function incomeCategoryFor(normalized, tx) {
-    const amount = txAmountOf(tx);
+    const amount = economicAmount(tx);
     if (amount != null && amount < 0) return null;
     const text = `${fold(normalized.original)} ${fold(normalized.clean)}`;
     for (const p of INCOME_PATTERNS) if (p.r.test(text)) return p.cat;
@@ -391,15 +400,9 @@
     }
 
     const current = currentCategoryOf(tx);
-    const rawAmount = txAmountOf(tx);
-    // Sinal econômico único: direção canônica manda; cartão sem direção usa
-    // a convenção FiFlow (compra + = saída). Sem isso compra de cartão
-    // positiva era rejeitada como "receita" e caía em Outros.
-    const amount = rawAmount == null ? null
-      : tx.direction === 'outflow' ? -Math.abs(rawAmount)
-      : (tx.direction === 'inflow' || tx.direction === 'bill_payment') ? Math.abs(rawAmount)
-      : (tx.accountType === 'credit' || tx.accountType === 'CREDIT') ? -rawAmount
-      : rawAmount;
+    // Sinal econômico único (economicAmount): direção canônica manda;
+    // cartão sem direção usa a convenção FiFlow (compra + = saída).
+    const amount = economicAmount(tx);
     // Sinal incompatível com a categoria sugerida (receita virando consumo ou
     // despesa virando receita): mantém a atual específica ou pergunta.
     const guardSign = (category, confidence, source, justification, extra = {}) => {
