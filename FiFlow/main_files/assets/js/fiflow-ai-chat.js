@@ -367,26 +367,34 @@
     } catch { }
   }
 
+  // "Como calculei" (auditoria 27/12/2026): nada de "Raciocínio
+  // (FiFlow Analítico)" nem SQL inventado — o trace descreve fonte/método
+  // reais. Preview em formato SQL (API antiga em cache) é substituído por
+  // uma descrição genérica verdadeira, nunca exibido como consulta.
+  function describeCalculationText(text) {
+    const preview = String(text || '').trim();
+    if (preview && !/\b(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\b/i.test(preview) && !preview.startsWith('--')) {
+      return preview;
+    }
+    return 'Fonte: sua base no FiFlow, no mesmo modelo das telas (Painel/Radar/Contas a pagar).\nMétodo: consultei seus lançamentos e contas para montar esta resposta. Nenhum dado foi alterado nesta consulta.';
+  }
+
   function renderTraceHtml(trace) {
-    if (!trace || !trace.engineLabel) return '';
+    if (!trace || (!trace.engineLabel && !trace.queryPreview)) return '';
     const latencyLabel = trace.latencyMs ? `${trace.latencyMs}ms` : '';
-    const toolsCount = Array.isArray(trace.toolsUsed) && trace.toolsUsed.length > 0
-      ? `${trace.toolsUsed.length} ferramenta(s)`
-      : '';
     return `
       <details class="fiflow-ai-trace">
         <summary>
           <span class="fiflow-ai-trace-left">
             <span class="fiflow-ai-trace-dot" aria-hidden="true"></span>
-            <span>Raciocínio (${escapeHtml(trace.engineLabel)})</span>
+            <span>Como calculei (Copiloto)</span>
           </span>
           <span class="fiflow-ai-trace-meta">
-            ${toolsCount ? `<span>${escapeHtml(toolsCount)}</span>` : ''}
             ${latencyLabel ? `<span>${escapeHtml(latencyLabel)}</span>` : ''}
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
           </span>
         </summary>
-        <pre class="fiflow-ai-trace-pre">${escapeHtml(trace.queryPreview || '')}</pre>
+        <pre class="fiflow-ai-trace-pre">${escapeHtml(describeCalculationText(trace.queryPreview))}</pre>
       </details>`;
   }
 
@@ -424,6 +432,12 @@
     return `${Math.round(v)}`;
   }
 
+  function monthAriaLabel(d) {
+    const rate = Number(d.savingsRatePct ?? d.marginPct) || 0;
+    const net = Number(d.net) || 0;
+    return `${d.fullLabel || d.label}${d.isPartial ? ' (parcial)' : ''}: entrou ${formatBRL(d.income)}, saiu ${formatBRL(d.expense)}, ${net >= 0 ? 'sobrou' : 'faltou'} ${formatBRL(Math.abs(net))}, taxa de economia ${rate.toFixed(1).replace('.', ',')}%`;
+  }
+
   function renderMonthlyChartBlock(block, chartId) {
     const series = Array.isArray(block.series) ? block.series : [];
     if (series.length === 0) return '';
@@ -443,7 +457,15 @@
     const slotW = span / Math.max(1, count);
     const barW = Math.max(12, Math.min(22, Math.floor(slotW * 0.28)));
 
-    const maxAbsMargin = Math.max(40, ...series.map((d) => Math.abs(Number(d.marginPct) || 0)));
+    // Taxa de economia em escala SIMÉTRICA (-max%..+max%, zero no meio):
+    // antes o clamp assimétrico (-15%..max) achatava mês negativo e
+    // exagerava o positivo. Sem clamp: a escala cresce até caber o mês
+    // mais extremo, e os extremos vão rotulados no eixo.
+    const maxAbsRate = Math.max(...series.map((d) => Math.abs(Number(d.savingsRatePct ?? d.marginPct) || 0)), 0);
+    const rateScaleMax = Math.max(40, Math.ceil(maxAbsRate / 10) * 10);
+    const rateCenterY = baseY - plotHeight / 2;
+    const rateHalfHeight = plotHeight / 2 - 10;
+    const rateY = (rate) => rateCenterY - ((Number(rate) || 0) / rateScaleMax) * rateHalfHeight;
     const lineCoords = [];
     const barGroups = [];
     const dotsHtml = [];
@@ -456,36 +478,43 @@
       const expH = Math.max(2, (exp / niceMax) * plotHeight);
       const incY = baseY - incH;
       const expY = baseY - expH;
+      const monthLabel = `${d.label || d.period}${d.isPartial ? '*' : ''}`;
 
       barGroups.push(`
-        <g class="fiflow-gen-bar-group" data-chart-id="${escapeHtml(chartId)}" data-bar-idx="${idx}">
-          <rect x="${(cx - slotW * 0.45).toFixed(1)}" y="18" width="${(slotW * 0.9).toFixed(1)}" height="194" fill="transparent" />
+        <g class="fiflow-gen-bar-group" data-chart-id="${escapeHtml(chartId)}" data-bar-idx="${idx}" tabindex="0" role="button" aria-label="${escapeHtml(monthAriaLabel(d))}">
+          <rect class="fiflow-gen-bar-focus" x="${(cx - slotW * 0.45).toFixed(1)}" y="18" width="${(slotW * 0.9).toFixed(1)}" height="194" fill="transparent" />
           <rect x="${(cx - barW - 2).toFixed(1)}" y="${incY.toFixed(1)}" width="${barW}" height="${incH.toFixed(1)}" rx="3.5" fill="#10B981" />
           <rect x="${(cx + 2).toFixed(1)}" y="${expY.toFixed(1)}" width="${barW}" height="${expH.toFixed(1)}" rx="3.5" fill="#64748B" />
-          <text x="${cx.toFixed(1)}" y="205" fill="#94A3B8" font-size="11" font-weight="600" text-anchor="middle">${escapeHtml(d.label || d.period)}</text>
+          <text x="${cx.toFixed(1)}" y="205" fill="#94A3B8" font-size="11" font-weight="600" text-anchor="middle">${escapeHtml(monthLabel)}</text>
         </g>`);
 
-      const clampedMargin = Math.max(-15, Math.min(maxAbsMargin, Number(d.marginPct) || 0));
-      const normMargin = (clampedMargin + 15) / (maxAbsMargin + 15);
-      const marginY = baseY - normMargin * (plotHeight - 18) - 8;
-      lineCoords.push(`${idx === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${marginY.toFixed(1)}`);
-      dotsHtml.push(`<circle cx="${cx.toFixed(1)}" cy="${marginY.toFixed(1)}" r="4" fill="#0F172A" stroke="#38BDF8" stroke-width="2.2" pointer-events="none" />`);
+      const rate = Number(d.savingsRatePct ?? d.marginPct) || 0;
+      const cy = rateY(rate);
+      lineCoords.push(`${idx === 0 ? 'M' : 'L'} ${cx.toFixed(1)} ${cy.toFixed(1)}`);
+      dotsHtml.push(`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4" fill="#0F172A" stroke="#38BDF8" stroke-width="2.2" pointer-events="none" />`);
     });
 
     const yTicks = [1, 0.75, 0.5, 0.25, 0].map((ratio) => ({
       y: Math.round(baseY - plotHeight * ratio),
       label: formatCompactAxisVal(niceMax * ratio)
     }));
+    const rateTicks = [
+      { y: rateY(rateScaleMax), label: `+${rateScaleMax}%` },
+      { y: rateCenterY, label: '0%' },
+      { y: rateY(-rateScaleMax), label: `-${rateScaleMax}%` }
+    ];
+    const chartTitle = block.title || 'Entrou vs. saiu por mês';
+    const chartAriaLabel = `${chartTitle}. Barras verdes: quanto entrou. Barras cinzas: quanto saiu. Linha azul: taxa de economia do mês, em escala de -${rateScaleMax}% a +${rateScaleMax}%. ${series.map(monthAriaLabel).join('. ')}.`;
 
     const tableRowsHtml = series
       .map(
         (d) => `
         <tr>
-          <td><strong>${escapeHtml(d.fullLabel || d.label)}</strong></td>
+          <th scope="row"><strong>${escapeHtml(d.fullLabel || d.label)}${d.isPartial ? ' (parcial)' : ''}</strong></th>
           <td>${wrapMoneyHtml(formatBRLShort(d.income))}</td>
           <td>${wrapMoneyHtml(formatBRLShort(d.expense))}</td>
           <td>${wrapMoneyHtml(formatBRLShort(d.net))}</td>
-          <td style="text-align:right; color:#0284C7; font-weight:700;">${escapeHtml((Number(d.marginPct) || 0).toFixed(1).replace('.', ','))}%</td>
+          <td style="text-align:right; color:#0284C7; font-weight:700;">${escapeHtml((Number(d.savingsRatePct ?? d.marginPct) || 0).toFixed(1).replace('.', ','))}%</td>
         </tr>`
       )
       .join('');
@@ -494,32 +523,36 @@
       <div class="fiflow-gen-chart-card">
         <div class="fiflow-gen-card-head">
           <div>
-            <h4 class="fiflow-gen-card-title">${escapeHtml(block.title || 'Receita vs. Despesas')}</h4>
+            <h4 class="fiflow-gen-card-title">${escapeHtml(chartTitle)}</h4>
             ${block.subtitle ? `<p class="fiflow-gen-card-sub">${escapeHtml(block.subtitle)}</p>` : ''}
           </div>
           <div class="fiflow-gen-legend">
-            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch" style="background:#10B981;"></span>Receita</span>
-            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch" style="background:#64748B;"></span>Despesas</span>
-            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch-line" style="background:#38BDF8;"></span>Margem</span>
+            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch" style="background:#10B981;"></span>Entrou</span>
+            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch" style="background:#64748B;"></span>Saiu</span>
+            <span class="fiflow-gen-legend-item"><span class="fiflow-gen-swatch-line" style="background:#38BDF8;"></span>Taxa de economia (-${rateScaleMax}% a +${rateScaleMax}%)</span>
           </div>
         </div>
 
-        <div class="fiflow-gen-tooltip" id="tooltip-${escapeHtml(chartId)}">
-          <span>Destaque: <strong>${escapeHtml(hi.fullLabel || hi.label)}</strong></span>
+        <div class="fiflow-gen-tooltip" id="tooltip-${escapeHtml(chartId)}" aria-live="polite">
+          <span>Destaque: <strong>${escapeHtml(hi.fullLabel || hi.label)}${hi.isPartial ? ' (parcial)' : ''}</strong></span>
           <div class="fiflow-gen-tooltip-metrics">
-            <span style="color:#10B981;">Rec: ${wrapMoneyHtml(formatBRLShort(hi.income))}</span>
-            <span>Desp: ${wrapMoneyHtml(formatBRLShort(hi.expense))}</span>
-            <span style="color:#0284C7; font-weight:700;">Margem: ${escapeHtml((Number(hi.marginPct) || 0).toFixed(1).replace('.', ','))}%</span>
+            <span style="color:#10B981;">Entrou: ${wrapMoneyHtml(formatBRLShort(hi.income))}</span>
+            <span>Saiu: ${wrapMoneyHtml(formatBRLShort(hi.expense))}</span>
+            <span style="color:#0284C7; font-weight:700;">Taxa de economia: ${escapeHtml((Number(hi.savingsRatePct ?? hi.marginPct) || 0).toFixed(1).replace('.', ','))}%</span>
           </div>
         </div>
 
         <div class="fiflow-gen-svg-wrap">
-          <svg viewBox="0 0 600 216" class="fiflow-gen-svg">
+          <svg viewBox="0 0 600 216" class="fiflow-gen-svg" role="img" aria-label="${escapeHtml(chartAriaLabel)}">
             <g stroke="rgba(148,163,184,0.22)" stroke-dasharray="3 3" stroke-width="1" pointer-events="none">
               ${yTicks.map((tk, i) => `<line x1="46" y1="${tk.y}" x2="584" y2="${tk.y}" ${i === yTicks.length - 1 ? 'stroke-dasharray="0"' : ''} />`).join('')}
             </g>
+            <line x1="46" y1="${rateCenterY.toFixed(1)}" x2="584" y2="${rateCenterY.toFixed(1)}" stroke="rgba(56,189,248,0.45)" stroke-dasharray="5 4" stroke-width="1" pointer-events="none" />
             <g fill="#94A3B8" font-size="10" text-anchor="end" pointer-events="none">
               ${yTicks.map((tk) => `<text x="40" y="${tk.y + 3}"${String(tk.label || '').includes('R$') ? ` data-money="true" data-money-raw="${escapeHtml(tk.label)}"` : ''}>${escapeHtml(tk.label)}</text>`).join('')}
+            </g>
+            <g fill="#0284C7" font-size="9" font-weight="600" text-anchor="end" pointer-events="none">
+              ${rateTicks.map((tk) => `<text x="598" y="${(tk.y + 3).toFixed(1)}">${escapeHtml(tk.label)}</text>`).join('')}
             </g>
             ${barGroups.join('')}
             <path d="${lineCoords.join(' ')}" fill="none" stroke="#38BDF8" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" pointer-events="none" />
@@ -529,8 +562,9 @@
 
         <div class="fiflow-gen-table-scroll" id="detail-${escapeHtml(chartId)}" hidden style="margin-top:8px; border-top:1px solid rgba(148,163,184,0.2); padding-top:6px;">
           <table class="fiflow-gen-table">
+            <caption class="fiflow-gen-table-caption">Valores por mês: quanto entrou, saiu e sobrou, com a taxa de economia do mês</caption>
             <thead>
-              <tr><th>Mês</th><th>Receita</th><th>Despesas</th><th>Saldo</th><th style="text-align:right;">Margem</th></tr>
+              <tr><th scope="col">Mês</th><th scope="col">Entrou</th><th scope="col">Saiu</th><th scope="col">Sobrou</th><th scope="col" style="text-align:right;">Taxa de economia</th></tr>
             </thead>
             <tbody>${tableRowsHtml}</tbody>
           </table>
@@ -538,7 +572,7 @@
 
         <div class="fiflow-gen-chart-actions">
           <button type="button" class="fiflow-gen-action-btn" data-export-csv="${escapeHtml(chartId)}">Exportar CSV</button>
-          <button type="button" class="fiflow-gen-action-btn" data-toggle-detail="${escapeHtml(chartId)}">Ver Tabela</button>
+          <button type="button" class="fiflow-gen-action-btn" data-toggle-detail="${escapeHtml(chartId)}" aria-expanded="false" aria-controls="detail-${escapeHtml(chartId)}">Ver Tabela</button>
           <button type="button" class="fiflow-gen-action-btn fiflow-gen-action-btn--accent" data-trigger-prompt="Gere uma projeção financeira para os próximos 3 meses">Gerar Projeção 3M</button>
         </div>
       </div>`;
@@ -653,7 +687,7 @@
             <div class="fiflow-gen-proj-card">
               <div class="fiflow-gen-kpi-label">${escapeHtml(p.shortLabel || p.label || p.period)}</div>
               <div class="fiflow-gen-kpi-val">${wrapMoneyHtml(formatBRLShort(p.projectedNet))}</div>
-              <div class="fiflow-gen-kpi-delta tone-info">Margem ${escapeHtml((Number(p.projectedMarginPct) || 0).toFixed(1).replace('.', ','))}%</div>
+              <div class="fiflow-gen-kpi-delta tone-info">Taxa de economia projetada ${escapeHtml((Number(p.projectedMarginPct) || 0).toFixed(1).replace('.', ','))}%</div>
             </div>`
             )
             .join('')}
@@ -665,10 +699,10 @@
     return `
       <div class="fiflow-gen-code-card">
         <div class="fiflow-gen-code-head">
-          <span>${escapeHtml(block.title || 'Consulta')}</span>
+          <span>${escapeHtml(!block.title || /consulta|sql/i.test(block.title) ? 'Como calculei' : block.title)}</span>
           <button type="button" class="fiflow-gen-action-btn" data-copy-code="${escapeHtml(codeId)}">Copiar</button>
         </div>
-        <pre id="${escapeHtml(codeId)}" class="fiflow-gen-code-pre">${escapeHtml(block.code || '')}</pre>
+        <pre id="${escapeHtml(codeId)}" class="fiflow-gen-code-pre">${escapeHtml(describeCalculationText(block.code))}</pre>
       </div>`;
   }
 
@@ -963,20 +997,23 @@
     const item = entry.series[barIdx];
     if (!item) return;
     tipEl.innerHTML = `
-      <span>Mês: <strong>${escapeHtml(item.fullLabel || item.label)}</strong></span>
+      <span>Mês: <strong>${escapeHtml(item.fullLabel || item.label)}${item.isPartial ? ' (parcial)' : ''}</strong></span>
       <div class="fiflow-gen-tooltip-metrics">
-        <span style="color:#10B981;">Rec: ${wrapMoneyHtml(formatBRLShort(item.income))}</span>
-        <span>Desp: ${wrapMoneyHtml(formatBRLShort(item.expense))}</span>
-        <span style="color:#0284C7; font-weight:700;">Margem: ${escapeHtml((Number(item.marginPct) || 0).toFixed(1).replace('.', ','))}%</span>
+        <span style="color:#10B981;">Entrou: ${wrapMoneyHtml(formatBRLShort(item.income))}</span>
+        <span>Saiu: ${wrapMoneyHtml(formatBRLShort(item.expense))}</span>
+        <span style="color:#0284C7; font-weight:700;">Taxa de economia: ${escapeHtml((Number(item.savingsRatePct ?? item.marginPct) || 0).toFixed(1).replace('.', ','))}%</span>
       </div>`;
+    if (global.FiFlowPrivacy && typeof global.FiFlowPrivacy.applyMoneyMasks === 'function') {
+      global.FiFlowPrivacy.applyMoneyMasks(tipEl);
+    }
   }
 
   function exportSeriesToCsv(chartId) {
     const entry = chartSeriesRegistry.get(chartId);
     if (!entry || !Array.isArray(entry.series)) return;
-    const header = 'Periodo,Mes,Receita,Despesas,Saldo,Margem_Pct';
+    const header = 'Periodo,Mes,Entrou,Saiu,Sobrou,Taxa_Economia_Pct,Parcial';
     const rows = entry.series.map((d) =>
-      `${d.period},"${d.fullLabel || d.label}",${Number(d.income || 0).toFixed(2)},${Number(d.expense || 0).toFixed(2)},${Number(d.net || 0).toFixed(2)},${Number(d.marginPct || 0).toFixed(2)}`
+      `${d.period},"${d.fullLabel || d.label}",${Number(d.income || 0).toFixed(2)},${Number(d.expense || 0).toFixed(2)},${Number(d.net || 0).toFixed(2)},${Number(d.savingsRatePct ?? d.marginPct ?? 0).toFixed(2)},${d.isPartial ? 'sim' : 'nao'}`
     );
     const csv = '\uFEFF' + [header, ...rows].join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
@@ -1307,6 +1344,31 @@
       }
     });
 
+    // Teclado/toque no gráfico: foco num mês já mostra os valores dele;
+    // Enter/Espaço confirma e as setas andam entre os meses.
+    container.addEventListener('focusin', (e) => {
+      const grp = e.target.closest?.('[data-bar-idx][data-chart-id]');
+      if (grp) {
+        updateChartTooltip(grp.getAttribute('data-chart-id'), Number(grp.getAttribute('data-bar-idx')));
+      }
+    });
+
+    container.addEventListener('keydown', (e) => {
+      const grp = e.target.closest?.('[data-bar-idx][data-chart-id]');
+      if (!grp) return;
+      const chartId = grp.getAttribute('data-chart-id');
+      const idx = Number(grp.getAttribute('data-bar-idx'));
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        updateChartTooltip(chartId, idx);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+        e.preventDefault();
+        const nextIdx = idx + (e.key === 'ArrowRight' ? 1 : -1);
+        const next = container.querySelector(`[data-chart-id="${chartId}"][data-bar-idx="${nextIdx}"]`);
+        if (next) next.focus();
+      }
+    });
+
     container.addEventListener('click', (e) => {
       const grp = e.target.closest?.('[data-bar-idx][data-chart-id]');
       if (grp) {
@@ -1327,6 +1389,7 @@
         if (box) {
           box.hidden = !box.hidden;
           detailBtn.textContent = box.hidden ? 'Ver Tabela' : 'Ocultar Tabela';
+          detailBtn.setAttribute('aria-expanded', box.hidden ? 'false' : 'true');
         }
         return;
       }
@@ -1345,7 +1408,7 @@
           if (navigator.clipboard?.writeText) {
             navigator.clipboard.writeText(text).catch(() => {});
           }
-          showAiToast('Consulta copiada para a área de transferência!');
+          showAiToast('Explicação copiada para a área de transferência!');
         }
       }
     });

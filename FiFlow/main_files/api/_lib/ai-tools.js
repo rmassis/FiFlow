@@ -462,7 +462,7 @@ export const AI_TOOL_DEFINITIONS = [
   },
   {
     name: 'get_monthly_comparison',
-    description: 'Compara receitas, despesas, lucro/economia líquida e margem líquida dos últimos meses (padrão: 6 meses) com delta frente à janela anterior.',
+    description: 'Compara quanto entrou, saiu e sobrou nos últimos meses de calendário (padrão: 6, meses sem lançamento zerados, mês atual parcial sinalizado), só com lançamentos efetivados e sem transferências/pagamento de fatura. Devolve janela exata, janela anterior de mesma duração (com flag de incompleta), taxa de economia do período ponderada (sobrou ÷ entrou, não média simples) e outliers dominantes que distorcem a comparação.',
     parameters: {
       type: 'object',
       properties: {
@@ -680,23 +680,122 @@ function addMonthsToPeriod(period, offset) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-function buildMonthlySeries(ctx, endPeriod = null, monthsCount = 6) {
-  const n = Math.max(1, Math.min(12, Number(monthsCount) || 6));
-  const periods = ctx.historicalPeriods;
-  let endIdx = periods.length - 1;
-  if (endPeriod && /^\d{4}-\d{2}$/.test(endPeriod)) {
-    const found = periods.indexOf(endPeriod);
-    if (found >= 0) endIdx = found;
+// Série mensal do Copiloto (auditoria 27/12/2026).
+//
+// Antes: "últimos 6 meses" eram os últimos 6 períodos PRESENTES na base —
+// mês sem lançamento sumia da janela, a comparação anterior tinha duração
+// variável e o mês atual parcial não era sinalizado. Agora a janela é de
+// CALENDÁRIO: n meses seguidos terminando no período final (meses sem
+// lançamento entram zerados), a janela anterior tem a mesma duração e a
+// incompletude dela (base que começa depois do início da janela) é
+// exposta em vez de virar delta enganoso.
+//
+// A taxa do período é PONDERADA (sobrou do período ÷ entrou do período),
+// não média simples das taxas mensais — por isso o nome é
+// savingsRatePct ("taxa de economia do período"); avgMarginPct/marginPct
+// ficam só como aliases de compatibilidade para consumidores antigos.
+//
+// Outlier dominante (ex.: empréstimo de R$ 71.600,36 em fev/2026 = 57,25%
+// do que saiu na janela anterior) NÃO é excluído dos totais, mas é
+// detectado e devolvido em `outliers`/`warnings` para a resposta não
+// vender a variação da janela como eficiência recorrente.
+const OUTLIER_SHARE_THRESHOLD_PCT = 25;
+
+function periodRange(startPeriod, count) {
+  return Array.from({ length: count }, (_, i) => addMonthsToPeriod(startPeriod, i));
+}
+
+function windowLabel(startPeriod, endPeriod) {
+  if (!startPeriod || !endPeriod) return '';
+  if (startPeriod === endPeriod) return formatPeriodShort(startPeriod, true);
+  return `${formatPeriodShort(startPeriod, true)} a ${formatPeriodShort(endPeriod, true)}`;
+}
+
+function sumMonthlyWindow(ctx, periods) {
+  let income = 0;
+  let expense = 0;
+  for (const p of periods) {
+    const m = ctx.monthlyMap.get(p);
+    if (!m) continue;
+    income += Number(m.income) || 0;
+    expense += Number(m.expense) || 0;
   }
-  const startIdx = Math.max(0, endIdx - n + 1);
-  const windowPeriods = endIdx >= 0 ? periods.slice(startIdx, endIdx + 1) : [];
+  income = round2(income);
+  expense = round2(expense);
+  const net = round2(income - expense);
+  return {
+    income,
+    expense,
+    net,
+    savingsRatePct: income > 0 ? round2((net / income) * 100) : null
+  };
+}
+
+function detectDominantOutliers(ctx, windowPeriods, totals, windowKind) {
+  const periodSet = new Set(windowPeriods);
+  const found = [];
+  for (const tx of ctx.transactions || []) {
+    if (!tx || tx.status === 'previsto') continue;
+    const period = tx.period || String(tx.dateStr || tx.data || '').slice(0, 7);
+    if (!periodSet.has(period)) continue;
+    const flow = tx.flowType === 'income' ? 'income' : (tx.flowType === 'expense' ? 'expense' : null);
+    if (!flow) continue;
+    const amount = round2(Math.abs(Number(tx.flowValue ?? tx.valor) || 0));
+    const flowTotal = flow === 'income' ? totals.income : totals.expense;
+    if (amount <= 0 || flowTotal <= 0) continue;
+    const sharePct = round2((amount / flowTotal) * 100);
+    if (sharePct < OUTLIER_SHARE_THRESHOLD_PCT) continue;
+    found.push({
+      window: windowKind,
+      period,
+      fullLabel: formatPeriodFull(period),
+      label: formatPeriodShort(period, true),
+      flow,
+      amount,
+      sharePct,
+      category: tx.cat || tx.categoriaId || 'Outros',
+      description: String(tx.descricao || tx.description || '').slice(0, 80)
+    });
+  }
+  // No máximo o dominante de cada fluxo por janela (o maior), para o aviso
+  // não virar lista; ordenado do mais dominante para o menos.
+  const byFlow = new Map();
+  for (const item of found.sort((a, b) => b.sharePct - a.sharePct)) {
+    if (!byFlow.has(item.flow)) byFlow.set(item.flow, item);
+  }
+  return Array.from(byFlow.values()).sort((a, b) => b.sharePct - a.sharePct);
+}
+
+export function buildMonthlySeries(ctx, endPeriod = null, monthsCount = 6) {
+  const n = Math.max(1, Math.min(12, Number(monthsCount) || 6));
+  const today = ctx.model?.today || null;
+  const todayPeriod = today?.period || null;
+
+  let end = endPeriod && /^\d{4}-\d{2}$/.test(endPeriod)
+    ? endPeriod
+    : (ctx.currentPeriod && /^\d{4}-\d{2}$/.test(ctx.currentPeriod)
+      ? ctx.currentPeriod
+      : (ctx.historicalPeriods?.[ctx.historicalPeriods.length - 1] || todayPeriod));
+  // Janela nunca entra no futuro: mês que ainda não começou não é "zerado".
+  if (end && todayPeriod && end > todayPeriod) end = todayPeriod;
+  if (!end) end = todayPeriod || new Date().toISOString().slice(0, 7);
+
+  const start = addMonthsToPeriod(end, -(n - 1));
+  const windowPeriods = periodRange(start, n);
+  const prevEnd = addMonthsToPeriod(start, -1);
+  const prevStart = addMonthsToPeriod(prevEnd, -(n - 1));
+  const prevPeriods = periodRange(prevStart, n);
+
+  const isCurrentMonthPartial = Boolean(today && end === todayPeriod
+    && today.day < new Date(Date.UTC(today.year, today.month, 0)).getUTCDate());
+  const partialThroughDate = isCurrentMonthPartial ? today.iso : null;
 
   const series = windowPeriods.map((p) => {
     const m = ctx.monthlyMap.get(p) || { income: 0, expense: 0, net: 0, fixas: 0, variaveis: 0, lazer: 0, count: 0 };
     const inc = round2(m.income);
     const exp = round2(m.expense);
     const net = round2(inc - exp);
-    const marginPct = inc > 0 ? round2((net / inc) * 100) : 0;
+    const savingsRatePct = inc > 0 ? round2((net / inc) * 100) : 0;
     return {
       period: p,
       label: formatPeriodShort(p, false),
@@ -707,53 +806,125 @@ function buildMonthlySeries(ctx, endPeriod = null, monthsCount = 6) {
       fixas: round2(m.fixas),
       variaveis: round2(m.variaveis),
       lazer: round2(m.lazer),
-      marginPct
+      count: Number(m.count) || 0,
+      hasData: Boolean(ctx.monthlyMap.has(p)),
+      isPartial: Boolean(isCurrentMonthPartial && p === end),
+      savingsRatePct,
+      marginPct: savingsRatePct
     };
   });
 
-  const totIncome = round2(series.reduce((s, d) => s + d.income, 0));
-  const totExpense = round2(series.reduce((s, d) => s + d.expense, 0));
-  const totNet = round2(totIncome - totExpense);
-  const avgMarginPct = totIncome > 0 ? round2((totNet / totIncome) * 100) : 0;
+  const totalsWindow = sumMonthlyWindow(ctx, windowPeriods);
+  const totIncome = totalsWindow.income;
+  const totExpense = totalsWindow.expense;
+  const totNet = totalsWindow.net;
+  const savingsRatePct = totalsWindow.savingsRatePct ?? 0;
 
-  // Compara contra a janela anterior de mesma duração quando disponível
-  const prevEndIdx = startIdx - 1;
+  // Comparação anterior: mesma duração, meses de calendário. Completa só
+  // se a base já existia no início da janela anterior; senão o delta é
+  // suprimido (null) e a incompletude vai exposta para a resposta.
+  const earliestPeriod = (ctx.sortedPeriods && ctx.sortedPeriods[0])
+    || (ctx.historicalPeriods && ctx.historicalPeriods[0])
+    || null;
+  const previousComplete = Boolean(earliestPeriod && earliestPeriod <= prevStart);
+  const prevTotals = sumMonthlyWindow(ctx, prevPeriods);
   let incomeDeltaPct = null;
   let expenseDeltaPct = null;
-  let marginDeltaPp = null;
-  if (prevEndIdx >= 0) {
-    const prevStartIdx = Math.max(0, prevEndIdx - n + 1);
-    const prevSlice = periods.slice(prevStartIdx, prevEndIdx + 1).map((p) => ctx.monthlyMap.get(p)).filter(Boolean);
-    const prevIncome = round2(prevSlice.reduce((s, m) => s + m.income, 0));
-    const prevExpense = round2(prevSlice.reduce((s, m) => s + m.expense, 0));
-    const prevMarginPct = prevIncome > 0 ? round2(((prevIncome - prevExpense) / prevIncome) * 100) : null;
-    if (prevIncome > 0) incomeDeltaPct = round2(((totIncome - prevIncome) / prevIncome) * 100);
-    if (prevExpense > 0) expenseDeltaPct = round2(((totExpense - prevExpense) / prevExpense) * 100);
-    if (prevMarginPct !== null) marginDeltaPp = round2(avgMarginPct - prevMarginPct);
+  let savingsRateDeltaPp = null;
+  if (previousComplete) {
+    if (prevTotals.income > 0) incomeDeltaPct = round2(((totIncome - prevTotals.income) / prevTotals.income) * 100);
+    if (prevTotals.expense > 0) expenseDeltaPct = round2(((totExpense - prevTotals.expense) / prevTotals.expense) * 100);
+    if (prevTotals.savingsRatePct !== null && totalsWindow.savingsRatePct !== null) {
+      savingsRateDeltaPp = round2(savingsRatePct - prevTotals.savingsRatePct);
+    }
+  }
+
+  const outliers = [
+    ...detectDominantOutliers(ctx, prevPeriods, prevTotals, 'previous'),
+    ...detectDominantOutliers(ctx, windowPeriods, totalsWindow, 'current')
+  ];
+  const warnings = outliers.map((o) => {
+    const janela = o.window === 'previous'
+      ? `a janela anterior (${windowLabel(prevStart, prevEnd)})`
+      : `esta janela (${windowLabel(start, end)})`;
+    const fluxo = o.flow === 'expense' ? 'do que saiu' : 'do que entrou';
+    return `${janela} é dominada por ${o.flow === 'expense' ? 'uma saída' : 'uma entrada'} de ${formatBRL(o.amount)} em ${o.fullLabel} (${o.category}), ${String(o.sharePct).replace('.', ',')}% ${fluxo} na janela — a variação entre as janelas não deve ser lida como eficiência recorrente.`;
+  });
+  if (!previousComplete) {
+    warnings.push(`a comparação com ${windowLabel(prevStart, prevEnd)} está incompleta${earliestPeriod ? ` (sua base começa em ${formatPeriodFull(earliestPeriod)})` : ''}, então não calculo a variação contra ela.`);
   }
 
   let peakMarginMonth = null;
   let peakIdx = -1;
   series.forEach((item, idx) => {
-    if (item.income > 0 && (peakMarginMonth === null || item.marginPct > peakMarginMonth.marginPct)) {
+    if (item.income > 0 && (peakMarginMonth === null || item.savingsRatePct > peakMarginMonth.savingsRatePct)) {
       peakMarginMonth = item;
       peakIdx = idx;
     }
   });
+  // Ressalvas do melhor mês: parcial e/ou entrada dominante não recorrente
+  // dentro do próprio mês (ex.: empréstimo/reembolso grande).
+  const bestMonthCaveats = [];
+  if (peakMarginMonth) {
+    if (peakMarginMonth.isPartial) bestMonthCaveats.push('partial');
+    const peakOutlier = detectDominantOutliers(
+      ctx, [peakMarginMonth.period],
+      { income: peakMarginMonth.income, expense: peakMarginMonth.expense }, 'current'
+    ).find((o) => o.flow === 'income');
+    if (peakOutlier) {
+      bestMonthCaveats.push('dominant_income');
+      peakMarginMonth = { ...peakMarginMonth, dominantIncome: peakOutlier };
+    }
+  }
+
+  const windowInfo = {
+    startPeriod: start,
+    endPeriod: end,
+    monthsCount: n,
+    label: windowLabel(start, end),
+    isPartialCurrentMonth: isCurrentMonthPartial,
+    partialThroughDate,
+    currentPeriod: todayPeriod,
+    source: 'efetivados',
+    excludes: ['transferencias', 'pagamento_fatura']
+  };
+  const previousWindow = {
+    startPeriod: prevStart,
+    endPeriod: prevEnd,
+    monthsCount: n,
+    label: windowLabel(prevStart, prevEnd),
+    complete: previousComplete,
+    earliestPeriod,
+    income: prevTotals.income,
+    expense: prevTotals.expense,
+    net: prevTotals.net,
+    savingsRatePct: prevTotals.savingsRatePct
+  };
 
   return {
     series,
+    window: windowInfo,
+    previousWindow,
+    outliers,
+    warnings,
     highlightIndex: peakIdx >= 0 ? peakIdx : Math.max(0, series.length - 1),
     peakMarginMonth,
+    bestMonth: peakMarginMonth,
+    bestMonthCaveats,
     totals: {
-      monthsCount: series.length,
+      monthsCount: n,
+      startPeriod: start,
+      endPeriod: end,
       income: totIncome,
       expense: totExpense,
       net: totNet,
-      avgMarginPct,
+      savingsRatePct,
+      avgMarginPct: savingsRatePct,
       incomeDeltaPct,
       expenseDeltaPct,
-      marginDeltaPp
+      savingsRateDeltaPp,
+      marginDeltaPp: savingsRateDeltaPp,
+      previousComplete
     }
   };
 }
@@ -822,6 +993,10 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
         },
         last6Months: monthly6m.series,
         totals6m: monthly6m.totals,
+        window6m: monthly6m.window,
+        previousWindow6m: monthly6m.previousWindow,
+        outliers6m: monthly6m.outliers,
+        warnings6m: monthly6m.warnings,
         peakMarginMonth6m: monthly6m.peakMarginMonth,
         highlightIndex6m: monthly6m.highlightIndex,
         consolidatedBankBalance: ctx.consolidatedBalance,

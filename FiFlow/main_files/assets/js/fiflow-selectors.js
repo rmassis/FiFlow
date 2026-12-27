@@ -263,14 +263,49 @@
   // Em conta mensal, só a ocorrência do mês já lançado some; o mês futuro
   // permanece como lembrete. Nada é apagado do store; reverter o commit
   // restaura a exibição.
-  function isCardPurchaseTx(l, contaById) {
+  // Auditoria 27/12/2026 — compra no DÉBITO não é compra no crédito.
+  // "COMPRA CARTAO DEB ..." em conta corrente (checking) vem com
+  // operationType "CARTAO" e amount NEGATIVO (já saiu da conta). Tratar
+  // operationType CARTAO como cartão de crédito invertia o sinal e a
+  // despesa virava receita (213 lançamentos jul–dez/2026, R$ 12.410,50).
+  //
+  // Duas perguntas diferentes, duas funções:
+  // - isCreditCardPurchaseTx: só isto inverte o sinal (convenção do cartão
+  //   de crédito: compra positiva = despesa, estorno negativo = receita).
+  //   Prova de crédito é conta de cartão, billId/metadata de fatura ou
+  //   operationType explicitamente de crédito (CREDIT_CARD, CREDITO...).
+  //   operationType "CARTAO" sozinho NÃO prova crédito: em conta corrente
+  //   é débito (despesa pelo sinal bancário) e, órfão sem conta, segue o
+  //   sinal do amount como qualquer lançamento de conta.
+  // - isCardPurchaseTx (ampla): evidência de compra com cartão (crédito OU
+  //   débito) para a reconciliação de contas a pagar/previstas — compra já
+  //   lançada no extrato/fatura nunca vira conta a pagar duplicada. Essa
+  //   reconciliação continua valendo para o débito.
+  function hasCreditCardMetadata(l) {
     if (!l) return false;
+    if (l.billId || l.creditCardMetadata?.billId) return true;
+    const meta = l.creditCardMetadata;
+    return Boolean(meta && typeof meta === 'object' && Object.keys(meta).length > 0);
+  }
+
+  function isCreditCardPurchaseTx(l, contaById, acc) {
+    if (!l) return false;
+    const linkedAcc = acc || (contaById
+      ? contaById.get(String(l.contaId || l.accountId || ''))
+      : null);
+    if (linkedAcc && mapContaTipo(linkedAcc) === 'cartao') return true;
+    if (hasCreditCardMetadata(l)) return true;
     const accType = String(l.accountType || l.account_type || '').toLowerCase();
     if (accType.includes('credit') || accType.includes('cartao') || accType.includes('cartão')) return true;
-    if (contaById && contaById.get(String(l.contaId || l.accountId || ''))?.tipo === 'cartao') return true;
-    if (l.billId || l.creditCardMetadata?.billId) return true;
     const op = String(l.operationType || l.paymentMethod || l.paymentData?.paymentMethod || '').toUpperCase();
-    return op.includes('CARTAO') || op.includes('CREDIT');
+    return op.includes('CREDIT') || op.includes('CREDITO') || op.includes('CRÉDITO');
+  }
+
+  function isCardPurchaseTx(l, contaById) {
+    if (!l) return false;
+    if (isCreditCardPurchaseTx(l, contaById)) return true;
+    const op = String(l.operationType || l.paymentMethod || l.paymentData?.paymentMethod || '').toUpperCase();
+    return op.includes('CARTAO') || op.includes('CARTÃO');
   }
 
   // Resíduo 4: evidência de cartão gravada no próprio item de contas a pagar
@@ -665,7 +700,10 @@
       if (!t || t.isDemo || t.deletedAt) continue; // soft-delete: fora de seletores/Radar/contas/parcelamentos
       const contaId = String(t.contaId || t.accountId || '');
       const acc = rawAccById.get(contaId);
-      const isCard = (acc ? mapContaTipo(acc) === 'cartao' : false) || isCardPurchaseTx(t, null);
+      // Só prova de CRÉDITO inverte o sinal; compra no débito em conta
+      // corrente (operationType CARTAO, amount negativo) é despesa comum
+      // e mantém accountType da conta (nunca vira 'credit').
+      const isCard = isCreditCardPurchaseTx(t, null, acc);
       const data = String(t.data || t.dateStr || t.date || t.period || '').slice(0, 10);
       const periodo = String(t.period || data.slice(0, 7) || '');
 
@@ -1771,9 +1809,10 @@
     // transferência e pagamento de fatura não contam.
     const launchedExpensesByValor = new Map();
     for (const l of model.lancamentos || []) {
-      // Órfã (conta removida): compra de cartão tem amount positivo e a
+      // Órfã (conta removida): compra de cartão de crédito sem prova de
+      // crédito (só operationType CARTAO) tem amount positivo e a
       // normalização a classifica como receita sem a conta — continua sendo
-      // evidência de compra lançada.
+      // evidência de compra lançada para a reconciliação.
       const orphanTx = !contaById.has(String(l.contaId || ''));
       if ((l.tipo !== 'despesa' && !orphanTx) || l.status !== 'efetivado' || l.isTransfer) continue;
       if (isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat)) continue;
@@ -2690,7 +2729,7 @@
     if (tx.isTransfer || tx.tipo === 'receita' || tx.tipo === 'transferencia' || tx.flowType === 'income' || tx.flowType === 'neutral') return null;
     const isExpense = tx.tipo === 'despesa' || tx.flowType === 'expense'
       || (tx.signedDisplayAmount !== undefined && tx.signedDisplayAmount !== null && Number(tx.signedDisplayAmount) < 0)
-      || ((tx.accountType === 'credit' || tx.operationType === 'CARTAO') && Number(tx.amount) > 0)
+      || (isCreditCardPurchaseTx(tx, null) && Number(tx.amount) > 0)
       || (tx.signedDisplayAmount === undefined && Number(tx.amount) < 0);
     if (!isExpense) return null;
     if (/\b(?:salario|sal[aá]rio|pro\s*-?\s*labore|reembolso|estorno|rendimento|pix\s+recebido|transferencia\s+recebida|transfer[eê]ncia\s+recebida)\b/i.test(descLower)
@@ -2792,15 +2831,17 @@
 
     const NON_RECURRING_DESC_RX = /\b(?:JUROS|IOF|TARIFA|MULTA|ENCARGO|ROTATIVO|CREDITO\s*PARCELADO|REMUNERACAO\s*APLICACAO|RENDIMENTO|SALARIO|PRO\s*LABORE|DECOLAR|AMAZONMKTPLC|AMAZON\s*MARKET|MERCADOLIVRE|MERCADO\s*LIVRE|ALIEXPRESS|SHOPEE|SHEIN|TIKTOK\s*SHOP|MAGALU|MAGAZINE\s*LUIZA|MOVIDA|RENTCARS|UNIDAS|LANCHONETE|CONVENIENCIA|SUPERMERCADO|ATACAD|SHOPPING|SAMSUNG|UBER|99APP|IFOOD|PIX\s*ENVIADO|PIX\s*AGENDADO|PIX\s*RECEBIDO)|LOCALIZA(?:FAST|BR|RAC|_|\b)|^\d{6,}/i;
 
-    // Compra no cartão de crédito nunca vira conta prevista: ela já está na
-    // fatura do cartão (que é a conta a pagar). Sem isso, compra repetida no
-    // cartão aparecia duplicada como conta prevista/atrasada.
-    const isCreditCardTx = (l) => isCardPurchaseTx(l, contaById);
+    // Compra com cartão (crédito: já está na fatura, que é a conta a pagar;
+    // débito: já saiu da conta corrente) nunca vira conta prevista. Sem
+    // isso, compra repetida no cartão aparecia duplicada como conta
+    // prevista/atrasada. Aqui vale a evidência ampla (isCardPurchaseTx),
+    // não a prova de crédito que inverte o sinal.
+    const isCardPurchase = (l) => isCardPurchaseTx(l, contaById);
 
     // Despesas efetivadas nos últimos 90 a 120 dias (excluindo transferências, cartão e varejo/juros)
     const recentExpenses = (model.lancamentos || []).filter((l) => {
       if (l.tipo !== 'despesa' || l.status !== 'efetivado' || l.isTransfer) return false;
-      if (isCreditCardTx(l)) return false;
+      if (isCardPurchase(l)) return false;
       const rawDesc = String(l.descricao || l.description || '');
       // Pagamento de fatura sai da conta corrente (não é compra no cartão) e
       // também nunca vira conta prevista: a fatura já é acompanhada no cartão.
@@ -2916,7 +2957,7 @@
       // Verifica se já houve pagamento efetuado deste merchant neste período ativo
       const alreadyPaidThisMonth = (model.lancamentos || []).some((l) => {
         if (l.tipo !== 'despesa' || l.status !== 'efetivado') return false;
-        if (isCreditCardTx(l)) return false;
+        if (isCardPurchase(l)) return false;
         if (isCardBillPaymentText(l.descricao || l.description, l.categoriaId || l.cat)) return false;
         const p = l.period || String(l.data || '').slice(0, 7);
         if (p !== activePeriod) return false;
@@ -4530,6 +4571,8 @@
     resolveNextDueDateInfo,
     isYieldCategoryOrDescription,
     isTransferTransaction,
+    isCardPurchaseTx,
+    isCreditCardPurchaseTx,
     formatIsoDateBR,
     formatDateTimeBR,
     getTodayParts,
