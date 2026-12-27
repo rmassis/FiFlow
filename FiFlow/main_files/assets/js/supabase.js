@@ -3,7 +3,7 @@
 (function (global) {
   const SUPABASE_URL = 'https://atgqpekjpjmopyaedajt.supabase.co';
   const SUPABASE_ANON_KEY =
-    'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF0Z3FwZWtqcGptb3B5YWVkYWp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgyNDk5ODQsImV4cCI6MjA5MzgyNTk4NH0.NdC0Me-hbVvBxgCIuYqFEh382Vlu2jvRNuKxA7naDsU';
+    'sb_publishable_a9_PqNkBBeI7vvx7GCU8Bw_7rdS6JjM';
   const DEFAULT_USER_ID = '75d64592-aac8-4098-b612-450a0bfde759';
 
   const PUBLIC_PAGES = new Set([
