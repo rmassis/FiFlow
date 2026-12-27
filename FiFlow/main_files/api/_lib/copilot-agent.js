@@ -7,7 +7,7 @@
 // desfazer quando aplicável. Nenhum ID/valor vindo do cliente/modelo é
 // confiado sem revalidação no servidor sobre a store do próprio usuário.
 
-import { selectors, insights, buildCanonicalModel, canonicalPeriod } from './canonical-model.js';
+import { selectors, insights, buildCanonicalModel, canonicalPeriod, selectFourViews } from './canonical-model.js';
 import safeOps from '../../assets/js/fiflow-safe-operations.js';
 import { buildMerchantResidue, cachedSuggestions, AI_AUTO_THRESHOLD, AI_SUGGEST_THRESHOLD } from './ai-categorization.js';
 import { buildOrganizationEvidence, renderOrganizationAnomalies, renderAttentionToday } from './skill-organizacao.js';
@@ -530,7 +530,10 @@ export function runCopilotRead(store, tool, args = {}) {
         'Posso detalhar uma categoria, buscar um lançamento ou organizar pendências — é só pedir.'].join('\n'),
       data: {
         period, income, expense, net,
-        categories: top.map(([cat, value]) => ({ cat, value }))
+        categories: top.map(([cat, value]) => ({ cat, value })),
+        // Fase 3: 4 visões do motor sobre o mesmo modelo canônico
+        // (dado estruturado interno; o texto da resposta não muda).
+        fourViews: selectFourViews(model)
       }
     };
   }

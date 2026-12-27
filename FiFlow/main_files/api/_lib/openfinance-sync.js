@@ -14,6 +14,10 @@ import {
 import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } from './db-persistence.js';
 import { enqueueAiCategorization } from './ai-categorization.js';
 import {
+  buildPluggyRawRecords, persistRawTransactions,
+  enrichNewTransactionFase3, markPossibleDuplicatesForNew
+} from './raw-ingestion.js';
+import {
   assertNoCrossUserOpenFinanceConflict,
   assertNoSameUserManualAccountConflict,
   buildPluggyItemOwnershipProfile,
@@ -486,6 +490,10 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
   let totalTransactionsFetched = 0;
   let newTransactionsCount = 0;
   const touchedTransactions = [];
+  // Fase 3: RAW append-only acumulado do lote + transações novas que
+  // receberão flow_nature/tags/proveniência (histórico nunca entra aqui).
+  const rawRecordsPending = [];
+  const newTransactionsFase3 = [];
   const syncedBankNames = [];
   const ownershipConflicts = [];
 
@@ -698,6 +706,9 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
 
         // 3. Mesclar transações buscadas (incremental ou completo) preservando edições manuais
         totalTransactionsFetched += rawTxs.length;
+        // Fase 3: captura RAW append-only do payload como veio do provedor
+        // (antes de qualquer normalização); persistida ao fim do sync.
+        rawRecordsPending.push(...buildPluggyRawRecords({ userId, pluggyAccountId: pa.id, rawTxs }));
 
         for (const rawTx of rawTxs) {
           const normTx = normalizePluggyTransaction(rawTx, cleanAcc, currentStore.userRules || []);
@@ -767,11 +778,15 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
             currentStore.transactions[existingIdx] = updatedTx;
             if (changed) touchedTransactions.push(updatedTx);
           } else {
+            // Fase 3: só transação NOVA ganha flow_nature/tags/
+            // proveniência na ingestão — histórico não é reclassificado.
+            const enrichedTx = enrichNewTransactionFase3(normTx);
             const newIdx = currentStore.transactions.length;
-            currentStore.transactions.push(normTx);
+            currentStore.transactions.push(enrichedTx);
             for (const k of lookupKeys) storeTxByKey.set(k, newIdx);
             newTransactionsCount++;
-            touchedTransactions.push(normTx);
+            touchedTransactions.push(enrichedTx);
+            newTransactionsFase3.push(enrichedTx);
           }
         }
 
@@ -844,6 +859,17 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
   // comerciante; nunca bloqueia nem altera categoria sem prévia/confirmação.
   try { enqueueAiCategorization(currentStore, now); } catch (e) { console.warn('[AI Categorization] enqueue falhou:', e?.message || e); }
 
+  // Fase 3: sinaliza possível duplicidade só nas novas (nunca apaga) e
+  // grava o RAW append-only. Best-effort: falha aqui não derruba o sync.
+  if (newTransactionsFase3.length > 0) {
+    try { markPossibleDuplicatesForNew(newTransactionsFase3, currentStore.transactions); } catch (e) { console.warn('[Fase3] possible_duplicate falhou:', e?.message || e); }
+  }
+  let rawIngestion = { attempted: 0, inserted: 0, failed: 0 };
+  try {
+    rawIngestion = await persistRawTransactions(userId, rawRecordsPending);
+    if (rawIngestion.failed > 0) console.warn(`[Fase3] RAW append-only: ${rawIngestion.failed}/${rawIngestion.attempted} registros não gravados.`);
+  } catch (e) { console.warn('[Fase3] RAW append-only falhou (sync segue):', e?.message || e); }
+
   // Persistência Fast-Path (incremental) ou Completa
   if (fastPersist) {
     await persistFastOpenFinanceDeltaToSupabase(
@@ -867,6 +893,7 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
     bankNames: syncedBankNames,
     mode: incremental ? 'incremental' : 'full',
     durationMs: Date.now() - syncStartMs,
+    rawTransactionsSeen: rawIngestion.attempted,
     store: currentStore
   };
 }

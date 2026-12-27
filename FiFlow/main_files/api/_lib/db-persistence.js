@@ -1176,7 +1176,20 @@ export async function syncOpenFinanceAuditTransactions(
       transaction_type: txType,
       merchant_category: tx.cat || 'Outros',
       sync_status: 'imported',
-      updated_at: now
+      updated_at: now,
+      // Fase 3 (dual-write): só transações novas do sync carregam as
+      // dimensões; histórico sem flowNature grava NULL — sem backfill.
+      ...(tx.flowNature ? {
+        flow_nature: tx.flowNature,
+        context_tags: Array.isArray(tx.contextTags) ? tx.contextTags : [],
+        merchant_norm: tx.merchantNorm || null,
+        classification_source: tx.classificationProvenance?.source || null,
+        classification_rule_id: tx.classificationProvenance?.rule_id || null,
+        classification_model_version: tx.classificationProvenance?.model_version || null,
+        classification_confidence: tx.classificationProvenance?.confidence ?? null,
+        classification_reason: tx.classificationProvenance?.reason || null,
+        possible_duplicate: Boolean(tx.possibleDuplicate)
+      } : {})
     });
   }
 

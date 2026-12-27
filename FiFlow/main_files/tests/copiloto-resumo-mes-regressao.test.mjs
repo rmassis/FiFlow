@@ -110,7 +110,12 @@ test('resumo do mês (pergunta exata) responde pelo motor local, sem IA externa 
     categories: [
       { cat: 'Supermercado', value: 200 },
       { cat: 'Assinaturas Digitais', value: 62.31 }
-    ]
+    ],
+    // Fase 3: seletor interno das 4 visões acompanha o dado estruturado
+    fourViews: {
+      cashFlow: 7737.69, economicResult: 7737.69, patrimony: 0,
+      futureCommitments: 0, counts: { realized: 3, scheduled: 0, pending: 0 }
+    }
   });
   assert.equal(llmCalls, 0, 'IA externa não é consultada para leitura conhecida');
   assert.ok(elapsed < 1500, `resumo determinístico deve ser rápido (foi ${elapsed}ms)`);
@@ -218,7 +223,12 @@ test('produção (forma CommonJS do import dinâmico): resumo do mês responde, 
     categories: [
       { cat: 'Supermercado', value: 200 },
       { cat: 'Assinaturas Digitais', value: 62.31 }
-    ]
+    ],
+    // Fase 3: seletor interno das 4 visões acompanha o dado estruturado
+    fourViews: {
+      cashFlow: 7737.69, economicResult: 7737.69, patrimony: 0,
+      futureCommitments: 0, counts: { realized: 3, scheduled: 0, pending: 0 }
+    }
   });
 });
 
