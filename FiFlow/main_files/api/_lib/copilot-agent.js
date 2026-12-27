@@ -13,7 +13,8 @@ import safeOps from '../../assets/js/fiflow-safe-operations.js';
 export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
   'create_category', 'create_bill', 'update_bill_status',
-  'create_transaction', 'soft_delete_transaction', 'create_goal', 'organize_safe_batch'
+  'create_transaction', 'soft_delete_transaction', 'create_goal', 'organize_safe_batch',
+  'remember_preference', 'forget_preference'
 ]);
 
 const PENDING_TTL_MS = 15 * 60 * 1000;
@@ -82,10 +83,17 @@ export function parseCopilotIntent(message) {
   const q = quoted(raw);
 
   // ---- Escrita (sempre vira prévia + confirmação) ----
+  let m = raw.match(/^(?:lembre que|guarde (?:esta )?prefer[êe]ncia:?|anote que)\s+(.+)$/i);
+  if (m) return { tool: 'remember_preference', args: { text: m[1].trim().replace(/\.$/, '') } };
+  if (/apague todas as (minhas )?preferencias|esqueca tudo que voce lembra/.test(text)) return { tool: 'forget_preference', args: { all: true } };
+  m = raw.match(/(?:apague|exclua|esque[çc]a)(?: a)? prefer[êe]ncia\s+["“”']([^"“”']+)["“”']/i)
+    || raw.match(/^esque[çc]a\s+["“”']([^"“”']+)["“”']$/i);
+  if (m) return { tool: 'forget_preference', args: { query: m[1].trim() } };
+  if (/o que voce lembra|minhas preferencias|preferencias lembradas|memoria do copiloto/.test(text)) return { tool: 'list_preferences', args: {} };
   if (/\b(organize|organizar|arrume|arrumar|limpe|limpar|corrija|corrigir)\b[^.]{0,50}\b(pendencias|categorizacao|categorias|base|lancamentos)\b|\b(aplique|aplicar)\b[^.]{0,40}\bcategorias seguras\b/.test(text)) {
     return { tool: 'organize_safe_batch', args: {} };
   }
-  let m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i)
+  m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i)
     || raw.match(/identifique\s+["“”']([^"“”']+)["“”']\s+como\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
   if (m) return { tool: 'recategorize_pattern', args: { pattern: m[1].trim(), category: m[2].trim(), createRule: true } };
 
@@ -155,6 +163,7 @@ function ensureCopilotLists(store) {
   if (!Array.isArray(store.userRules)) store.userRules = [];
   if (!Array.isArray(store.userCategories)) store.userCategories = [];
   if (!Array.isArray(store.savingsGoals)) store.savingsGoals = [];
+  if (!Array.isArray(store.copilotPreferences)) store.copilotPreferences = [];
   if (!store.budgets || typeof store.budgets !== 'object') store.budgets = {};
 }
 function audit(store, entry) {
@@ -365,6 +374,10 @@ export function runCopilotRead(store, tool, args = {}) {
     };
   }
 
+  if (tool === 'list_preferences') {
+    const prefs = store.copilotPreferences || [];
+    return { reply: prefs.length ? ['**O que eu lembro porque você pediu**', ...prefs.map((x,i)=>`${i+1}. ${x.text}`), '', 'Para apagar: apague a preferência "texto" — eu mostro a prévia e só apago com sua confirmação.'].join('\n') : 'Ainda não guardei nenhuma preferência sua. Peça: lembre que ... e eu mostro a prévia antes de guardar.', data:{count:prefs.length}, interactiveActions: prefs.length?[{type:'send_prompt',label:'Apagar todas as preferências',prompt:'apague todas as minhas preferências'}]:[] };
+  }
   if (tool === 'identify_next') {
     const queue = identificationQueue(store, args.skipPatterns || []);
     if (!queue.length) return { reply: 'Nenhuma pessoa aguardando identificação agora. A fila está limpa.', data: { groups: 0 }, interactiveActions: [] };
@@ -397,7 +410,7 @@ export function runCopilotRead(store, tool, args = {}) {
     if (over.length) priorities.push(`${priorities.length + 1}. Orçamento acima do teto: ${over.slice(0, 3).join('; ')}.`);
     if (pend.data.organization || pend.data.action) priorities.push(`${priorities.length + 1}. Organizar ${pend.data.organization} grupo(s) e revisar ${pend.data.action} alerta(s) do Radar. Peça: "organize minhas pendências com segurança" e eu preparo só o lote confiável para sua confirmação.`);
     if (!priorities.length) priorities.push('Nada urgente hoje: sem conta atrasada, orçamento estourado ou pendência no Radar.');
-    return { reply: ['**O que precisa da sua atenção hoje**', ...priorities, '', `Neste mês entrou ${formatBRL(summary.data.income)}, saiu ${formatBRL(summary.data.expense)} e sobrou ${formatBRL(summary.data.net)}.`].join('\n'), data: { priorities: priorities.length, bills: bills.data, pendencies: pend.data, overBudgets: over } };
+    const prefs=(store.copilotPreferences||[]).slice(0,3); return { reply: ['**O que precisa da sua atenção hoje**', ...priorities, ...(prefs.length?['',`Lembrando do que você pediu: ${prefs.map(x=>x.text).join('; ')}.`]:[]), '', `Neste mês entrou ${formatBRL(summary.data.income)}, saiu ${formatBRL(summary.data.expense)} e sobrou ${formatBRL(summary.data.net)}.`].join('\n'), data: { priorities: priorities.length, bills: bills.data, pendencies: pend.data, overBudgets: over } };
   }
   if (tool === 'report') {
     const s = runCopilotRead(store, 'summary', args);
@@ -436,6 +449,7 @@ function relevantSlice(store, tool, args) {
   if (tool === 'create_transaction') return (store.transactions || []).length;
   if (tool === 'create_goal') return (store.savingsGoals || []).map((g) => g.name);
   if (tool === 'organize_safe_batch') return [safeOps.baseFingerprint(store)];
+  if (tool === 'remember_preference' || tool === 'forget_preference') return (store.copilotPreferences||[]).map(x=>[x.id,x.text]);
   return [];
 }
 
@@ -517,6 +531,18 @@ export function buildCopilotPreview(store, tool, args = {}) {
     title = 'Organizar pendências com segurança';
     before = `${safe.identificationQuestions.count} lançamento(s) precisam da sua identificação e ficam de fora; ${safe.suggestions.count} sugestão(ões) incerta(s) também ficam de fora`;
     after = count ? `${count} lançamento(s) em categoria específica de alta confiança, com desfazer do lote inteiro` : 'Nada seguro para aplicar agora; o que resta precisa da sua identificação';
+  } else if (tool === 'remember_preference') {
+    clean.text = String(clean.text||'').trim().slice(0,240);
+    if (clean.text.length < 3) throw new Error('Diga o que devo lembrar.');
+    if (/\b(senha|cartao|cpf|cvv|token|chave)\b/.test(normalizeText(clean.text))) throw new Error('Não guardo senha, cartão, CPF ou chave na memória do Copiloto.');
+    const exists=(store.copilotPreferences||[]).some(x=>normalizeText(x.text)===normalizeText(clean.text));
+    count=exists?0:1; title='Guardar preferência no Copiloto'; before=exists?'Já está guardada':'Ainda não guardada'; after=`"${clean.text}" (você pode listar e apagar quando quiser)`;
+    sample=[clean.text];
+  } else if (tool === 'forget_preference') {
+    const hits=clean.all?(store.copilotPreferences||[]):(store.copilotPreferences||[]).filter(x=>normalizeText(x.text).includes(normalizeText(clean.query||'')));
+    if(!hits.length) throw Object.assign(new Error('Não encontrei essa preferência guardada.'),{code:'NOT_FOUND'});
+    clean.ids=hits.map(x=>x.id); count=hits.length; sample=hits.slice(0,5).map(x=>x.text);
+    title=clean.all?'Apagar todas as preferências do Copiloto':'Apagar preferência do Copiloto'; before=`${count} preferência(s) guardada(s)`; after='Removida(s) da memória, com desfazer';
   } else if (tool === 'create_goal') {
     if (!clean.name || !(Number(clean.targetAmount) > 0)) throw new Error('Informe nome e valor da meta.');
     total = round2(clean.targetAmount);
@@ -630,6 +656,18 @@ function executeWrite(store, action) {
     });
     return { summary: result.appliedCount ? `${result.appliedCount} lançamento(s) organizado(s) em categorias específicas. Sugestões incertas e pessoas para identificar ficaram de fora.` : 'Nada seguro para organizar agora.', undo: { safeBatchId: result.batchId } };
   }
+  if (tool === 'remember_preference') {
+    const exists=(store.copilotPreferences||[]).some(x=>normalizeText(x.text)===normalizeText(args.text));
+    if(exists) return {summary:'Essa preferência já estava guardada.',undo:{preferenceId:null}};
+    if((store.copilotPreferences||[]).length>=50) throw new Error('Memória cheia (50 preferências). Apague alguma antes.');
+    const pref={id:`pref-copilot-${Date.now()}`,text:args.text,createdAt:now}; store.copilotPreferences.unshift(pref);
+    return {summary:`Guardei: "${args.text}". Você pode pedir "o que você lembra?" ou apagar quando quiser.`,undo:{preferenceId:pref.id}};
+  }
+  if (tool === 'forget_preference') {
+    const ids=new Set((args.ids||[]).map(String)); const removed=(store.copilotPreferences||[]).filter(x=>ids.has(String(x.id)));
+    store.copilotPreferences=(store.copilotPreferences||[]).filter(x=>!ids.has(String(x.id)));
+    return {summary:`${removed.length} preferência(s) apagada(s) da memória do Copiloto.`,undo:{removedPreferences:clone(removed)}};
+  }
   if (tool === 'create_goal') {
     const goal = { id: `goal-copilot-${Date.now()}`, name: args.name, target: round2(args.targetAmount), current: 0, icon: '🎯', color: '#22C55E' };
     store.savingsGoals.unshift(goal);
@@ -716,6 +754,8 @@ export function undoCopilotAction(store, actionId, { userId } = {}) {
     for (const t of store.transactions || []) if (ids.has(String(t.id))) { delete t.deletedAt; delete t.deletedBy; delete t.deleteReason; }
   }
   if (u.safeBatchId) safeOps.restoreBatch(store, { batchId: u.safeBatchId, confirmationText: 'RESTAURAR', userId });
+  if (u.preferenceId) store.copilotPreferences=(store.copilotPreferences||[]).filter(x=>String(x.id)!==String(u.preferenceId));
+  if (Array.isArray(u.removedPreferences)) store.copilotPreferences=[...clone(u.removedPreferences),...(store.copilotPreferences||[])];
   if (u.createdGoalId) store.savingsGoals = (store.savingsGoals || []).filter((g) => String(g.id) !== String(u.createdGoalId));
   action.status = 'undone'; action.undoneAt = new Date().toISOString();
   audit(store, { tool: action.tool, status: 'undone', summary: `Desfeito: ${action.preview?.title || action.tool}`, actionId: action.id });

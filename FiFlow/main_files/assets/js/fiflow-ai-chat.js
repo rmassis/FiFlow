@@ -45,9 +45,9 @@
       immediate: true
     },
     {
-      label: 'Recategorizar + Regra',
-      prompt: 'Recategorize todas as transações de "Hostinger" para "Assinaturas Digitais" e crie uma regra',
-      immediate: false
+      label: 'O que você lembra?',
+      prompt: 'o que você lembra?',
+      immediate: true
     }
   ];
 
