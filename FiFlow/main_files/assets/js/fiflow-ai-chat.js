@@ -27,6 +27,65 @@
     accountsCount: 0
   };
   let messages = [];
+  // Contexto híbrido: cada chat é uma conversa guardada no servidor
+  // (resumo + mensagens recentes, 180 dias). "Nova" começa outra sem
+  // apagar a anterior nem perder preferências. Modo efêmero não grava.
+  let conversationId = null;
+  let contextMode = 'persistent';
+  try {
+    conversationId = sessionStorage.getItem('fiflow_copilot_conversation_id') || null;
+    contextMode = localStorage.getItem('fiflow_copilot_context_mode') === 'ephemeral' ? 'ephemeral' : 'persistent';
+  } catch { }
+  function setConversationId(id) {
+    conversationId = id || null;
+    try {
+      if (conversationId) sessionStorage.setItem('fiflow_copilot_conversation_id', conversationId);
+      else sessionStorage.removeItem('fiflow_copilot_conversation_id');
+    } catch { }
+  }
+  function setContextMode(mode) {
+    contextMode = mode === 'ephemeral' ? 'ephemeral' : 'persistent';
+    try { localStorage.setItem('fiflow_copilot_context_mode', contextMode); } catch { }
+    showAiToast(contextMode === 'ephemeral' ? 'Modo efêmero: conversas não serão guardadas.' : 'Conversas voltarão a ser guardadas.');
+  }
+  async function downloadContextExport() {
+    try {
+      const headers = global.FiFlowApp?.getAuthHeaders ? global.FiFlowApp.getAuthHeaders() : {};
+      const resp = await fetch('/api/ai/assistant?context=export', { headers });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'fiflow-copiloto-contexto.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      showAiToast('Contexto exportado.');
+    } catch (err) {
+      showAiToast('Não consegui exportar agora. Tente de novo em instantes.');
+    }
+  }
+  let latestContextLoaded = false;
+  async function loadLatestConversation() {
+    if (latestContextLoaded || contextMode === 'ephemeral') return;
+    latestContextLoaded = true;
+    try {
+      const headers = global.FiFlowApp?.getAuthHeaders ? global.FiFlowApp.getAuthHeaders() : {};
+      const resp = await fetch('/api/ai/assistant?context=latest', { headers });
+      if (!resp.ok) return;
+      const data = await resp.json().catch(() => ({}));
+      const conv = data.conversation;
+      if (!conv?.id || !Array.isArray(conv.messages) || !conv.messages.length) return;
+      if (messages.some((m) => !m.isWelcome)) return; // usuário já começou
+      setConversationId(conv.id);
+      messages = conv.messages.map((m) => ({
+        role: m.role === 'assistant' ? 'assistant' : 'user',
+        text: String(m.content || ''),
+        actions: [], uiBlocks: [], interactiveActions: [],
+        ts: Date.parse(m.created_at) || Date.now()
+      }));
+      renderMessages();
+    } catch { }
+  }
   let isSending = false;
   let quickChips = [...DEFAULT_CHIPS];
   const currentMode = 'agent'; // Copiloto único: agente sempre ativo, sem seletor de modo
@@ -986,6 +1045,11 @@
           }
         } else if (action.type === 'send_prompt' && action.prompt) {
           sendMessage(action.prompt);
+        } else if (action.type === 'download_context') {
+          downloadContextExport();
+        } else if (action.type === 'set_context_mode') {
+          setContextMode(action.mode);
+          if (action.mode === 'ephemeral') setConversationId(null);
         }
       });
     });
@@ -1187,8 +1251,8 @@
 
       const historyPayload = messages
         .filter((m) => !m.isWelcome)
-        .slice(-8)
-        .map((m) => ({ role: m.role, content: m.text }));
+        .slice(-7, -1)
+        .map((m) => ({ role: m.role, content: String(m.text || '').slice(0, 600) }));
 
       const activeFilters = global.FiFlowApp?.getActiveFilters
         ? global.FiFlowApp.getActiveFilters()
@@ -1202,6 +1266,8 @@
           history: historyPayload,
           activeFilters,
           radarContext: readRadarContext(),
+          conversationId,
+          contextMode,
           mode: currentMode,
           model: selectedModel
         })
@@ -1225,6 +1291,9 @@
 
       if (data.contextStats) {
         applyContextStats(data.contextStats);
+      }
+      if (Object.prototype.hasOwnProperty.call(data, 'conversationId')) {
+        setConversationId(data.conversationId);
       }
 
       // Servidor degradou (IA indisponível/timeout) numa consulta de
@@ -1431,6 +1500,7 @@
     updateContextBar();
     bindDelegatedInteractions();
     loadEngineCapabilities(true);
+    loadLatestConversation();
 
     const form = document.getElementById('fiflow-ai-form');
     const input = document.getElementById('fiflow-ai-input');
@@ -1487,6 +1557,8 @@
       clearBtn.__fiflowBound = true;
       clearBtn.addEventListener('click', () => {
         if (isSending) return;
+        setConversationId(null);
+        latestContextLoaded = true;
         messages = [];
         quickChips = [...DEFAULT_CHIPS];
         renderChips();
@@ -1550,6 +1622,8 @@
     sendMessage,
     openWithPrompt,
     clearHistory: () => {
+      setConversationId(null);
+      latestContextLoaded = true;
       messages = [];
       renderMessages();
     },

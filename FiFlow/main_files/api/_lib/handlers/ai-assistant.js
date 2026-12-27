@@ -25,6 +25,11 @@ import {
   publicCopilotAction, checkCopilotRateLimit
 } from '..//copilot-agent.js';
 import { normalizeStoreShape } from '..//openfinance-sync.js';
+import {
+  parseContextIntent, ensureConversation, loadConversationWindow, recordExchange,
+  buildModelContext, listConversations, latestConversation, exportContext,
+  softDeleteConversations, undoDeleteConversations, CONTEXT_LIMITS
+} from '..//copilot-context.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
 
 const PROVIDER_ENDPOINTS = {
@@ -433,7 +438,7 @@ function parseBRLNumber(raw) {
   return Number(cleaned);
 }
 
-function buildSystemPrompt(user, activeFilters = {}) {
+function buildSystemPrompt(user, activeFilters = {}, contextNote = '') {
   const userName = user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Titular';
   const filterInfo = [];
   if (activeFilters?.period && activeFilters.period !== 'all') filterInfo.push(`período ${activeFilters.period}`);
@@ -447,7 +452,8 @@ function buildSystemPrompt(user, activeFilters = {}) {
     'MODO AGENTE: escrita nunca é executada direto por você; ferramentas de escrita são bloqueadas no servidor sem prévia e confirmação do usuário no cartão do Copiloto. Descreva o que faria e peça o pedido no formato de tarefa.',
     'Na recategorização de transações, por padrão habilite createRule=true para que próximas entradas semelhantes sejam classificadas automaticamente.',
     'COMPARAÇÃO MENSAL: ao usar get_monthly_comparison, cite a janela exata (window.label), avise se o mês atual está parcial (window.isPartialCurrentMonth/partialThroughDate), diga que a fonte é só de lançamentos efetivados sem transferências nem pagamento de fatura, e use a linguagem da casa: entrou, saiu, sobrou e taxa de economia do período (savingsRatePct, ponderada pelo período todo — nunca chame de média). Se previousWindow.complete for falso, não apresente variação contra ela. Se houver outliers/warnings, destaque a distorção e não apresente a variação entre janelas como eficiência recorrente. Melhor mês (bestMonth) sempre com as ressalvas de bestMonthCaveats (parcial e/ou entrada dominante).',
-    filterInfo.length > 0 ? `Filtros ativos no painel agora: ${filterInfo.join(', ')}.` : ''
+    filterInfo.length > 0 ? `Filtros ativos no painel agora: ${filterInfo.join(', ')}.` : '',
+    contextNote ? `CONTEXTO DA CONVERSA (use para continuidade; números atuais vêm sempre das ferramentas):\n${contextNote}` : ''
   ].filter(Boolean).join('\n');
 }
 
@@ -1432,7 +1438,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   const startedAt = Date.now();
   const llmDeadlineMs = startedAt + LLM_TOTAL_BUDGET_MS;
   const { provider, apiKey, model } = cfg;
-  const systemPrompt = buildSystemPrompt(user, activeFilters);
+  const systemPrompt = buildSystemPrompt(user, activeFilters, cfg.contextNote || '');
   const actionsExecuted = [];
   const toolsUsed = [];
   const toolSnapshots = {};
@@ -1475,7 +1481,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
 
   if (provider === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-    const contents = (Array.isArray(history) ? history.slice(-8) : []).map((m) => ({
+    const contents = (Array.isArray(history) ? history.slice(-6) : []).map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user',
       parts: [{ text: String(m.content || '') }]
     }));
@@ -1525,7 +1531,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   }
 
   if (provider === 'anthropic') {
-    const messages = (Array.isArray(history) ? history.slice(-8) : []).map((m) => ({
+    const messages = (Array.isArray(history) ? history.slice(-6) : []).map((m) => ({
       role: m.role === 'assistant' ? 'assistant' : 'user',
       content: String(m.content || '')
     }));
@@ -1582,7 +1588,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     ? `${String(cfg.baseUrl || 'http://127.0.0.1:11434').replace(/\/+$/, '')}/v1/chat/completions`
     : defaultEndpoint;
   const messages = [{ role: 'system', content: systemPrompt }];
-  (Array.isArray(history) ? history.slice(-8) : []).forEach((m) => {
+  (Array.isArray(history) ? history.slice(-6) : []).forEach((m) => {
     messages.push({ role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '') });
   });
   messages.push({ role: 'user', content: String(message) });
@@ -1641,6 +1647,70 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   return null;
 }
 
+
+// ---- Contexto das conversas (híbrido): thread no Supabase + resumo
+// rolante determinístico + preferências explícitas. Controle do
+// usuário por comandos determinísticos; apagar exige confirmação
+// digitada e tem desfazer (soft-delete). Nada aqui chama IA.
+async function handleContextIntent(user, intent, body) {
+  const base = {
+    engineMode: 'native-agent', activeModel: 'fiflow-analytical', mode: 'agent',
+    rlsEnforced: true, uiBlocks: [], actionsExecuted: [], contextStats: null,
+    conversationId: body?.conversationId || null,
+    suggestions: ['Resumo do mês', 'O que você lembra?', 'Minhas conversas']
+  };
+  try {
+    if (intent.tool === 'context_list') {
+      const convs = await listConversations(user.id, 10);
+      const lines = convs.map((c, i) => `${i + 1}. ${c.title} — ${c.message_count || 0} mensagem(ns), última em ${formatDateBR(String(c.last_message_at || '').slice(0, 10))}`);
+      return { ...base, reply: convs.length
+        ? ['**Conversas guardadas do Copiloto** (cada chat tem seu contexto; conversa nova não mistura com a anterior)', ...lines, '', `Guardo por ${CONTEXT_LIMITS.retentionDays} dias, sem senha/cartão/CPF/chave. Preferências duráveis só as que você pediu com "lembre que...". Você pode exportar ou apagar quando quiser.`].join('\n')
+        : 'Ainda não há conversa guardada. A partir de agora, cada chat guarda seu contexto por ' + CONTEXT_LIMITS.retentionDays + ' dias; conversa nova começa limpa, sem perder suas preferências.',
+        interactiveActions: [
+          { type: 'download_context', label: 'Exportar meu contexto' },
+          ...(convs.length ? [{ type: 'send_prompt', label: 'Apagar todas as conversas', prompt: 'apague todas as minhas conversas' }] : [])
+        ] };
+    }
+    if (intent.tool === 'context_export') {
+      return { ...base, reply: 'Pronto: toque em **Exportar meu contexto** para baixar um arquivo com suas conversas guardadas e preferências. Nada foi alterado.',
+        interactiveActions: [{ type: 'download_context', label: 'Exportar meu contexto', primary: true }] };
+    }
+    if (intent.tool === 'context_delete_all_preview' || intent.tool === 'context_delete_current_preview') {
+      const all = intent.tool === 'context_delete_all_preview';
+      const convs = await listConversations(user.id, CONTEXT_LIMITS.maxConversationsPerUser);
+      const count = all ? convs.length : (body?.conversationId ? 1 : 0);
+      if (!count) return { ...base, reply: all ? 'Não há conversa guardada para apagar.' : 'Esta conversa ainda não foi guardada, então não há o que apagar.' };
+      const phrase = all ? 'APAGAR TODAS AS CONVERSAS' : 'APAGAR ESTA CONVERSA';
+      return { ...base, reply: `**Prévia — nada foi apagado ainda.**\n\n${all ? `${count} conversa(s) guardada(s)` : 'Esta conversa'} sai${all ? 'm' : ''} do contexto do Copiloto. Suas preferências ("lembre que...") e seus dados financeiros não mudam. Dá para desfazer por ${CONTEXT_LIMITS.undoDeleteDays} dias.\n\nPara confirmar, toque no botão ou digite exatamente: ${phrase}`,
+        interactiveActions: [{ type: 'send_prompt', label: all ? 'Confirmar: apagar todas' : 'Confirmar: apagar esta', prompt: phrase, primary: true }] };
+    }
+    if (intent.tool === 'context_delete_all_confirm' || intent.tool === 'context_delete_current_confirm') {
+      const all = intent.tool === 'context_delete_all_confirm';
+      const removed = await softDeleteConversations(user.id, all ? null : body?.conversationId);
+      return { ...base, conversationId: null, reply: removed
+        ? `Apaguei ${removed} conversa(s) do contexto. Suas preferências e dados financeiros continuam intactos. Se foi engano, peça "desfazer apagar conversas" em até ${CONTEXT_LIMITS.undoDeleteDays} dias.`
+        : 'Não encontrei conversa guardada para apagar. Nada foi alterado.',
+        interactiveActions: removed ? [{ type: 'send_prompt', label: 'Desfazer apagar conversas', prompt: 'desfazer apagar conversas' }] : [] };
+    }
+    if (intent.tool === 'context_undo_delete') {
+      const restored = await undoDeleteConversations(user.id);
+      return { ...base, reply: restored ? `Restaurei ${restored} conversa(s) apagada(s). O contexto voltou como estava.` : 'Não há conversa apagada recente para restaurar.' };
+    }
+    if (intent.tool === 'context_ephemeral_on') {
+      return { ...base, reply: 'Combinado: **modo efêmero ligado** neste aparelho. As próximas conversas não serão guardadas; vale só o contexto da aba aberta. Suas preferências já guardadas continuam valendo. Para voltar, peça "volte a guardar as conversas".',
+        interactiveActions: [{ type: 'set_context_mode', label: 'Ligar modo efêmero', mode: 'ephemeral', primary: true }] };
+    }
+    if (intent.tool === 'context_ephemeral_off') {
+      return { ...base, reply: 'Pronto: volto a guardar o contexto de cada conversa neste aparelho, com retenção de ' + CONTEXT_LIMITS.retentionDays + ' dias e controle seu para listar, exportar e apagar.',
+        interactiveActions: [{ type: 'set_context_mode', label: 'Guardar conversas', mode: 'persistent', primary: true }] };
+    }
+  } catch (err) {
+    console.warn('[FiFlow Copiloto IA] Contexto indisponível:', err.message);
+    return { ...base, degraded: true, reply: 'Não consegui acessar o contexto guardado agora. Seus dados e preferências não foram alterados; tente novamente em instantes.' };
+  }
+  return null;
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -1663,6 +1733,66 @@ export default async function handler(req, res) {
     }
     if (reqJwt && user.isLocalSession) {
       return res.status(401).json({ error: 'Token de autenticação inválido ou expirado' });
+    }
+
+    // Contexto guardado: leitura/exportação pelo próprio usuário.
+    if (req.method === 'GET' && req.query?.context) {
+      try {
+        if (req.query.context === 'latest') {
+          const latest = await latestConversation(user.id).catch(() => null);
+          return res.status(200).json({ conversation: latest });
+        }
+        if (req.query.context === 'list') {
+          return res.status(200).json({ conversations: await listConversations(user.id, 30) });
+        }
+        if (req.query.context === 'export') {
+          const rawStore = await getUserStore(user.id).catch(() => null);
+          const data = await exportContext(user.id, rawStore?.copilotPreferences || []);
+          res.setHeader('Content-Disposition', 'attachment; filename="fiflow-copiloto-contexto.json"');
+          return res.status(200).json(data);
+        }
+      } catch (err) {
+        console.warn('[FiFlow Copiloto IA] Leitura de contexto falhou:', err.message);
+        return res.status(200).json({ conversation: null, conversations: [], degraded: true });
+      }
+    }
+
+    // Controle de contexto + gravação da troca. Comandos de contexto
+    // não são gravados (apagar não pode recriar a conversa). Modo
+    // efêmero não grava nada. Falha ao gravar nunca derruba a resposta.
+    if (req.method === 'POST') {
+      const ctxBody = req.body && typeof req.body === 'object' ? req.body : {};
+      const ctxMessage = String(ctxBody.message || '').trim();
+      const ctxIntent = ctxMessage && !ctxBody.copilotAction ? parseContextIntent(ctxMessage) : null;
+      if (ctxIntent) {
+        const payload = await handleContextIntent(user, ctxIntent, ctxBody);
+        if (payload) return res.status(200).json(payload);
+      }
+      if (ctxMessage && !ctxBody.copilotAction && ctxBody.contextMode !== 'ephemeral') {
+        let conversation = null;
+        try {
+          conversation = await ensureConversation(user.id, ctxBody.conversationId, ctxMessage);
+        } catch (err) {
+          console.warn('[FiFlow Copiloto IA] Não abriu conversa p/ contexto:', err.message);
+        }
+        if (conversation?.id) {
+          const originalJson = res.json.bind(res);
+          let recorded = false;
+          res.json = async (payload) => {
+            if (!recorded && payload && typeof payload === 'object' && payload.reply && !payload.degraded
+              && (!res.statusCode || res.statusCode === 200)) {
+              recorded = true;
+              payload = { ...payload, conversationId: conversation.id };
+              try {
+                await recordExchange(user.id, conversation, ctxMessage, payload.reply);
+              } catch (err) {
+                console.warn('[FiFlow Copiloto IA] Não gravou contexto:', err.message);
+              }
+            }
+            return originalJson(payload);
+          };
+        }
+      }
     }
 
     // Parcial Fase 1 (24/12/2026) — Recorrências é consulta determinística
@@ -1953,12 +2083,30 @@ export default async function handler(req, res) {
     const allowCloud = hasProviderReady && !isRecurringIntent(message);
     if (allowCloud) {
       try {
+        // Janela limitada ao modelo: resumo da conversa + preferências
+        // explícitas + últimas mensagens truncadas. Histórico inteiro
+        // nunca vai (custo quadrático); conversa nova não mistura.
+        // Em modo efêmero vale só a janela da aba, sanitizada.
+        let modelContext = buildModelContext({
+          preferences: store.copilotPreferences || [],
+          messages: history
+        });
+        if (body.contextMode !== 'ephemeral' && body.conversationId) {
+          const win = await loadConversationWindow(user.id, body.conversationId).catch(() => null);
+          if (win && (win.summary || win.messages.length)) {
+            modelContext = buildModelContext({
+              summary: win.summary,
+              preferences: store.copilotPreferences || [],
+              messages: win.messages
+            });
+          }
+        }
         const llmRes = await runExternalLlmAgent(
           user,
           message,
-          history,
+          modelContext.history,
           activeFilters,
-          { provider, apiKey, model: cloudModel, baseUrl: byokCfg?.baseUrl || '' },
+          { provider, apiKey, model: cloudModel, baseUrl: byokCfg?.baseUrl || '', contextNote: modelContext.systemNote },
           reqJwt,
           requestedMode
         );
