@@ -9,6 +9,7 @@
 
 import { selectors, insights, buildCanonicalModel, canonicalPeriod } from './canonical-model.js';
 import safeOps from '../../assets/js/fiflow-safe-operations.js';
+import { buildMerchantResidue, cachedSuggestions, AI_AUTO_THRESHOLD, AI_SUGGEST_THRESHOLD } from './ai-categorization.js';
 
 export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
@@ -709,7 +710,9 @@ export function buildCopilotPreview(store, tool, args = {}) {
     before = `${hits.length} encontrado(s)${protectedCount ? `, ${protectedCount} do Open Finance/Pluggy protegido(s) e NÃO será(ão) excluído(s)` : ''}`;
     after = 'Exclusão suave (soft-delete) com desfazer; nada é apagado definitivamente';
   } else if (tool === 'organize_safe_batch') {
-    const safe = safeOps.buildRecategorizationPreview(store);
+    const residue = buildMerchantResidue(store);
+    const { suggestions: aiSuggestions } = cachedSuggestions(store, residue.aiCandidates);
+    const safe = safeOps.buildRecategorizationPreview(store, { aiSuggestionsByMerchantKey: aiSuggestions, aiAutoThreshold: AI_AUTO_THRESHOLD, aiSuggestThreshold: AI_SUGGEST_THRESHOLD });
     clean.baseFingerprint = safe.baseFingerprint;
     count = safe.apply.count; total = safe.apply.absoluteTotal;
     sample = safe.apply.byFromTo.slice(0, 6).map((g) => `${g.count} lançamento(s): ${g.from} → ${g.to} · ${formatBRL(g.absoluteTotal)}`);
@@ -884,10 +887,14 @@ function executeWrite(store, action) {
     return { summary: `${hits.length} lançamento(s) manual(is) excluído(s) de forma suave. Lançamentos do Open Finance nunca são excluídos.`, undo: { txIds: hits.map((t) => t.id) } };
   }
   if (tool === 'organize_safe_batch') {
+    const residue = buildMerchantResidue(store);
+    const { suggestions: aiSuggestions } = cachedSuggestions(store, residue.aiCandidates);
     const result = safeOps.applyRecategorization(store, {
       confirmationText: `APLICAR ${action.preview.count}`,
       baseFingerprint: args.baseFingerprint,
-      userId: action.userId
+      userId: action.userId,
+      aiSuggestionsByMerchantKey: aiSuggestions,
+      aiAutoThreshold: AI_AUTO_THRESHOLD, aiSuggestThreshold: AI_SUGGEST_THRESHOLD
     });
     return { summary: result.appliedCount ? `${result.appliedCount} lançamento(s) organizado(s) em categorias específicas. Sugestões incertas e pessoas para identificar ficaram de fora.` : 'Nada seguro para organizar agora.', undo: { safeBatchId: result.batchId } };
   }

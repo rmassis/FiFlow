@@ -31,6 +31,7 @@ import {
   softDeleteConversations, undoDeleteConversations, CONTEXT_LIMITS
 } from '..//copilot-context.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
+import { processAiCategorizationQueue } from '..//ai-categorization.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -1938,6 +1939,11 @@ export default async function handler(req, res) {
             return res.status(400).json({ error: 'Ação do Copiloto desconhecida.' });
           }
           if (COPILOT_WRITE_TOOLS.has(intent.tool)) {
+            if (intent.tool === 'organize_safe_batch') {
+              // Processa fila pós-sync (Luna só no resíduo, por comerciante).
+              // Falha da IA degrada para determinístico; nunca bloqueia.
+              try { await processAiCategorizationQueue(agentStore); } catch (e) { console.warn('[AI Categorization] Luna indisponível, prévia determinística:', e?.message || e); }
+            }
             const action = proposeCopilotAction(agentStore, intent.tool, intent.args, user.id);
             await persistAgent();
             const p = action.preview;

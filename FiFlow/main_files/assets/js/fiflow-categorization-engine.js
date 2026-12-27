@@ -27,6 +27,15 @@
     { group: 'Outros', items: ['Excepcional','Outros'] }
   ];
   const VALID_CATEGORIES = CATEGORY_TAXONOMY.flatMap((g) => g.items);
+  // Categoria = grupo, subcategoria = item (mesma árvore, dois níveis).
+  function categoryGroupOf(subcategory) {
+    const found = CATEGORY_TAXONOMY.find((g) => g.items.some((i) => fold(i) === fold(subcategory)));
+    return found ? found.group : null;
+  }
+  function taxonomyPair(subcategory) {
+    const item = VALID_CATEGORIES.find((c) => fold(c) === fold(subcategory)) || null;
+    return item ? { category: categoryGroupOf(item), subcategory: item } : null;
+  }
 
   function fold(value) {
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/\s+/g, ' ').trim();
@@ -320,6 +329,8 @@
       justification,
       estabelecimento_normalizado: normalized.displayName || null,
       merchantKey: normalized.merchantKey,
+      categoryGroup: category ? categoryGroupOf(category) : null,
+      subcategory: category || null,
       normalized,
       ...extra
     };
@@ -632,6 +643,8 @@
     LEGACY_KEYWORD_RULES,
     fold,
     compact,
+    categoryGroupOf,
+    taxonomyPair,
     normalizeDescription,
     classifyTransaction,
     groupIdentificationQuestions,

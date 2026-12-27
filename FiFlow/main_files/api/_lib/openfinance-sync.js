@@ -12,6 +12,7 @@ import {
   deduplicateTransactions
 } from './categorizer.js';
 import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } from './db-persistence.js';
+import { enqueueAiCategorization } from './ai-categorization.js';
 import {
   assertNoCrossUserOpenFinanceConflict,
   assertNoSameUserManualAccountConflict,
@@ -131,6 +132,8 @@ export function normalizeStoreShape(rawStore, userId) {
   store.recurringBills = Array.isArray(store.recurringBills) ? store.recurringBills : [];
   // Snapshots de operações seguras (undo): nunca descartar na normalização.
   store.operationSnapshots = Array.isArray(store.operationSnapshots) ? store.operationSnapshots : [];
+  store.aiCategoryCache = store.aiCategoryCache && typeof store.aiCategoryCache === 'object' && !Array.isArray(store.aiCategoryCache) ? store.aiCategoryCache : {};
+  store.aiCategorizationQueue = store.aiCategorizationQueue && typeof store.aiCategorizationQueue === 'object' ? store.aiCategorizationQueue : null;
   const rawSubPrefs = store.subscriptionPrefs && typeof store.subscriptionPrefs === 'object' ? store.subscriptionPrefs : {};
   store.subscriptionPrefs = {
     ignoredKeys: Array.isArray(rawSubPrefs.ignoredKeys)
@@ -830,6 +833,9 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
 
   // Encontro de Contas automático: neutraliza faturas e transferências entre contas próprias
   reconcileInterAccountTransfers(currentStore);
+  // IA de categorização é pós-sync e assíncrona: enfileira resíduo por
+  // comerciante; nunca bloqueia nem altera categoria sem prévia/confirmação.
+  try { enqueueAiCategorization(currentStore, now); } catch (e) { console.warn('[AI Categorization] enqueue falhou:', e?.message || e); }
 
   // Persistência Fast-Path (incremental) ou Completa
   if (fastPersist) {
