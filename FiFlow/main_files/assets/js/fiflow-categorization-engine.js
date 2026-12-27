@@ -123,7 +123,8 @@
     { keys: ['ATRATIVABEACHWEAR'], cat: 'Roupas e Calçados', evidence: 'loja de vestuário conhecida' },
     { keys: ['STUDIOVANESSANAIL'], cat: 'Salão / Barbearia', evidence: 'estúdio de unhas conhecido' },
     { keys: ['JARAGUAJARAGUA','CONCEBRACONCEBRA'], cat: 'Pedágio', evidence: 'concessionária de pedágio conhecida' },
-    { keys: ['DLUBERRIDES','UBERRIDES'], cat: 'Uber / 99 / Táxi', evidence: 'corrida por aplicativo conhecida' }
+    { keys: ['DLUBERRIDES','UBERRIDES'], cat: 'Uber / 99 / Táxi', evidence: 'corrida por aplicativo conhecida' },
+    { keys: ['CACAUSHOW'], cat: 'Café / Lanchonete', evidence: 'Cacau Show é chocolateria/café do grupo Alimentação; SHOW aqui é nome da marca, não espetáculo' }
   ];
   const DICTIONARY_CATEGORY_BY_KEY = {
     DELLICATAPAES: 'Padaria', PICANHANATABUA: 'Restaurante', RESTPICANHANATA: 'Restaurante',
@@ -507,7 +508,8 @@
       const category = validCategory(ai.categoria || ai.category, categories);
       const confidence = Math.max(0, Math.min(1, Number(ai.confianca ?? ai.confidence) || 0));
       if (category && !GENERIC_CATEGORIES.has(category) && confidence >= THRESHOLDS.suggest) {
-        return guardSign(category, capSwap(category, confidence), 'ai', ai.justificativa || ai.justification || 'Sugestão da IA com evidência na descrição.');
+        const suggestionSource = ['ai', 'ml', 'local_llm', 'external_ai'].includes(ai.source) ? ai.source : 'ai';
+        return guardSign(category, capSwap(category, confidence), suggestionSource, ai.justificativa || ai.justification || 'Sugestão com evidência na descrição.');
       }
     }
 

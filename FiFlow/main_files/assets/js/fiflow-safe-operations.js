@@ -22,7 +22,7 @@
   // em sombra (ainda não medida no golden) são SEMPRE sugestão revisável,
   // qualquer que seja a confiança autorrelatada.
   const APPLY_SOURCES = new Set(['rule', 'history', 'dictionary']);
-  const SHADOW_SOURCES = new Set(['keyword', 'ai', 'ai-cache', 'ai-shadow']);
+  const SHADOW_SOURCES = new Set(['keyword', 'ai', 'ai-cache', 'ai-shadow', 'ml', 'local_llm', 'external_ai']);
   // Natureza estrutural nunca muda em massa: virar transferência/fatura/
   // investimento mudaria totais e exclusões, não só a categoria.
   const STRUCTURAL_TARGETS = new Set([
