@@ -434,7 +434,7 @@ export function runCopilotRead(store, tool, args = {}) {
 
   if (tool === 'list_preferences') {
     const prefs = store.copilotPreferences || [];
-    return { reply: prefs.length ? ['**O que eu lembro porque você pediu**', ...prefs.map((x,i)=>`${i+1}. ${x.text}`), '', 'Para apagar: apague a preferência "texto" — eu mostro a prévia e só apago com sua confirmação.'].join('\n') : 'Ainda não guardei nenhuma preferência sua. Peça: lembre que ... e eu mostro a prévia antes de guardar.', data:{count:prefs.length}, interactiveActions: prefs.length?[{type:'send_prompt',label:'Apagar todas as preferências',prompt:'apague todas as minhas preferências'}]:[] };
+    return { reply: prefs.length ? ['**O que eu lembro porque você pediu**', ...prefs.map((x,i)=>`${i+1}. ${x.text}`), '', 'Para apagar: apague a preferência "texto" — eu mostro a prévia e só apago com sua confirmação.'].join('\n') : 'Ainda não guardei nenhuma preferência sua. Peça: lembre que ... e eu mostro a prévia antes de guardar. O contexto de cada conversa fica guardado por 180 dias; peça "minhas conversas" para listar, exportar ou apagar.', data:{count:prefs.length}, interactiveActions: [...(prefs.length?[{type:'send_prompt',label:'Apagar todas as preferências',prompt:'apague todas as minhas preferências'}]:[]),{type:'send_prompt',label:'Minhas conversas',prompt:'minhas conversas'}] };
   }
   if (tool === 'identify_next') {
     const queue = identificationQueue(store, args.skipPatterns || []);
