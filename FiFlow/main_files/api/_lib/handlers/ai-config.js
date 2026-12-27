@@ -12,8 +12,17 @@ const PROVIDER_ENDPOINTS = {
   anthropic: 'https://api.anthropic.com/v1/messages'
 };
 
+// Modelos aposentados pela OpenAI em 14/01/2027: config antiga salva no
+// banco (gpt-4o-mini) não pode continuar valendo; cai no padrão atual.
+const RETIRED_OPENAI_MODELS = new Set(['gpt-4o', 'gpt-4o-mini', 'gpt-4.1', 'gpt-4.1-mini']);
+function resolveModel(provider, model) {
+  const m = String(model || '').trim();
+  if (provider === 'openai' && RETIRED_OPENAI_MODELS.has(m)) return DEFAULT_MODELS.openai;
+  return m || DEFAULT_MODELS[provider] || DEFAULT_MODELS.openai;
+}
+
 const DEFAULT_MODELS = {
-  openai: 'gpt-4o-mini',
+  openai: 'gpt-6-luna',
   groq: 'llama-3.3-70b-versatile',
   deepseek: 'deepseek-chat',
   gemini: 'gemini-2.5-flash',
@@ -66,7 +75,7 @@ export default async function handler(req, res) {
           headers: mcpHeaders,
           body: JSON.stringify({
             provider: aiEngineCfg?.provider || 'openai',
-            model: aiEngineCfg?.model || DEFAULT_MODELS.openai,
+            model: resolveModel('openai', aiEngineCfg?.model || ''),
             systemPrompt: String(systemPrompt || ''),
             userPrompt: String(userPrompt || ''),
             history: Array.isArray(history) ? history.slice(-6) : []
@@ -81,9 +90,9 @@ export default async function handler(req, res) {
       }
 
       // 2. Execução via provedor de IA configurado no banco/ambiente do servidor
-      const provider = String(aiEngineCfg?.provider || process.env.AI_PROVIDER || 'openai').toLowerCase();
+      const provider = String(process.env.AI_PROVIDER || aiEngineCfg?.provider || 'openai').toLowerCase();
       const apiKey = String(aiEngineCfg?.apiKey || process.env.OPENAI_API_KEY || process.env.AI_API_KEY || '').trim();
-      const model = String(aiEngineCfg?.model || process.env.AI_MODEL || DEFAULT_MODELS[provider] || DEFAULT_MODELS.openai).trim();
+      const model = resolveModel(provider, process.env.AI_MODEL || aiEngineCfg?.model || '');
 
       if (!apiKey) {
         // Sem chave externa no banco: sinaliza para uso transparente do motor analítico integrado
