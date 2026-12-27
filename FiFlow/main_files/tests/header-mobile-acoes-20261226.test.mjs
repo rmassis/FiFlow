@@ -62,5 +62,5 @@ test('header mobile: orçamento de largura 360/390/430 sem overflow', () => {
 });
 
 test('header mobile: asset versionado para furar cache', () => {
-  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '2\.98'/);
+  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '3\.00'/);
 });
