@@ -77,7 +77,11 @@ export default async function handler(req, res) {
         state: stateInfo.state,
         stateLabel: stateInfo.label,
         requiresAction: stateInfo.requiresAction,
-        lastSyncAt: c.last_sync_at || item?.lastUpdatedAt || c.created_at,
+        // Frescor = última atualização dos dados no banco, não a
+        // última tentativa (last_sync_at). Banco parado aparece parado.
+        lastSyncAt: item?.lastUpdatedAt || c.metadata?.lastUpdatedAt || null,
+        dataUpdatedAt: item?.lastUpdatedAt || c.metadata?.lastUpdatedAt || null,
+        lastAttemptAt: c.last_sync_at || c.created_at || null,
         expiresAt,
         lastError,
         accountsCount: accounts.length,

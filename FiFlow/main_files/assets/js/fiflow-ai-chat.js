@@ -3,16 +3,12 @@
 (function (global) {
   'use strict';
 
+  // Máximo 3 chips contextuais (decisão 27/12/2026): o restante das
+  // especialidades roda por dentro, acionado por conversa natural.
   const DEFAULT_CHIPS = [
     { label: 'Atenção hoje', prompt: 'O que precisa da minha atenção hoje?', immediate: true },
     { label: 'Organizar com segurança', prompt: 'Organize minhas pendências com segurança', immediate: true },
-    { label: 'Identificar pessoas', prompt: 'identificar pessoas', immediate: true },
-    { label: 'Resumo do mês', prompt: 'Resumo do mês', immediate: true },
-    { label: 'Gastos por Categoria', prompt: 'Mostre a distribuição dos meus gastos por categoria.', immediate: true },
-    { label: 'Contas a pagar', prompt: 'Quais são minhas contas a pagar e vencimentos?', immediate: true },
-    { label: 'Recorrências', prompt: 'Quais são minhas assinaturas e parcelamentos ativos?', immediate: true },
-    { label: 'Saúde & Metas', prompt: 'Qual o termômetro da minha saúde financeira e metas?', immediate: true },
-    { label: 'O que você lembra?', prompt: 'o que você lembra?', immediate: true }
+    { label: 'Identificar pessoas', prompt: 'identificar pessoas', immediate: true }
   ];
 
   const CATEGORY_BAR_COLORS = ['#10B981', '#0EA5E9', '#8B5CF6', '#F59E0B', '#EC4899', '#64748B'];
@@ -886,7 +882,7 @@
   function renderChips() {
     const wrap = document.getElementById('fiflow-ai-quick-chips');
     if (!wrap) return;
-    wrap.innerHTML = quickChips
+    wrap.innerHTML = quickChips.slice(0, 3)
       .map(
         (c, idx) => `
       <button type="button" class="fiflow-ai-chip" data-chip-idx="${idx}" title="${escapeHtml(c.prompt)}">

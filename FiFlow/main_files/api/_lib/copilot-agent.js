@@ -10,6 +10,7 @@
 import { selectors, insights, buildCanonicalModel, canonicalPeriod } from './canonical-model.js';
 import safeOps from '../../assets/js/fiflow-safe-operations.js';
 import { buildMerchantResidue, cachedSuggestions, AI_AUTO_THRESHOLD, AI_SUGGEST_THRESHOLD } from './ai-categorization.js';
+import { buildOrganizationEvidence, renderOrganizationAnomalies, renderAttentionToday } from './skill-organizacao.js';
 
 export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
@@ -275,6 +276,9 @@ export function parseCopilotIntent(message, allowComposite = true) {
     return { tool: 'identify_next', args: { skipPatterns: q } };
   }
   if (/precisa.*minha atencao|o que.*fazer hoje|plano de acao|prioridades de hoje|atencao hoje/.test(text)) return { tool: 'attention_today', args: {} };
+  // Skill Organização/anomalias (invisível): anomalia/organização da base
+  // é leitura determinística da skill, não análise livre do modelo.
+  if (/\b(anomalias?|fora do lugar|fora do padrao|o que esta estranho|organizacao da (minha )?base|base (esta )?organizada|banco parado|bancos parados|desatualizad\w*)\b/.test(text)) return { tool: 'organization_anomalies', args: {} };
   if (/\b(hist[óo]rico de a[çc][õo]es|o que voc[êe] fez|a[çc][õo]es do copiloto)\b/.test(text)) return { tool: 'history', args: {} };
   if (/\b(relat[óo]rio|exportar|exporta[çc][ãa]o|resumo para o contador)\b/.test(text)) return { tool: 'report', args: {} };
   // Resumo do mês (inclusive pedido longo citando contas/carteira/atenção)
@@ -672,24 +676,28 @@ export function runCopilotRead(store, tool, args = {}) {
       interactiveActions: [...cats.map((c) => ({ type: 'send_prompt', label: c, prompt: `identifique "${g.pattern}" como ${c}` })), { type: 'send_prompt', label: 'Pular esta pessoa', prompt: `identificar pessoas pulando ${skipped.map((x) => `"${x}"`).join(' e ')}` }]
     };
   }
-  if (tool === 'attention_today') {
-    const summary = runCopilotRead(store, 'summary', args);
-    const bills = runCopilotRead(store, 'bills', args);
-    const pend = runCopilotRead(store, 'pendencies', args);
-    const spent = new Map();
-    for (const l of lancamentos) {
-      if (l.status !== 'efetivado' || l.tipo !== 'despesa' || l.period !== period) continue;
-      spent.set(l.cat || 'Outros', round2((spent.get(l.cat || 'Outros') || 0) + (Number(l.valor) || 0)));
-    }
-    const over = Object.entries(store.budgets || {}).filter(([cat, limit]) => limit > 0 && (spent.get(cat) || 0) > limit)
-      .map(([cat, limit]) => `${cat} ${formatBRL(spent.get(cat))} de ${formatBRL(limit)}`);
-    const priorities = [];
-    if (bills.data.overdue) priorities.push(`1. Resolver ${bills.data.overdue} conta(s) atrasada(s), ${formatBRL(bills.data.overdueTotal)}.`);
-    else if (bills.data.open) priorities.push(`1. Acompanhar ${bills.data.open} conta(s) em aberto, ${formatBRL(bills.data.total)}.`);
-    if (over.length) priorities.push(`${priorities.length + 1}. Orçamento acima do teto: ${over.slice(0, 3).join('; ')}.`);
-    if (pend.data.organization || pend.data.action) priorities.push(`${priorities.length + 1}. Organizar ${pend.data.organization} grupo(s) e revisar ${pend.data.action} alerta(s) do Radar. Peça: "organize minhas pendências com segurança" e eu preparo só o lote confiável para sua confirmação.`);
-    if (!priorities.length) priorities.push('Nada urgente hoje: sem conta atrasada, orçamento estourado ou pendência no Radar.');
-    const prefs=(store.copilotPreferences||[]).slice(0,3); return { reply: ['**O que precisa da sua atenção hoje**', ...priorities, ...(prefs.length?['',`Lembrando do que você pediu: ${prefs.map(x=>x.text).join('; ')}.`]:[]), '', `Neste mês entrou ${formatBRL(summary.data.income)}, saiu ${formatBRL(summary.data.expense)} e sobrou ${formatBRL(summary.data.net)}.`].join('\n'), data: { priorities: priorities.length, bills: bills.data, pendencies: pend.data, overBudgets: over } };
+  if (tool === 'attention_today' || tool === 'organization_anomalies') {
+    // Skill Organização/anomalias invisível: evidências só dos seletores
+    // canônicos; sem alerta de teto gerado, sem auto-aplicar Luna/pessoa/
+    // estrutural. Chips contextuais no máximo 3.
+    const evidence = buildOrganizationEvidence(store, args);
+    const reply = tool === 'attention_today'
+      ? renderAttentionToday(evidence, store.copilotPreferences || [])
+      : renderOrganizationAnomalies(evidence);
+    return {
+      reply,
+      data: {
+        skill: evidence.contract.id, skillVersion: evidence.contract.version,
+        period: evidence.period, totals: evidence.totals,
+        totalsPartial: evidence.totalsPartial,
+        radar: evidence.radar, generic: evidence.generic,
+        structuralQueue: evidence.structuralQueue,
+        bills: evidence.bills,
+        staleBanks: evidence.staleBanks.map((b) => ({ bankName: b.bankName, dataUpdatedAt: b.dataUpdatedAt, reason: b.staleReason })),
+        anomalies: evidence.anomalies.map((a) => a.kind)
+      },
+      interactiveActions: evidence.chips
+    };
   }
   if (tool === 'report') {
     const s = runCopilotRead(store, 'summary', args);
