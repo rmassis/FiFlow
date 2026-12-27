@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.14'; // 3.14: Gate 0 seguranca/comercial (sync autenticado, plano/referral server-only, store sem campos servidor, segredos sanitizados, gate IA e SSRF BYOK)
+const ASSET_VERSION = '3.15'; // 3.15: Fase 3 ingestao real (RAW append-only Pluggy, flow_nature/tags/proveniencia so em syncs novos, seletor interno das 4 visoes no modelo canonico)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->

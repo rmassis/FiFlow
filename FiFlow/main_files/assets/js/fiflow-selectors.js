@@ -1116,6 +1116,10 @@
       instituicoes,
       contas,
       lancamentos,
+      // Fase 3: as 4 visões do motor financeiro sobre os MESMOS
+      // lançamentos normalizados que alimentam Painel e Copiloto —
+      // seletor interno, não renderizado (layout intacto).
+      fourViews: computeFourViews(lancamentos),
       contasPagar,
       orcamentos,
       metas,
@@ -1134,6 +1138,64 @@
       },
       user: store?._user || {}
     };
+  }
+
+  // Fase 3 — 4 visões do Motor de Inteligência Financeira (interno).
+  // Natureza contábil separada da categoria de consumo: usa a natureza
+  // gravada na ingestão (flowNature) quando existe e deriva das flags
+  // estruturais do lançamento quando não — leitura nunca reclassifica
+  // nem grava nada. Valores na convenção FiFlow (rawAmount assinado).
+  const FLOW_NATURES = [
+    'OPERATIONAL_INCOME', 'OPERATIONAL_EXPENSE', 'INTERNAL_TRANSFER',
+    'CARD_BILL_PAYMENT', 'INVESTMENT_CONTRIBUTION', 'INVESTMENT_REDEMPTION',
+    'LOAN_DEBT', 'REFUND_CHARGEBACK', 'EXTRAORDINARY_EVENT'
+  ];
+
+  function flowNatureOfLancamento(l) {
+    if (l.flowNature && FLOW_NATURES.includes(l.flowNature)) return l.flowNature;
+    if (l.structuralNature === 'loan') return 'LOAN_DEBT';
+    if (l.structuralNature === 'investment') {
+      return (Number(l.rawAmount) || 0) >= 0 ? 'INVESTMENT_REDEMPTION' : 'INVESTMENT_CONTRIBUTION';
+    }
+    if (l.direction === 'bill_payment' || l.cat === 'Pagamento de Fatura') return 'CARD_BILL_PAYMENT';
+    if (l.isYield) return 'OPERATIONAL_INCOME';
+    // No modelo normalizado, investimento TAMBÉM vem com isTransfer=true
+    // (isTransferTransaction) — a natureza patrimonial vence a de
+    // transferência para não jogar aplicação/resgate no caixa interno.
+    if (l.isInvestment) {
+      return (Number(l.rawAmount) || 0) >= 0 ? 'INVESTMENT_REDEMPTION' : 'INVESTMENT_CONTRIBUTION';
+    }
+    if (l.isTransfer || l.tipo === 'transferencia') return 'INTERNAL_TRANSFER';
+    if (/\b(estorno|chargeback|reembolso)\b/.test(foldSearchText(l.descricao || l.description || ''))) {
+      return 'REFUND_CHARGEBACK';
+    }
+    return (Number(l.rawAmount) || 0) >= 0 ? 'OPERATIONAL_INCOME' : 'OPERATIONAL_EXPENSE';
+  }
+
+  function computeFourViews(lancamentos) {
+    const v = {
+      cashFlow: 0, economicResult: 0, patrimony: 0, futureCommitments: 0,
+      counts: { realized: 0, scheduled: 0, pending: 0 }
+    };
+    for (const l of Array.isArray(lancamentos) ? lancamentos : []) {
+      const amount = round2(Number(l.rawAmount) || 0);
+      if (l.status !== 'efetivado') {
+        v.counts.scheduled += 1;
+        v.futureCommitments = round2(v.futureCommitments + amount);
+        continue;
+      }
+      v.counts.realized += 1;
+      v.cashFlow = round2(v.cashFlow + amount);
+      const nature = flowNatureOfLancamento(l);
+      if (nature === 'OPERATIONAL_INCOME' || nature === 'OPERATIONAL_EXPENSE'
+        || nature === 'REFUND_CHARGEBACK' || nature === 'EXTRAORDINARY_EVENT') {
+        v.economicResult = round2(v.economicResult + amount);
+      }
+      if (nature.startsWith('INVESTMENT_') || nature === 'LOAN_DEBT') {
+        v.patrimony = round2(v.patrimony + amount);
+      }
+    }
+    return v;
   }
 
   const DEFAULT_NOTIFICATION_PREFS = {
@@ -4594,6 +4656,8 @@
     detectRecurringBillsForecast,
     calculateSmartBudgetsSuggestion,
     buildNormalizedModel,
+    computeFourViews,
+    flowNatureOfLancamento,
     deduplicateTransactions,
     selectPainelPeriodo,
     getSaldoContas,

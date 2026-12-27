@@ -39,3 +39,13 @@ export function buildCanonicalModel(store, referenceDate) {
 export function canonicalPeriod(model, referenceDate) {
   return selectors.selectPainelPeriodo(model, referenceDate);
 }
+
+/**
+ * Fase 3: as 4 visões do motor (Fluxo de Caixa, Resultado Econômico,
+ * Patrimônio, Compromissos Futuros) calculadas pelo MESMO seletor que o
+ * Painel usa no navegador (buildNormalizedModel anexa `fourViews`).
+ * Uso interno do Copiloto/skills — não muda nenhuma resposta exibida.
+ */
+export function selectFourViews(model) {
+  return model?.fourViews || null;
+}
