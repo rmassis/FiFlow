@@ -1,25 +1,24 @@
 // api/sync.js
 // Endpoint de sincronização Open Finance + Supabase (autenticado por usuário ou via Cron multitenant)
 
-import { DEFAULT_USER_ID, getAuthenticatedUser, supabaseRequest } from './_lib/supabase.js';
+import { getAuthenticatedUser, supabaseRequest } from './_lib/supabase.js';
+import { isCronAuthorized, sanitizeStoreForClient } from './_lib/security-gate0.js';
 import { syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
   }
 
   try {
-    const authHeader = req.headers?.authorization || req.headers?.Authorization;
-    const isVercelCron = Boolean(req.headers?.['x-vercel-cron']);
-    let user = null;
-    if (authHeader && !isVercelCron) {
-      user = await getAuthenticatedUser(req).catch(() => null);
-    }
+    // Gate 0: ou JWT válido do próprio usuário, ou CRON_SECRET exato.
+    // Header x-vercel-cron é forjável e, sozinho, nunca autoriza.
+    const cronAuthorized = isCronAuthorized(req);
+    const user = cronAuthorized ? null : await getAuthenticatedUser(req).catch(() => null);
 
     if (user && user.id) {
       const result = await syncPluggyItemsForUser(user.id, {
@@ -32,20 +31,18 @@ export default async function handler(req, res) {
         syncedItemsCount: result.syncedItemsCount,
         newTransactionsCount: result.newTransactionsCount,
         message: `${result.store.transactions?.length || 0} lançamentos sincronizados no Supabase.`,
-        store: result.store
+        store: sanitizeStoreForClient(result.store)
       });
     }
 
-    // Se passou Authorization explícito mas não é um usuário válido e nem cron do Vercel, 401
-    if (authHeader && !user && !isVercelCron && !process.env.CRON_SECRET) {
+    if (!cronAuthorized) {
       return res.status(401).json({ error: 'Usuário não autenticado' });
     }
 
-    // Execução via Cron (sem Bearer de usuário ou x-vercel-cron): sincroniza todos os usuários com conexões ativas
+    // Cron autenticado por segredo: sincroniza usuários com conexões ativas
     const connRes = await supabaseRequest('/bank_connections?is_active=eq.true&select=user_id');
     const connRows = connRes.ok ? await connRes.json() : [];
     const userIds = [...new Set((connRows || []).map(r => r.user_id).filter(Boolean))];
-    if (userIds.length === 0) userIds.push(DEFAULT_USER_ID);
 
     let totalSyncedItems = 0;
     let totalNewTransactions = 0;

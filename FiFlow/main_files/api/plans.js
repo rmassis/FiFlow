@@ -22,12 +22,11 @@ import {
 import {
   REFERRAL_RULES,
   applyWalletToRenewalInvoice,
-  cancelOrRefundReferral,
   ensureReferralState,
   getAnnualCapForPlan,
-  registerConvertedReferral,
   settleMaturedReferrals
 } from './_lib/referral-engine.js';
+import { SERVER_ONLY_PLAN_ACTIONS, validateByokBaseUrl } from './_lib/security-gate0.js';
 
 async function countActiveBankConnections(userId, store) {
   try {
@@ -205,6 +204,11 @@ export default async function handler(req, res) {
         return res.status(400).json({ error: 'Provedor BYOK inválido. Use openai, anthropic, gemini ou ollama.' });
       }
 
+      const checkedBaseUrl = validateByokBaseUrl(provider, b.baseUrl);
+      if (!checkedBaseUrl.ok) {
+        return res.status(400).json({ error: checkedBaseUrl.error, code: 'BYOK_BASE_URL_FORBIDDEN' });
+      }
+
       const prevKey = String(store.byokConfig?.apiKey || '').trim();
       const incomingKey = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
       const finalKey = b.clearKey ? '' : (incomingKey || prevKey);
@@ -213,7 +217,7 @@ export default async function handler(req, res) {
         enabled: Boolean(b.enabled),
         provider,
         model: String(b.model || '').trim(),
-        baseUrl: String(b.baseUrl || (provider === 'ollama' ? 'http://127.0.0.1:11434' : '')).trim(),
+        baseUrl: checkedBaseUrl.url,
         apiKey: finalKey,
         updatedAt: new Date().toISOString()
       };
@@ -231,37 +235,13 @@ export default async function handler(req, res) {
       });
     }
 
-    if (action === 'set_plan') {
-      const targetPlan = String(req.body?.plan || 'freemium').toLowerCase().trim();
-      const billingCycle = String(req.body?.billingCycle || 'monthly').toLowerCase() === 'annual' ? 'annual' : 'monthly';
-      const status = String(req.body?.status || 'active').toLowerCase().trim();
-
-      if (!PLAN_CONFIGS[targetPlan]) {
-        return res.status(400).json({ error: 'Plano inválido. Use freemium, premium ou pro.' });
-      }
-
-      const now = new Date();
-      const days = billingCycle === 'annual' ? 365 : 30;
-      store.subscription = {
-        plan: targetPlan,
-        billingCycle,
-        status: ['active', 'trialing', 'past_due', 'canceled', 'expired'].includes(status) ? status : 'active',
-        source: String(req.body?.source || 'manual'),
-        currentPeriodStart: now.toISOString(),
-        currentPeriodEnd: targetPlan === 'freemium'
-          ? null
-          : new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString(),
-        autoRevertToFreemium: false,
-        updatedAt: now.toISOString()
-      };
-
-      await saveUserStore(user.id, store);
-      await syncSubscriptionToRelationalTable(user.id, store.subscription, store.byokConfig);
-      const activeConns = await countActiveBankConnections(user.id, store);
-
-      return res.status(200).json({
-        success: true,
-        ...buildEntitlementsResponse(store, user.id, activeConns)
+    // Gate 0: plano e crédito de indicação só nascem de pagamento/webhook
+    // verificado no servidor. Cliente autenticado não se auto-promove nem
+    // forja conversão/liquidação/cancelamento de referral.
+    if (SERVER_ONLY_PLAN_ACTIONS.has(action)) {
+      return res.status(403).json({
+        error: 'Alteração de plano/indicação exige pagamento confirmado no servidor.',
+        code: 'PAYMENT_CONFIRMATION_REQUIRED'
       });
     }
 
@@ -283,69 +263,16 @@ export default async function handler(req, res) {
       });
     }
 
-    if (action === 'referral_register') {
-      const {
-        referredUserId = `usr_${Date.now()}`,
-        referredEmail = null,
-        subscribedPlan = 'premium',
-        billingCycle = 'monthly',
-        firstInvoicePaidAt = new Date().toISOString()
-      } = req.body || {};
-
-      const reg = registerConvertedReferral(store, user.id, {
-        referredUserId,
-        referredEmail,
-        subscribedPlan,
-        billingCycle,
-        firstInvoicePaidAt
-      });
-      await saveUserStore(user.id, store);
-      const activeConns = await countActiveBankConnections(user.id, store);
-
-      return res.status(200).json({
-        success: true,
-        referral: reg.referral,
-        ...buildEntitlementsResponse(store, user.id, activeConns)
-      });
-    }
-
-    if (action === 'referral_settle') {
-      const now = req.body?.now ? new Date(req.body.now) : new Date();
-      const settled = settleMaturedReferrals(store, user.id, now);
-      await saveUserStore(user.id, store);
-      await syncSubscriptionToRelationalTable(user.id, store.subscription, store.byokConfig);
-      const activeConns = await countActiveBankConnections(user.id, store);
-
-      return res.status(200).json({
-        success: true,
-        settled,
-        ...buildEntitlementsResponse(store, user.id, activeConns)
-      });
-    }
-
-    if (action === 'referral_cancel') {
-      const { referralId, reason = 'refund_within_7_days' } = req.body || {};
-      if (!referralId) {
-        return res.status(400).json({ error: 'referralId é obrigatório.' });
-      }
-      const cancelled = cancelOrRefundReferral(store, user.id, referralId, reason);
-      await saveUserStore(user.id, store);
-      const activeConns = await countActiveBankConnections(user.id, store);
-
-      return res.status(200).json({
-        success: true,
-        cancelled,
-        ...buildEntitlementsResponse(store, user.id, activeConns)
-      });
-    }
-
     if (action === 'referral_preview_invoice') {
       const sub = resolveEffectiveSubscription(store, user.id);
       const cfg = getPlanConfig(req.body?.plan || sub.effectivePlan);
       const cycle = String(req.body?.billingCycle || sub.billingCycle || 'monthly') === 'annual' ? 'annual' : 'monthly';
       const defaultGross = cycle === 'annual' ? cfg.annualTotalPrice : cfg.monthlyPrice;
       const gross = req.body?.invoiceAmount !== undefined ? Number(req.body.invoiceAmount) : defaultGross;
-      const commit = Boolean(req.body?.commit);
+      if (req.body?.commit) {
+        return res.status(403).json({ error: 'Uso de crédito de indicação exige fatura/pagamento confirmado no servidor.', code: 'PAYMENT_CONFIRMATION_REQUIRED' });
+      }
+      const commit = false;
 
       const preview = applyWalletToRenewalInvoice(store, user.id, gross, { commit });
       if (commit) {

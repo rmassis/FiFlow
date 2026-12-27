@@ -32,6 +32,7 @@ import {
   getAnnualCapForPlan,
   settleMaturedReferrals
 } from './_lib/referral-engine.js';
+import { preserveServerOwnedStoreFields, sanitizeStoreForClient } from './_lib/security-gate0.js';
 
 export default async function handler(req, res) {
   const _t0 = Date.now();
@@ -344,39 +345,12 @@ export default async function handler(req, res) {
         lastCloudSavedAt: new Date().toISOString()
       };
 
-      // Preserva campos gerenciados pelo servidor (assinatura, uso, BYOK e carteira de indicações)
+      // Gate 0: campos de servidor enviados pelo cliente são rejeitados
+      // como fonte de verdade (descartados), mesmo quando presentes.
+      // Plano, cota, BYOK, 2FA, referral, snapshots/auditoria e cache IA
+      // só sobrevivem na cópia anterior gravada pelo servidor.
       const prevCloudStore = await getUserStore(user.id).catch(() => null);
-      if (prevCloudStore?.subscription && !incoming.subscription) {
-        normalized.subscription = prevCloudStore.subscription;
-      }
-      if (prevCloudStore?.usage && !incoming.usage) {
-        normalized.usage = prevCloudStore.usage;
-      }
-      if (prevCloudStore?.byokConfig && !incoming.byokConfig) {
-        normalized.byokConfig = prevCloudStore.byokConfig;
-      }
-      if (prevCloudStore?.referralWallet && !incoming.referralWallet) {
-        normalized.referralWallet = prevCloudStore.referralWallet;
-      }
-      if (Array.isArray(prevCloudStore?.referrals) && !incoming.referrals) {
-        normalized.referrals = prevCloudStore.referrals;
-      }
-      // Snapshots de undo são gerenciados pelo servidor: cliente desatualizado
-      // não pode apagá-los. União por batchId, versão do servidor vence.
-      if (Array.isArray(prevCloudStore?.operationSnapshots)) {
-        const byBatch = new Map(normalized.operationSnapshots?.map((s) => [s.batchId, s]) || []);
-        for (const snap of prevCloudStore.operationSnapshots) byBatch.set(snap.batchId, snap);
-        normalized.operationSnapshots = [...byBatch.values()];
-      }
-      // Ações/auditoria do Copiloto são gerenciadas pelo servidor: save de
-      // aba antiga não apaga prévia pendente, histórico nem desfazer.
-      for (const key of ['copilotActions', 'copilotAudit']) {
-        if (Array.isArray(prevCloudStore?.[key])) {
-          const byId = new Map((Array.isArray(normalized[key]) ? normalized[key] : []).map((a) => [a.id, a]));
-          for (const item of prevCloudStore[key]) byId.set(item.id, item);
-          normalized[key] = [...byId.values()].slice(0, key === 'copilotAudit' ? 200 : 100);
-        }
-      }
+      preserveServerOwnedStoreFields(normalized, prevCloudStore);
       // Soft-delete é decisão do servidor: save de aba antiga não ressuscita
       // nem remove de vez o lançamento apagado (restauração é por lote).
       if (Array.isArray(prevCloudStore?.transactions)) {
@@ -530,7 +504,7 @@ export default async function handler(req, res) {
     };
 
     const payload = {
-      ...store,
+      ...sanitizeStoreForClient(store),
       byokConfig: safeByok,
       subscription: effectiveSub,
       referralWallet: {

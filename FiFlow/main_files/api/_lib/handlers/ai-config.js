@@ -3,7 +3,13 @@
 // Nenhuma chave de API, endpoint externo ou configuração MCP é retornada ou aceita do frontend.
 // Todas as credenciais e parâmetros de sistema residem exclusivamente em public.system_configurations (acesso service_role).
 
-import { getAuthenticatedUser, getSystemConfig } from '..//supabase.js';
+import { getAuthenticatedUser, getSystemConfig, getUserStore, saveUserStore } from '..//supabase.js';
+import {
+  checkAiRequestAllowance,
+  hydrateStoreEntitlementsFromDb,
+  recordUsageIncrement
+} from '..//plans-entitlements.js';
+import { assertPublicHttpsUrlResolvesPublic } from '..//security-gate0.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -32,7 +38,7 @@ const DEFAULT_MODELS = {
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
@@ -44,13 +50,34 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Usuário não autenticado' });
     }
 
-    // GET retorna apenas o status operacional do assistente, sem expor chaves, modelos, endpoints ou MCP
+    // Gate 0: proxy LLM gerenciado é recurso Pro com cota. Sem plano/cota,
+    // nenhuma chamada externa (MCP ou provedor) é feita.
+    const rawStore = await getUserStore(user.id).catch(() => null);
+    const store = rawStore && typeof rawStore === 'object' ? rawStore : {};
+    await hydrateStoreEntitlementsFromDb(store, user);
+    const aiAllowance = checkAiRequestAllowance(store, user.id);
+
     if (req.method === 'GET') {
       return res.status(200).json({
-        active: true,
-        mode: 'managed'
+        active: aiAllowance.allowed,
+        mode: 'managed',
+        plan: aiAllowance.plan,
+        aiAllowance
       });
     }
+    if (req.method === 'POST' && !aiAllowance.allowed) {
+      return res.status(aiAllowance.code === 'AI_MONTHLY_QUOTA_REACHED' ? 429 : 403).json({
+        error: aiAllowance.reason,
+        ...aiAllowance
+      });
+    }
+    const sendReply = async (reply) => {
+      try {
+        recordUsageIncrement(store, aiAllowance.bypassedByByok ? 'aiByokRequestsCount' : 'aiManagedRequestsCount', 1);
+        if (rawStore) await saveUserStore(user.id, store);
+      } catch { }
+      return res.status(200).json({ reply });
+    };
 
     if (req.method === 'POST') {
       const { systemPrompt, userPrompt, history = [] } = req.body || {};
@@ -64,14 +91,17 @@ export default async function handler(req, res) {
       ]);
 
       // 1. Execução via servidor MCP interno (se habilitado no banco de dados)
-      if (mcpCfg?.enabled && mcpCfg?.serverUrl) {
+      const checkedMcpUrl = mcpCfg?.enabled && mcpCfg?.serverUrl
+        ? await assertPublicHttpsUrlResolvesPublic(mcpCfg.serverUrl)
+        : { ok: false };
+      if (checkedMcpUrl.ok) {
         const mcpHeaders = { 'Content-Type': 'application/json' };
         if (mcpCfg.apiKey) mcpHeaders['Authorization'] = `Bearer ${mcpCfg.apiKey}`;
-        const mcpUrl = String(mcpCfg.serverUrl).replace(/\/+$/, '');
+        const mcpUrl = checkedMcpUrl.url;
         const mcpEndpoint = mcpUrl.endsWith('/chat') || mcpUrl.endsWith('/mcp') ? mcpUrl : `${mcpUrl}/chat`;
 
         const mcpRes = await fetch(mcpEndpoint, {
-          method: 'POST',
+          method: 'POST', redirect: 'error',
           headers: mcpHeaders,
           body: JSON.stringify({
             provider: aiEngineCfg?.provider || 'openai',
@@ -85,12 +115,13 @@ export default async function handler(req, res) {
         if (mcpRes.ok) {
           const mcpData = await mcpRes.json();
           const reply = mcpData.reply || mcpData.content || mcpData.choices?.[0]?.message?.content || '';
-          if (reply) return res.status(200).json({ reply });
+          if (reply) return sendReply(reply);
         }
       }
 
       // 2. Execução via provedor de IA configurado no banco/ambiente do servidor
-      const provider = String(process.env.AI_PROVIDER || aiEngineCfg?.provider || 'openai').toLowerCase();
+      const requestedProvider = String(process.env.AI_PROVIDER || aiEngineCfg?.provider || 'openai').toLowerCase();
+      const provider = ['openai', 'groq', 'deepseek', 'gemini', 'anthropic'].includes(requestedProvider) ? requestedProvider : 'openai';
       const apiKey = String(aiEngineCfg?.apiKey || process.env.OPENAI_API_KEY || process.env.AI_API_KEY || '').trim();
       const model = resolveModel(provider, process.env.AI_MODEL || aiEngineCfg?.model || '');
 
@@ -100,21 +131,21 @@ export default async function handler(req, res) {
       }
 
       if (provider === 'gemini') {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
         const contents = (Array.isArray(history) ? history.slice(-6) : []).map(m => ({
           role: m.role === 'assistant' ? 'model' : 'user',
           parts: [{ text: String(m.content || '') }]
         }));
         contents.push({ role: 'user', parts: [{ text: `${systemPrompt || ''}\n\nPergunta: ${userPrompt}` }] });
         const r = await fetch(url, {
-          method: 'POST',
+          method: 'POST', redirect: 'error',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ contents })
         });
         if (!r.ok) return res.status(200).json({ useLocalEngine: true });
         const data = await r.json();
         const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-        return res.status(200).json(reply ? { reply } : { useLocalEngine: true });
+        return reply ? sendReply(reply) : res.status(200).json({ useLocalEngine: true });
       }
 
       if (provider === 'anthropic') {
@@ -124,7 +155,7 @@ export default async function handler(req, res) {
         }));
         messages.push({ role: 'user', content: userPrompt });
         const r = await fetch(PROVIDER_ENDPOINTS.anthropic, {
-          method: 'POST',
+          method: 'POST', redirect: 'error',
           headers: {
             'Content-Type': 'application/json',
             'x-api-key': apiKey,
@@ -140,7 +171,7 @@ export default async function handler(req, res) {
         if (!r.ok) return res.status(200).json({ useLocalEngine: true });
         const data = await r.json();
         const reply = data.content?.[0]?.text || '';
-        return res.status(200).json(reply ? { reply } : { useLocalEngine: true });
+        return reply ? sendReply(reply) : res.status(200).json({ useLocalEngine: true });
       }
 
       const endpoint = PROVIDER_ENDPOINTS[provider] || PROVIDER_ENDPOINTS.openai;
@@ -151,7 +182,7 @@ export default async function handler(req, res) {
       messages.push({ role: 'user', content: userPrompt });
 
       const r = await fetch(endpoint, {
-        method: 'POST',
+        method: 'POST', redirect: 'error',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${apiKey}`
@@ -164,7 +195,7 @@ export default async function handler(req, res) {
       }
       const data = await r.json();
       const reply = data.choices?.[0]?.message?.content || '';
-      return res.status(200).json(reply ? { reply } : { useLocalEngine: true });
+      return reply ? sendReply(reply) : res.status(200).json({ useLocalEngine: true });
     }
 
     return res.status(405).json({ error: 'Method Not Allowed' });

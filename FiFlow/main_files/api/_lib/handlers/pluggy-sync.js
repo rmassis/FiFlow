@@ -2,6 +2,7 @@
 // Sincronização sob demanda ou automática (pós-login) de uma ou todas as instituições conectadas
 
 import { getAuthenticatedUser } from '..//supabase.js';
+import { sanitizeStoreForClient } from '..//security-gate0.js';
 import { syncPluggyItemsForUser } from '..//openfinance-sync.js';
 import {
   applyRestrictedCors,
@@ -68,7 +69,7 @@ export default async function handler(req, res) {
         newTransactionsCount: 0,
         mode: result.mode || 'incremental',
         durationMs: result.durationMs || 0,
-        store: result.store
+        store: sanitizeStoreForClient(result.store)
       });
     }
 
@@ -81,7 +82,7 @@ export default async function handler(req, res) {
       newTransactionsCount: result.newTransactionsCount,
       mode: result.mode || 'incremental',
       durationMs: result.durationMs || 0,
-      store: result.store
+      store: sanitizeStoreForClient(result.store)
     });
   } catch (error) {
     if (error instanceof ItemOwnershipError || error?.code === 'ITEM_OWNERSHIP_FORBIDDEN') {
