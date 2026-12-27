@@ -14,6 +14,8 @@ export const COPILOT_WRITE_TOOLS = new Set([
   'recategorize_pattern', 'create_rule', 'delete_rule', 'set_budget',
   'create_category', 'create_bill', 'update_bill_status',
   'create_transaction', 'soft_delete_transaction', 'create_goal', 'organize_safe_batch',
+  'update_transaction', 'duplicate_transaction', 'split_transaction', 'restore_transaction',
+  'update_bill', 'delete_bill', 'update_goal', 'delete_goal', 'rename_category', 'delete_category',
   'remember_preference', 'forget_preference', 'composite_action'
 ]);
 
@@ -43,7 +45,7 @@ function hashCanonical(value) {
 }
 
 export function parseBRL(raw) {
-  const m = String(raw || '').replace(/\s/g, '').match(/(\d{1,3}(?:\.\d{3})*(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
+  const m = String(raw || '').replace(/\s/g, '').match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
   if (!m) return null;
   const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
   return Number.isFinite(n) ? round2(n) : null;
@@ -72,8 +74,20 @@ const quoted = (text) => {
 };
 
 const FORBIDDEN_RE = /\b(pague|pagar)\b.*\b(boleto|banco|fatura no banco)\b|conect\w*.*\b(banco|open finance)\b|desconect\w*.*\b(banco|open finance)\b|\bsenha\b|\b2fa\b|dois fatores|\bplano\b.*\b(assinar|cancelar|trocar|mudar)\b|cobran[çc]a do plano/;
-const WRITE_HINT_RE = /\b(recategoriz\w*|crie|criar|apague|exclua|excluir|defina|definir|ajuste|marque|marcar|cadastre|cadastrar|registre|registrar|lance|lan[çc]ar|identifique|identificar|organize|mova|mover|adicione|adicionar|reabra|reabrir)\b/;
+const WRITE_HINT_RE = /\b(recategoriz\w*|crie|criar|apague|exclua|excluir|defina|definir|ajuste|ajustar|altere|alterar|edite|editar|corrija|corrigir|mude|mudar|troque|trocar|marque|marcar|cadastre|cadastrar|registre|registrar|lance|lan[çc]ar|identifique|identificar|organize|mova|mover|adicione|adicionar|reabra|reabrir|duplique|duplicar|divida|dividir|restaure|restaurar|renomeie|renomear|adicione|some|subtraia|quite|paguei|recebi|confirme|confirmar|cancele|desfaca|desfazer)\b/;
 
+
+const cleanTerm=(v='')=>String(v).trim().replace(/^["“”']|["“”']$/g,'').replace(/\s+(por favor|pra mim|para mim)$/i,'').trim();
+function selectorFrom(raw){
+  const q=quoted(raw); let query=q[0]||'';
+  const date=(raw.match(/\b(?:do dia|de|em)\s+(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?|\d{4}-\d{2}-\d{2})\b/i)||[])[1];
+  const amount=(raw.match(/\bde\s+(?:r\$\s*)?([\d.,]+)\b/i)||[])[1];
+  return {query:cleanTerm(query),dateHint:parseDateBR(date),amountHint:amount?parseBRL(amount):null};
+}
+function unquotedTarget(raw,verbs){
+  let m=raw.match(new RegExp(`^(?:${verbs})\\s+(?:o\\s+|a\\s+)?(?:lançamento|lancamento|transação|transacao|compra|despesa|receita)?\\s*(.+?)\\s+(?:para|como|em|de|com|na categoria|para a categoria)\\s+(.+)$`,'i'));
+  return m;
+}
 /** Interpretação determinística. Retorna null quando não reconhece. */
 export function parseCopilotIntent(message, allowComposite = true) {
   const raw = String(message || '').trim();
@@ -119,6 +133,66 @@ export function parseCopilotIntent(message, allowComposite = true) {
   if (/\b(organize|organizar|arrume|arrumar|limpe|limpar|corrija|corrigir)\b[^.]{0,50}\b(pendencias|categorizacao|categorias|base|lancamentos)\b|\b(aplique|aplicar)\b[^.]{0,40}\bcategorias seguras\b/.test(text)) {
     return { tool: 'organize_safe_batch', args: {} };
   }
+
+  // Confirmação/cancelamento/desfazer pelo próprio chat (desktop e mobile).
+  if (/^(confirmar|confirme|sim|pode executar|executar|aplica|aplicar)$/.test(text)) return {tool:'confirm_latest',args:{}};
+  m=text.match(/^confirmar\s+(\d+)$/); if(m) return {tool:'confirm_latest',args:{confirmationText:`CONFIRMAR ${m[1]}`}};
+  if (/^(cancelar|cancele|nao executar|não executar)$/.test(text)) return {tool:'cancel_latest',args:{}};
+  if (/^(desfazer|desfaca|desfaça|reverter)$/.test(text)) return {tool:'undo_latest',args:{}};
+  // Ajustes naturais sem aspas: categoria em lote ou lançamento específico.
+  m=raw.match(/^(?:ajuste|ajustar|altere|alterar|edite|editar|corrija|corrigir|mude|mudar|troque|trocar|recategorize|recategorizar|coloque|colocar|ponha)\s+(?:a\s+)?categoria\s+(?:do|da|de|dos|das)?\s*(?:lançamento|lancamento|transação|transacao|compra)?\s*(.+?)\s+para\s+(.+)$/i)
+    || raw.match(/^(?:ajuste|altere|edite|corrija|mude|troque|recategorize|coloque)\s+(.+?)\s+(?:na|para a|para)\s+categoria\s+(.+)$/i);
+  if(m && !/orçamento|orcamento|regra/i.test(m[1])) {
+    const sel=selectorFrom(m[1]); const query=sel.query||cleanTerm(m[1].replace(/\s+(do dia|de|em)\s+\d{1,2}\/\d{1,2}(?:\/\d{2,4})?$/i,''));
+    if(sel.dateHint||sel.amountHint) return {tool:'update_transaction',args:{query,dateHint:sel.dateHint,amountHint:sel.amountHint,changes:{category:cleanTerm(m[2])}}};
+    return {tool:'recategorize_pattern',args:{pattern:query,category:cleanTerm(m[2]),createRule:true}};
+  }
+  // Editar campos de um lançamento específico.
+  m=raw.match(/^(?:ajuste|altere|edite|corrija|mude|troque)\s+(?:o\s+|a\s+)?(valor|data|descrição|descricao|nome|observação|observacao|nota|status|conta)\s+(?:do|da|de)?\s*(?:lançamento|lancamento|transação|transacao|compra)?\s*(.+?)\s+para\s+(.+)$/i);
+  if(m){
+    const field=normalizeText(m[1]); const sel=selectorFrom(m[2]); const query=sel.query||cleanTerm(m[2]); const val=cleanTerm(m[3]); const changes={};
+    if(field==='valor') changes.amount=parseBRL(val);
+    else if(field==='data') changes.date=parseDateBR(val);
+    else if(field==='descricao'||field==='nome') changes.description=val;
+    else if(field==='observacao'||field==='nota') changes.note=val;
+    else if(field==='status') changes.status=/pago|recebido|efetivado/.test(normalizeText(val))?'efetivado':'previsto';
+    else if(field==='conta'){ if(!/lançamento|lancamento|transação|transacao/i.test(raw) && !quoted(m[2]).length) return {tool:'update_bill',args:{query:cleanTerm(m[2]),amount:parseBRL(val)}}; changes.accountQuery=val; }
+    return {tool:'update_transaction',args:{query,dateHint:sel.dateHint,amountHint:sel.amountHint,changes}};
+  }
+  m=raw.match(/^(?:marque|marcar)\s+(.+?)\s+como\s+(pago|paga|recebido|recebida|efetivado|efetivada|previsto|prevista|pendente)$/i);
+  if(m && !/^a conta\b/i.test(m[1])){const sel=selectorFrom(m[1]);return {tool:'update_transaction',args:{query:sel.query||cleanTerm(m[1].replace(/^(o|a)\s+(lançamento|lancamento|transação|transacao)\s+/i,'')),dateHint:sel.dateHint,amountHint:sel.amountHint,changes:{status:/previsto|pendente/.test(normalizeText(m[2]))?'previsto':'efetivado'}}}}
+  m=raw.match(/^(?:duplique|duplicar|copie|copiar)\s+(?:o\s+|a\s+)?(?:lançamento|lancamento|transação|transacao)?\s*(.+)$/i);
+  if(m){const sel=selectorFrom(m[1]);return {tool:'duplicate_transaction',args:{query:sel.query||cleanTerm(m[1]),dateHint:sel.dateHint,amountHint:sel.amountHint}}}
+  m=raw.match(/^(?:divida|dividir)\s+(?:o\s+|a\s+)?(?:lançamento|lancamento|transação|transacao)?\s*(.+?)\s+em\s+(\d+)\s*(?:partes|vezes)?$/i);
+  if(m){const sel=selectorFrom(m[1]);return {tool:'split_transaction',args:{query:sel.query||cleanTerm(m[1]),dateHint:sel.dateHint,amountHint:sel.amountHint,parts:Number(m[2])}}}
+  m=raw.match(/^(?:restaure|restaurar|recupere|recuperar)\s+(?:o\s+|a\s+)?(?:lançamento|lancamento|transação|transacao)?\s*(.+)$/i);
+  if(m){const sel=selectorFrom(m[1]);return {tool:'restore_transaction',args:{query:sel.query||cleanTerm(m[1]),dateHint:sel.dateHint,amountHint:sel.amountHint}}}
+  m=raw.match(/^(?:exclua|excluir|apague|remova)\s+(?:o\s+|a\s+)?(?:lançamento|lancamento|transação|transacao|compra)\s+(.+)$/i);
+  if(m){const sel=selectorFrom(m[1]);return {tool:'soft_delete_transaction',args:{query:sel.query||cleanTerm(m[1]),dateHint:sel.dateHint,amountHint:sel.amountHint}}}
+  // Conta a pagar: editar/excluir/recorrente/recebido.
+  m=raw.match(/^(?:cadastre|crie|adicione)\s+(?:uma\s+)?conta\s+(?:recorrente\s+)?(.+?)\s+(?:de\s+)?(?:r\$\s*)?([\d.,]+)(?:\s+(?:todo mês|mensal|recorrente))?(?:\s+com vencimento\s+([\d/.-]+))?$/i);
+  if(m && /recorrente|todo mes|mensal/.test(text)) return {tool:'create_bill',args:{description:cleanTerm(m[1]),amount:parseBRL(m[2]),dueDate:parseDateBR(m[3]),recurrence:'mensal'}};
+  m=raw.match(/^(?:ajuste|altere|edite|mude|troque)\s+(?:a\s+)?conta\s+(.+?)\s+para\s+(?:r\$\s*)?([\d.,]+)(?:\s+com vencimento\s+([\d/.-]+))?$/i);
+  if(m) return {tool:'update_bill',args:{query:cleanTerm(m[1]),amount:parseBRL(m[2]),dueDate:parseDateBR(m[3])}};
+  m=raw.match(/^(?:exclua|apague|remova)\s+(?:a\s+)?conta\s+(.+)$/i);
+  if(m) return {tool:'delete_bill',args:{query:cleanTerm(m[1])}};
+  m=raw.match(/^(?:marque|marcar)\s+(?:a\s+)?conta\s+(.+?)\s+como\s+(paga|recebida|aberta|pendente)$/i);
+  if(m) return {tool:'update_bill_status',args:{query:cleanTerm(m[1]),status:/paga|recebida/.test(normalizeText(m[2]))?'paga':'aberta'}};
+  // Meta e categoria.
+  m=raw.match(/^(?:adicione|some|deposite)\s+(?:r\$\s*)?([\d.,]+)\s+(?:na|à|a)\s+meta\s+(.+)$/i);
+  if(m) return {tool:'update_goal',args:{query:cleanTerm(m[2]),addAmount:parseBRL(m[1])}};
+  m=raw.match(/^(?:ajuste|altere|edite|mude)\s+(?:a\s+)?meta\s+(.+?)\s+para\s+(?:r\$\s*)?([\d.,]+)$/i);
+  if(m) return {tool:'update_goal',args:{query:cleanTerm(m[1]),targetAmount:parseBRL(m[2])}};
+  m=raw.match(/^(?:exclua|apague|remova)\s+(?:a\s+)?meta\s+(.+)$/i);
+  if(m) return {tool:'delete_goal',args:{query:cleanTerm(m[1])}};
+  m=raw.match(/^(?:renomeie|renomear|troque)\s+(?:a\s+)?categoria\s+(.+?)\s+para\s+(.+)$/i);
+  if(m) return {tool:'rename_category',args:{query:cleanTerm(m[1]),name:cleanTerm(m[2])}};
+  m=raw.match(/^(?:exclua|apague|arquive)\s+(?:a\s+)?categoria\s+(.+)$/i);
+  if(m) return {tool:'delete_category',args:{query:cleanTerm(m[1])}};
+  m=raw.match(/^(?:adicione|coloque|anote)\s+(?:uma\s+)?observa[çc][ãa]o\s+(?:no|na|em)\s+(.+?)\s+para\s+(.+)$/i);
+  if(m){const sel=selectorFrom(m[1]);return {tool:'update_transaction',args:{query:sel.query||cleanTerm(m[1]),dateHint:sel.dateHint,amountHint:sel.amountHint,changes:{note:cleanTerm(m[2])}}}}
+  m=raw.match(/^(?:crie|criar|adicione)\s+(?:uma\s+)?regra\s+(.+?)\s+(?:->|→|para)\s+(.+)$/i);
+  if(m)return {tool:'create_rule',args:{pattern:cleanTerm(m[1]),category:cleanTerm(m[2])}};
   m = raw.match(/recategoriz\w*\s+(?:todas?\s+)?(?:as\s+)?(?:transa[çc][õo]es\s+)?(?:de\s+)?["“”']([^"“”']+)["“”']\s+para\s+["“”']?([^"“”']+?)["“”']?\s*$/i);
   if (m) return { tool: 'recategorize_pattern', args: { pattern: m[1].trim(), category: m[2].trim(), createRule: true } };
   // Identificar (fila guiada) tem escopo próprio: só os itens da fila que
@@ -179,7 +253,7 @@ export function parseCopilotIntent(message, allowComposite = true) {
     return { tool: 'search_transactions', args: { query: m[1].trim() } };
   }
   if (/^resumo\b/.test(text) || /\bcomo estou\b/.test(text)) return { tool: 'summary', args: {} };
-  if (q.length && WRITE_HINT_RE.test(text)) return { tool: 'needs_clarity', args: { quoted: q } };
+  if (WRITE_HINT_RE.test(text)) return { tool: 'needs_clarity', args: { quoted: q, message: raw } };
   return null;
 }
 
@@ -492,6 +566,32 @@ export function runCopilotRead(store, tool, args = {}) {
 }
 
 // ---------------- Prévia de escrita ----------------
+
+function ambiguous(kind,query,hits,fmt){
+ const e=new Error(`Encontrei ${hits.length} ${kind} com "${query}". Toque em uma opção ou refine com data/valor; nada foi alterado.`);
+ e.code='AMBIGUOUS'; e.candidates=hits.slice(0,6).map(fmt); return e;
+}
+export function selectTransaction(store,args={},deleted=false){
+ const q=normalizeText(args.query||'');
+ let hits=(store.transactions||[]).filter(t=>t&&!t.isDemo&&(deleted?Boolean(t.deletedAt):!t.deletedAt));
+ if(args.txId) hits=hits.filter(t=>String(t.id)===String(args.txId));
+ else if(q) hits=hits.filter(t=>normalizeText(`${t.description||''} ${t.displayDescription||''}`).includes(q));
+ if(args.dateHint) hits=hits.filter(t=>String(t.date||'').slice(0,10)===args.dateHint);
+ if(args.amountHint!=null) hits=hits.filter(t=>Math.abs(Math.abs(Number(t.amount)||0)-Number(args.amountHint))<0.005);
+ const exact=hits.filter(t=>normalizeText(t.description||'')===q);
+ if(exact.length===1) return exact[0];
+ if(!hits.length){const e=new Error(`Não encontrei lançamento com "${args.query||''}". Confira o nome ou peça "busque ${args.query||'...'}" para eu listar opções; nada foi alterado.`);e.code='NOT_FOUND';throw e;}
+ if(hits.length>1) throw ambiguous('lançamentos',args.query,hits,t=>({id:t.id,label:`${fmtDate(t.date)} · ${t.description} · ${formatBRL(Math.abs(Number(t.amount)||0))}`,prompt:`ajuste o lançamento "${t.description}" do dia ${fmtDate(t.date)}`}));
+ return hits[0];
+}
+function selectOne(list,query,getText,kind){
+ const q=normalizeText(query||'');let hits=(list||[]).filter(x=>normalizeText(getText(x)).includes(q));
+ const exact=hits.filter(x=>normalizeText(getText(x))===q);if(exact.length===1)return exact[0];
+ if(!hits.length){const e=new Error(`Não encontrei ${kind} com "${query}". Nada foi alterado.`);e.code='NOT_FOUND';throw e;}
+ if(hits.length>1)throw ambiguous(kind,query,hits,x=>({id:x.id,label:getText(x),prompt:`${kind} "${getText(x)}"`}));
+ return hits[0];
+}
+const txLabel=t=>`${fmtDate(t.date)} · ${t.displayDescription||t.description} · ${t.cat||'Outros'} · ${formatBRL(Math.abs(Number(t.amount)||0))}`;
 function relevantSlice(store, tool, args) {
   const q = normalizeText(args.pattern || args.query || '');
   if (tool === 'recategorize_pattern') {
@@ -517,6 +617,12 @@ function relevantSlice(store, tool, args) {
   if (tool === 'organize_safe_batch') return [safeOps.baseFingerprint(store)];
   if (tool === 'remember_preference' || tool === 'forget_preference') return (store.copilotPreferences||[]).map(x=>[x.id,x.text]);
   if (tool === 'composite_action') return (args.steps||[]).map(st=>[st.tool, relevantSlice(store, st.tool, st.args||{})]);
+  if (['update_transaction','duplicate_transaction','split_transaction','restore_transaction'].includes(tool)) {
+    try { const t=selectTransaction(store,args,tool==='restore_transaction'); return [[t.id,t.description,t.displayDescription||'',t.cat,t.amount,t.date,t.status,t.accountId,t.note||'',t.deletedAt||'']]; } catch { return ['missing',args.query]; }
+  }
+  if (['update_bill','delete_bill'].includes(tool)) return (store.contasPagar||[]).filter(b=>normalizeText(b.descricao||'').includes(q)).map(b=>[b.id,b.descricao,b.valor,b.vencimento,b.status]);
+  if (['update_goal','delete_goal'].includes(tool)) return (store.savingsGoals||[]).filter(g=>normalizeText(g.name||'').includes(q)).map(g=>[g.id,g.name,g.target,g.current]);
+  if (['rename_category','delete_category'].includes(tool)) return [liveTx(store).filter(t=>normalizeText(t.cat||'')===q).length,(store.userCategories||[]).map(c=>c.nome),store.budgets?.[args.query]??null];
   return [];
 }
 
@@ -640,13 +746,45 @@ export function buildCopilotPreview(store, tool, args = {}) {
     title = `Executar ${previews.length} tarefas juntas`;
     before = 'Nenhuma das tarefas executada ainda';
     after = previews.map(pv=>pv.title).join(' + ') + ' (tudo ou nada, com desfazer do conjunto)';
+
+  } else if (['update_transaction','duplicate_transaction','split_transaction','restore_transaction'].includes(tool)) {
+    const t=selectTransaction(store,clean,tool==='restore_transaction'); clean.txId=t.id; count=1; total=Math.abs(Number(t.amount)||0); sample=[txLabel(t)];
+    if(tool==='update_transaction'){
+      const ch=clean.changes||{}; if(!Object.keys(ch).length) throw new Error('Diga o que ajustar: categoria, valor, data, descrição, conta, status ou observação.');
+      if(isPluggyProtected(t)){
+        const blocked=['amount','date','accountQuery','status'].filter(k=>ch[k]!=null);
+        if(blocked.length) throw Object.assign(new Error('Esse lançamento veio do banco/Open Finance: valor, data, conta e status são a verdade do banco e não altero aqui para não quebrar a sincronização. Posso ajustar categoria, descrição de exibição e observação, ou criar um lançamento manual de ajuste. Nada foi alterado.'),{code:'PLUGGY_PROTECTED'});
+      }
+      if(ch.amount!=null&&!(Number(ch.amount)>0))throw new Error('Informe um valor maior que zero.');
+      if(ch.date&&!/^\d{4}-\d{2}-\d{2}$/.test(ch.date))throw new Error('Informe a data como DD/MM/AAAA.');
+      if(ch.accountQuery){const acc=selectOne(store.accounts,ch.accountQuery,a=>a.name||a.bankLabel||a.bank||'','conta');clean.changes.accountId=acc.id;clean.changes.accountName=acc.name||acc.bankLabel||acc.bank;}
+      title=`Ajustar lançamento "${t.description}"`; before=txLabel(t);
+      after=Object.entries(ch).map(([k,v])=>({category:`categoria → ${v}`,amount:`valor → ${formatBRL(v)}`,date:`data → ${fmtDate(v)}`,description:`descrição → ${v}`,note:`observação → ${v}`,status:`status → ${v}`,accountQuery:`conta → ${clean.changes.accountName||v}`}[k]||`${k} → ${v}`)).join('; ');
+    } else if(tool==='duplicate_transaction'){
+      title=`Duplicar lançamento "${t.description}"`;before=txLabel(t);after='Nova cópia manual idêntica, com desfazer (original intacto)';
+    } else if(tool==='split_transaction'){
+      if(isPluggyProtected(t))throw Object.assign(new Error('Não divido lançamento do banco/Open Finance para não falsificar o extrato. Posso recategorizar, anotar ou criar lançamentos manuais de rateio. Nada foi alterado.'),{code:'PLUGGY_PROTECTED'});
+      clean.parts=Math.max(2,Math.min(12,Number(clean.parts)||2));count=clean.parts;
+      title=`Dividir "${t.description}" em ${clean.parts} partes`;before=txLabel(t);after=`${clean.parts} lançamentos manuais somando ${formatBRL(total)}, com desfazer`;
+    } else {title=`Restaurar lançamento "${t.description}"`;before='Excluído (soft-delete)';after=txLabel(t);}
+  } else if (['update_bill','delete_bill'].includes(tool)) {
+    const b=selectOne(store.contasPagar,clean.query,x=>x.descricao||'','conta a pagar');clean.billId=b.id;total=round2(b.valor);sample=[`${b.descricao} · ${formatBRL(b.valor)} · ${fmtDate(b.vencimento)}`];
+    title=tool==='delete_bill'?`Excluir conta "${b.descricao}"`:`Ajustar conta "${b.descricao}"`;before=sample[0];after=tool==='delete_bill'?'Removida com desfazer':`${formatBRL(clean.amount??b.valor)} · vencimento ${fmtDate(clean.dueDate||b.vencimento)}`;
+  } else if (['update_goal','delete_goal'].includes(tool)) {
+    const g=selectOne(store.savingsGoals,clean.query,x=>x.name||'','meta');clean.goalId=g.id;total=round2(clean.addAmount??clean.targetAmount??g.target);
+    title=tool==='delete_goal'?`Excluir meta "${g.name}"`:`Ajustar meta "${g.name}"`;before=`${formatBRL(g.current||0)} de ${formatBRL(g.target||0)}`;after=tool==='delete_goal'?'Removida com desfazer':(clean.addAmount?`${formatBRL((g.current||0)+clean.addAmount)} de ${formatBRL(g.target||0)}`:`${formatBRL(g.current||0)} de ${formatBRL(clean.targetAmount)}`);
+  } else if (['rename_category','delete_category'].includes(tool)) {
+    const hits=liveTx(store).filter(t=>normalizeText(t.cat||'')===q);count=hits.length;total=round2(hits.reduce((sum,t)=>sum+Math.abs(Number(t.amount)||0),0));
+    title=tool==='rename_category'?`Renomear categoria "${clean.query}" para "${clean.name}"`:`Arquivar categoria "${clean.query}"`;
+    before=`${count} lançamento(s) em ${clean.query}`;after=tool==='rename_category'?`${count} lançamento(s), regras e orçamento em ${clean.name}`:'Categoria personalizada arquivada; lançamentos preservados';
+    if(tool==='delete_category'&&!(store.userCategories||[]).some(c=>normalizeText(c.nome||'')===q))throw new Error('Só arquivio categoria personalizada. Categoria padrão continua disponível; nada foi alterado.');
   } else if (tool === 'create_goal') {
     if (!clean.name || !(Number(clean.targetAmount) > 0)) throw new Error('Informe nome e valor da meta.');
     total = round2(clean.targetAmount);
     title = `Criar meta "${clean.name}"`; before = 'Não existe'; after = `Meta de ${formatBRL(total)}`;
   }
 
-  const requiresTyped = tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || tool === 'composite_action' || (tool === 'recategorize_pattern' && count > 1);
+  const requiresTyped = tool === 'delete_bill' || tool === 'delete_goal' || tool === 'soft_delete_transaction' || tool === 'organize_safe_batch' || tool === 'composite_action' || (tool === 'recategorize_pattern' && count > 1);
   return {
     tool, args: clean, title, before, after, count, total, sample,
     fingerprint: hashCanonical({ tool, args: clean, slice: relevantSlice(store, tool, clean) }),
@@ -716,7 +854,7 @@ function executeWrite(store, action) {
     return { summary: exists ? `Categoria "${args.name}" já existia.` : `Categoria "${args.name}" criada.`, undo: { createdName: exists ? null : args.name } };
   }
   if (tool === 'create_bill') {
-    const bill = { id: `cp-copilot-${Date.now()}`, descricao: args.description, valor: round2(args.amount), vencimento: args.dueDate, recorrencia: 'unica', categoriaId: args.category || 'Outros', contaId: '', status: 'aberta', pagamentosPorData: {}, source: 'copilot' };
+    const bill = { id: `cp-copilot-${Date.now()}`, descricao: args.description, valor: round2(args.amount), vencimento: args.dueDate, recorrencia: args.recurrence || 'unica', categoriaId: args.category || 'Outros', contaId: '', status: 'aberta', pagamentosPorData: {}, source: 'copilot' };
     store.contasPagar.unshift(bill);
     return { summary: `Conta "${args.description}" cadastrada: ${formatBRL(args.amount)}, vencimento ${fmtDate(args.dueDate)}.`, undo: { createdBillId: bill.id } };
   }
@@ -779,6 +917,60 @@ function executeWrite(store, action) {
     }
     return { summary: done.map(d=>d.summary).join(' '), undo: { compositeSteps: done.map(d=>({tool:d.tool,undo:d.undo})) } };
   }
+
+  if (['update_transaction','duplicate_transaction','split_transaction','restore_transaction'].includes(tool)) {
+    const t=selectTransaction(store,args,tool==='restore_transaction'); const beforeTx=clone(t);
+    if(tool==='update_transaction'){
+      const ch=args.changes||{};
+      if(ch.category){t.cat=ch.category;t.userEditedCat=true;t.categorySource='copilot';t.categoryLayer='copilot';t.needsIdentification=false;}
+      if(ch.amount!=null){const sign=Number(t.amount)<0?-1:1;t.amount=sign*round2(ch.amount);}
+      if(ch.date){t.date=ch.date;t.period=ch.date.slice(0,7);}
+      if(ch.description){if(isPluggyProtected(t))t.displayDescription=ch.description;else t.description=ch.description;}
+      if(ch.note!=null)t.note=ch.note;
+      if(ch.status)t.status=ch.status;
+      if(ch.accountId)t.accountId=ch.accountId;
+      t.updatedAt=now;t.copilotEditedAt=now;
+      return {summary:`Lançamento "${beforeTx.description}" ajustado.`,undo:{restoreTransactions:[beforeTx]}};
+    }
+    if(tool==='duplicate_transaction'){
+      const copy={...clone(t),id:`tx-manual-copilot-${Date.now()}`,operationType:'MANUAL',openFinance:false,pluggyTransactionId:null,hash:null,dedupeKey:null,createdAt:now,updatedAt:now,source:'copilot-duplicate'};
+      delete copy.deletedAt;store.transactions.unshift(copy);
+      return {summary:`Lançamento "${t.description}" duplicado como cópia manual.`,undo:{createdTxIds:[copy.id]}};
+    }
+    if(tool==='split_transaction'){
+      const parts=args.parts;const cents=Math.round(Math.abs(Number(t.amount)||0)*100);const sign=Number(t.amount)<0?-1:1;const created=[];
+      for(let i=0;i<parts;i++){const c=Math.floor(cents/parts)+(i< cents%parts?1:0);const copy={...clone(t),id:`tx-manual-copilot-split-${Date.now()}-${i}`,description:`${t.description} (${i+1}/${parts})`,amount:sign*c/100,operationType:'MANUAL',openFinance:false,pluggyTransactionId:null,hash:null,dedupeKey:null,createdAt:now,updatedAt:now,source:'copilot-split'};created.push(copy);}
+      t.deletedAt=now;t.deletedBy='copilot';t.deleteReason='Dividido pelo Copiloto';store.transactions.unshift(...created);
+      return {summary:`Lançamento dividido em ${parts} partes somando ${formatBRL(Math.abs(Number(beforeTx.amount)||0))}.`,undo:{restoreTransactions:[beforeTx],createdTxIds:created.map(x=>x.id)}};
+    }
+    delete t.deletedAt;delete t.deletedBy;delete t.deleteReason;t.updatedAt=now;
+    return {summary:`Lançamento "${t.description}" restaurado.`,undo:{restoreTransactions:[beforeTx]}};
+  }
+  if (['update_bill','delete_bill'].includes(tool)) {
+    const idx=(store.contasPagar||[]).findIndex(b=>String(b.id)===String(args.billId));if(idx<0)throw new Error('Conta não encontrada; nada foi alterado.');
+    const beforeBill=clone(store.contasPagar[idx]);
+    if(tool==='delete_bill')store.contasPagar.splice(idx,1);else{if(args.amount!=null)store.contasPagar[idx].valor=round2(args.amount);if(args.dueDate)store.contasPagar[idx].vencimento=args.dueDate;}
+    return {summary:tool==='delete_bill'?`Conta "${beforeBill.descricao}" excluída.`:`Conta "${beforeBill.descricao}" ajustada.`,undo:{restoreBills:[beforeBill]}};
+  }
+  if (['update_goal','delete_goal'].includes(tool)) {
+    const idx=(store.savingsGoals||[]).findIndex(g=>String(g.id)===String(args.goalId));if(idx<0)throw new Error('Meta não encontrada; nada foi alterado.');
+    const beforeGoal=clone(store.savingsGoals[idx]);
+    if(tool==='delete_goal')store.savingsGoals.splice(idx,1);else{if(args.addAmount)store.savingsGoals[idx].current=round2((store.savingsGoals[idx].current||0)+args.addAmount);if(args.targetAmount)store.savingsGoals[idx].target=round2(args.targetAmount);}
+    return {summary:tool==='delete_goal'?`Meta "${beforeGoal.name}" excluída.`:`Meta "${beforeGoal.name}" ajustada.`,undo:{restoreGoals:[beforeGoal]}};
+  }
+  if (['rename_category','delete_category'].includes(tool)) {
+    const beforeTx=liveTx(store).filter(t=>normalizeText(t.cat||'')===q).map(clone);
+    const undo={restoreTransactions:beforeTx,restoreCategories:clone(store.userCategories||[]),restoreRules:clone(store.userRules||[]),restoreBudgets:clone(store.budgets||{})};
+    if(tool==='rename_category'){
+      for(const t of liveTx(store))if(normalizeText(t.cat||'')===q)t.cat=args.name;
+      for(const r of store.userRules||[])if(normalizeText(r.cat||'')===q)r.cat=args.name;
+      const oldKey=Object.keys(store.budgets||{}).find(k=>normalizeText(k)===q);if(oldKey){store.budgets[args.name]=store.budgets[oldKey];delete store.budgets[oldKey];}
+      const c=(store.userCategories||[]).find(x=>normalizeText(x.nome||'')===q);if(c)c.nome=args.name;else store.userCategories.unshift({id:`cat-copilot-${Date.now()}`,nome:args.name,grupo:'variaveis',isCustom:true,archived:false});
+      return {summary:`Categoria renomeada para "${args.name}" em ${beforeTx.length} lançamento(s).`,undo};
+    }
+    const c=(store.userCategories||[]).find(x=>normalizeText(x.nome||'')===q);if(c)c.archived=true;
+    return {summary:`Categoria "${args.query}" arquivada; lançamentos preservados.`,undo};
+  }
   if (tool === 'create_goal') {
     const goal = { id: `goal-copilot-${Date.now()}`, name: args.name, target: round2(args.targetAmount), current: 0, icon: '🎯', color: '#22C55E' };
     store.savingsGoals.unshift(goal);
@@ -830,6 +1022,14 @@ export function cancelCopilotAction(store, actionId, { userId } = {}) {
 function applyUndo(store, u, userId) {
   if (!u) return;
   if (Array.isArray(u.compositeSteps)) { for (const st of [...u.compositeSteps].reverse()) applyUndo(store, st.undo, userId); return; }
+
+  if (Array.isArray(u.createdTxIds)) store.transactions=(store.transactions||[]).filter(t=>!u.createdTxIds.map(String).includes(String(t.id)));
+  if (Array.isArray(u.restoreTransactions)) { const byId=new Map((store.transactions||[]).map(t=>[String(t.id),t])); for(const prev of u.restoreTransactions){const cur=byId.get(String(prev.id)); if(cur){for(const k of Object.keys(cur))if(!(k in prev))delete cur[k];Object.assign(cur,clone(prev));} else store.transactions.unshift(clone(prev));} }
+  if (Array.isArray(u.restoreBills)) for(const prev of u.restoreBills){const cur=(store.contasPagar||[]).find(b=>String(b.id)===String(prev.id)); if(cur)Object.assign(cur,clone(prev)); else store.contasPagar.unshift(clone(prev));}
+  if (Array.isArray(u.restoreGoals)) for(const prev of u.restoreGoals){const cur=(store.savingsGoals||[]).find(g=>String(g.id)===String(prev.id)); if(cur)Object.assign(cur,clone(prev)); else store.savingsGoals.unshift(clone(prev));}
+  if (Array.isArray(u.restoreCategories)) store.userCategories=clone(u.restoreCategories);
+  if (Array.isArray(u.restoreRules)) store.userRules=clone(u.restoreRules);
+  if (u.restoreBudgets) store.budgets=clone(u.restoreBudgets);
   if (Array.isArray(u.tx)) {
     const byId = new Map((store.transactions || []).map((t) => [String(t.id), t]));
     for (const prev of u.tx) {
