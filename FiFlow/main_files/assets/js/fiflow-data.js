@@ -1479,6 +1479,14 @@
 
       const combinedItems = [...proactiveApprovals, ...items];
 
+      // Badge do item Notificações no menu do avatar mobile (mesma contagem do sino)
+      const syncNotiCountBadges = (total) => {
+        document.querySelectorAll('[data-fiflow-noti-count]').forEach((el) => {
+          el.textContent = total > 99 ? '99+' : String(total);
+          el.hidden = !(total > 0);
+        });
+      };
+
       const updateBellBadge = () => {
         if (!notiBtn) return;
         const remainingApprovals = notiBox.querySelectorAll('li[data-approval-id]').length;
@@ -1495,6 +1503,7 @@
         } else if (badge) {
           badge.remove();
         }
+        syncNotiCountBadges(total);
       };
 
       if (list) {
@@ -1655,6 +1664,7 @@
           badge.remove();
         }
       }
+      syncNotiCountBadges(unreadCount);
     }
 
     // Fio para "Sair"
@@ -13982,9 +13992,9 @@ ${userName}`;
 
   window.addEventListener('fiflow:privacy-change', () => applyPrivacyRehydrate());
 
-  // Reaplica dados reais nos gráficos caso #theme-toggle troque o dataset inline de tema
+  // Reaplica dados reais nos gráficos caso o toggle de tema (desktop/mobile) troque o dataset inline
   document.addEventListener('click', (e) => {
-    const toggle = e.target.closest?.('#theme-toggle');
+    const toggle = e.target.closest?.('[data-fiflow-theme-toggle]');
     if (toggle && state.analytics) {
       setTimeout(() => hydrateCharts(getEffectiveAnalytics(state.store, state.analytics)), 40);
     }
