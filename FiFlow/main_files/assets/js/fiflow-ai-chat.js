@@ -367,35 +367,12 @@
     } catch { }
   }
 
-  // "Como calculei" (auditoria 27/12/2026): nada de "Raciocínio
-  // (FiFlow Analítico)" nem SQL inventado — o trace descreve fonte/método
-  // reais. Preview em formato SQL (API antiga em cache) é substituído por
-  // uma descrição genérica verdadeira, nunca exibido como consulta.
-  function describeCalculationText(text) {
-    const preview = String(text || '').trim();
-    if (preview && !/\b(SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE)\b/i.test(preview) && !preview.startsWith('--')) {
-      return preview;
-    }
-    return 'Fonte: sua base no FiFlow, no mesmo modelo das telas (Painel/Radar/Contas a pagar).\nMétodo: consultei seus lançamentos e contas para montar esta resposta. Nenhum dado foi alterado nesta consulta.';
-  }
-
-  function renderTraceHtml(trace) {
-    if (!trace || (!trace.engineLabel && !trace.queryPreview)) return '';
-    const latencyLabel = trace.latencyMs ? `${trace.latencyMs}ms` : '';
-    return `
-      <details class="fiflow-ai-trace">
-        <summary>
-          <span class="fiflow-ai-trace-left">
-            <span class="fiflow-ai-trace-dot" aria-hidden="true"></span>
-            <span>Como calculei (Copiloto)</span>
-          </span>
-          <span class="fiflow-ai-trace-meta">
-            ${latencyLabel ? `<span>${escapeHtml(latencyLabel)}</span>` : ''}
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
-          </span>
-        </summary>
-        <pre class="fiflow-ai-trace-pre">${escapeHtml(describeCalculationText(trace.queryPreview))}</pre>
-      </details>`;
+  // Auditoria interna (logs/trace da API) não aparece para o usuário.
+  function renderTraceHtml() { return ''; }
+  function stripCalculationText(text) {
+    return String(text || '').split('\n')
+      .filter((line) => !/^\s*(Método|Como calculei|Raciocínio)\b/i.test(line))
+      .join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
   function renderKpiGridBlock(block) {
@@ -699,10 +676,10 @@
     return `
       <div class="fiflow-gen-code-card">
         <div class="fiflow-gen-code-head">
-          <span>${escapeHtml(!block.title || /consulta|sql/i.test(block.title) ? 'Como calculei' : block.title)}</span>
+          <span>${escapeHtml(!block.title || /consulta|sql/i.test(block.title) ? 'Detalhe' : block.title)}</span>
           <button type="button" class="fiflow-gen-action-btn" data-copy-code="${escapeHtml(codeId)}">Copiar</button>
         </div>
-        <pre id="${escapeHtml(codeId)}" class="fiflow-gen-code-pre">${escapeHtml(describeCalculationText(block.code))}</pre>
+        <pre id="${escapeHtml(codeId)}" class="fiflow-gen-code-pre">${escapeHtml(block.code || '')}</pre>
       </div>`;
   }
 
@@ -726,7 +703,7 @@
           case 'projection_cards':
             return renderProjectionCardsBlock(block);
           case 'code_block':
-            return renderCodeBlock(block, `code_${uid}`);
+            return /como calculei|consulta|sql/i.test(block.title || '') ? '' : renderCodeBlock(block, `code_${uid}`);
           default:
             return '';
         }
@@ -886,7 +863,7 @@
 
         const bodyHtml = isUser
           ? `<p class="fiflow-ai-p">${escapeHtml(msg.text || '')}</p>`
-          : renderRichMarkdown(msg.text || '');
+          : renderRichMarkdown(stripCalculationText(msg.text || ''));
 
         return `
         <div class="fiflow-ai-msg ${isUser ? 'fiflow-ai-msg--user' : 'fiflow-ai-msg--assistant'}">

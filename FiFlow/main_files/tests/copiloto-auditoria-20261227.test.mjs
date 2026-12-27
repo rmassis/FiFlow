@@ -221,7 +221,7 @@ test('resposta/cards/gráfico: linguagem Casa, janela, parcial, fonte e distorç
   assert.match(chart.subtitle, /taxa de economia do mês/);
 });
 
-test('trace: Como calculei (Copiloto), sem SQL falso', () => {
+test('trace interno preservado, sem bloco de cálculo visível', () => {
   const trace = buildTracePayload({
     engineLabel: 'FiFlow Analítico',
     latencyMs: 706,
@@ -235,7 +235,9 @@ test('trace: Como calculei (Copiloto), sem SQL falso', () => {
   assert.equal(describeCalculation('Fonte: x.\nMétodo: y.', []), 'Fonte: x.\nMétodo: y.');
 
   const chatSrc = readFileSync(new URL('../assets/js/fiflow-ai-chat.js', import.meta.url), 'utf8');
-  assert.match(chatSrc, /Como calculei \(Copiloto\)/);
+  assert.doesNotMatch(chatSrc, /Como calculei \(Copiloto\)/);
+  assert.match(chatSrc, /function renderTraceHtml\(\) \{ return ''; \}/);
+  assert.match(chatSrc, /stripCalculationText/);
   assert.doesNotMatch(chatSrc, /Raciocínio \(/);
   assert.doesNotMatch(chatSrc, /ferramenta\(s\)/);
   const handlerSrc = readFileSync(new URL('../api/_lib/handlers/ai-assistant.js', import.meta.url), 'utf8');
