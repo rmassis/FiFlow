@@ -27,6 +27,7 @@ import {
   settleMaturedReferrals
 } from './_lib/referral-engine.js';
 import { SERVER_ONLY_PLAN_ACTIONS, validateByokBaseUrl } from './_lib/security-gate0.js';
+import { encryptByokKey, isEncryptedByok } from './_lib/byok-crypto.js';
 
 async function countActiveBankConnections(userId, store) {
   try {
@@ -211,7 +212,21 @@ export default async function handler(req, res) {
 
       const prevKey = String(store.byokConfig?.apiKey || '').trim();
       const incomingKey = typeof b.apiKey === 'string' ? b.apiKey.trim() : '';
-      const finalKey = b.clearKey ? '' : (incomingKey || prevKey);
+      const rawFinalKey = b.clearKey ? '' : (incomingKey || prevKey);
+      // BYOK em repouso: chave nova só entra cifrada (AES-256-GCM). Sem a
+      // chave de criptografia do servidor, falha fechado — nunca grava
+      // texto puro novo. Chave já cifrada é preservada como está.
+      let finalKey = rawFinalKey;
+      if (rawFinalKey && !isEncryptedByok(rawFinalKey)) {
+        const encrypted = encryptByokKey(rawFinalKey);
+        if (encrypted === null) {
+          return res.status(503).json({
+            error: 'Criptografia de chave BYOK não configurada no servidor. A chave não foi salva.',
+            code: 'BYOK_ENCRYPTION_NOT_CONFIGURED'
+          });
+        }
+        finalKey = encrypted;
+      }
 
       store.byokConfig = {
         enabled: Boolean(b.enabled),

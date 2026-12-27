@@ -1220,12 +1220,25 @@ export async function persistFullUserDataToSupabase(user, store, options = {}) {
     ...(store.userRules || []).map(r => r?.cat)
   ].filter(Boolean);
 
-  // 1. Perfil, preferências e snapshot principal em paralelo inicial
-  const [, categoryIdByName, storeSaved] = await Promise.all([
-    ensureUserProfileAndSettings(userObj, store),
-    syncUserCategories(userId, referencedCategories),
-    saveUserStore(userId, store)
-  ]);
+  // 1. Perfil, preferências e snapshot principal em paralelo inicial.
+  // Versionamento otimista: quando o chamador informa a versão base, um
+  // conflito aborta a persistência inteira com código próprio (409).
+  let storeSaved;
+  try {
+    const [, categoryIdByName, saved] = await Promise.all([
+      ensureUserProfileAndSettings(userObj, store),
+      syncUserCategories(userId, referencedCategories),
+      saveUserStore(userId, store, { expectedVersion: options.expectedStoreVersion ?? null })
+    ]);
+    storeSaved = saved;
+    var categoryMap = categoryIdByName;
+  } catch (err) {
+    if (err?.code === 'STORE_VERSION_CONFLICT') {
+      return { ok: false, error: 'STORE_VERSION_CONFLICT', code: 'STORE_VERSION_CONFLICT' };
+    }
+    throw err;
+  }
+  const categoryIdByName = categoryMap;
 
   // 2. Sincronizar contas, metas, regras e orçamentos em paralelo
   // (seção inalterada desde o último save desta instância é pulada)

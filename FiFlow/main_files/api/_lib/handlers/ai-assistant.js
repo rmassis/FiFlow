@@ -34,6 +34,7 @@ import {
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
 import { processAiCategorizationQueue, buildShadowPreview } from '..//ai-categorization.js';
 import { assertPublicHttpsUrlResolvesPublic, validateByokBaseUrl } from '..//security-gate0.js';
+import { decryptByokKey } from '..//byok-crypto.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -2086,7 +2087,7 @@ export default async function handler(req, res) {
       ? String(byokCfg.provider || 'openai').toLowerCase()
       : String(process.env.AI_PROVIDER || aiCfg?.provider || inferredProvider).toLowerCase();
     const apiKey = byokCfg
-      ? String(byokCfg.apiKey || '').trim()
+      ? decryptByokKey(String(byokCfg.apiKey || '').trim())
       : String(aiCfg?.apiKey || envProviderKey[provider] || process.env.AI_API_KEY || '').trim();
     const cloudModel = byokCfg
       ? resolveModel(provider, byokCfg.model || (provider === 'ollama' ? 'llama3.1' : ''))

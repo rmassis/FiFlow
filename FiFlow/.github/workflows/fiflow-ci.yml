@@ -1,0 +1,42 @@
+name: FiFlow CI
+
+on:
+  pull_request:
+    paths:
+      - 'FiFlow/main_files/**'
+  push:
+    branches: [main]
+    paths:
+      - 'FiFlow/main_files/**'
+  workflow_dispatch:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Testes do motor (node:test)
+        working-directory: FiFlow/main_files
+        run: node --test tests/*.mjs
+      - name: Build de conferência (gera public/)
+        working-directory: FiFlow/main_files
+        run: node build-vercel.mjs
+
+  e2e-smoke:
+    # Smoke somente manual: bate nas URLs públicas de produção e confere
+    # status e marcador da página de login. Não usa credencial nem login.
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Smoke público
+        run: |
+          set -e
+          for url in https://www.fiflow.com.br https://app.fiflow.com.br; do
+            code=$(curl -s -o /tmp/page.html -w '%{http_code}' -L --max-time 30 "$url")
+            echo "$url -> $code"
+            test "$code" = "200"
+          done
+          grep -qi 'fiflow' /tmp/page.html

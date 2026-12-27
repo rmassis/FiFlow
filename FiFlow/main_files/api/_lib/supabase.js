@@ -335,12 +335,22 @@ export async function getUserStore(userId, force = false, options = {}) {
   const stale = () => (options.sharedReadOnly ? cached.data : cloneStoreData(cached.data));
 
   let res;
+  let storeVersion = null;
   try {
     const timeoutMs = Number(options.timeoutMs);
+    const reqOpts = Number.isFinite(timeoutMs) && timeoutMs > 0 ? { signal: defaultTimeoutSignal(timeoutMs) } : {};
+    // Versionamento otimista: lê a coluna store_version quando a migração
+    // já foi aplicada; sem a coluna, cai para a leitura legada.
     res = await supabaseRequest(
-      `/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&select=data`,
-      Number.isFinite(timeoutMs) && timeoutMs > 0 ? { signal: defaultTimeoutSignal(timeoutMs) } : {}
+      `/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&select=data,store_version`,
+      reqOpts
     );
+    if (!res.ok) {
+      res = await supabaseRequest(
+        `/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&select=data`,
+        reqOpts
+      );
+    }
   } catch (err) {
     if (options.staleFallback && cached?.data) return stale();
     throw err;
@@ -351,6 +361,10 @@ export async function getUserStore(userId, force = false, options = {}) {
   }
   const rows = await res.json();
   const data = rows && rows.length > 0 ? stripSensitiveSystemFields(rows[0].data) : null;
+  if (data && rows[0]?.store_version != null) {
+    storeVersion = Number(rows[0].store_version);
+    data.meta = { ...(data.meta || {}), storeVersion };
+  }
   if (data) {
     userStoreCache.set(userId, { data: cloneStoreData(data), hash: hashStoreData(data), expiresAt: Date.now() + userStoreTtlMs() });
   } else if (options.staleFallback && cached?.data) {
@@ -387,15 +401,24 @@ export function invalidateUserStoreCache(userId) {
 /**
  * Salva ou atualiza o snapshot JSON em public.fiflow_stores no Supabase
  */
-export async function saveUserStore(userId, rawStore) {
+export async function saveUserStore(userId, rawStore, options = {}) {
   if (!userId || !rawStore || typeof rawStore !== 'object') return false;
   const store = stripSensitiveSystemFields(rawStore);
+  // Versionamento otimista (opcional): quem informa expectedVersion exige
+  // que a linha ainda esteja naquela versão; divergência lança
+  // STORE_VERSION_CONFLICT em vez de sobrescrever em silêncio.
+  const expectedVersion = options.expectedVersion != null ? Number(options.expectedVersion) : null;
+  if (expectedVersion != null && Number.isFinite(expectedVersion)) {
+    store.meta = { ...(store.meta || {}), storeVersion: expectedVersion + 1 };
+  }
   const hash = hashStoreData(store);
 
   // Skip idêntico: mesma store já gravada/lida nesta instância quente não
   // precisa de PATCH de 1.6MB de novo (save repetido de aba/boot).
+  // Salvamento VERSIONADO nunca pula: a versão precisa ser conferida no
+  // banco, senão uma cópia defasada passaria pelo cache sem conflito.
   const cached = userStoreCache.get(userId);
-  if (cached && cached.hash === hash) {
+  if (expectedVersion == null && cached && cached.hash === hash) {
     cached.expiresAt = Date.now() + USER_STORE_TTL_MS;
     return true;
   }
@@ -411,18 +434,46 @@ export async function saveUserStore(userId, rawStore) {
     updated_at: now
   };
 
+  const versioned = expectedVersion != null && Number.isFinite(expectedVersion);
+  if (versioned) payload.store_version = expectedVersion + 1;
+  const patchUrl = versioned
+    ? `/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}&store_version=eq.${expectedVersion}`
+    : `/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}`;
+
   // 1 chamada no caminho comum: PATCH com return=representation; só faz
   // POST se nenhuma linha existia (antes: GET check + PATCH sempre = 2 RTT).
-  const patchRes = await supabaseRequest(`/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}`, {
+  let patchRes = await supabaseRequest(patchUrl, {
     method: 'PATCH',
     headers: { Prefer: 'return=representation' },
     body: JSON.stringify(payload)
   });
+  if (!patchRes.ok && versioned) {
+    // Coluna ainda não migrada: degrada para o salvamento legado UMA vez e
+    // registra; com a coluna presente, erro é erro de verdade.
+    const errText = await patchRes.text().catch(() => '');
+    if (/store_version/.test(errText)) {
+      delete payload.store_version;
+      if (store.meta) delete store.meta.storeVersion;
+      patchRes = await supabaseRequest(`/fiflow_stores?user_id=eq.${encodeURIComponent(userId)}`, {
+        method: 'PATCH',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify(payload)
+      });
+    } else {
+      console.error('[Supabase saveUserStore PATCH Error]:', patchRes.status, errText);
+      return false;
+    }
+  }
   if (patchRes.ok) {
     const rows = await patchRes.json().catch(() => []);
     if (Array.isArray(rows) && rows.length > 0) {
-      userStoreCache.set(userId, { data: cloneStoreData(store), hash, expiresAt: Date.now() + USER_STORE_TTL_MS });
+      userStoreCache.set(userId, { data: cloneStoreData(store), hash: hashStoreData(store), expiresAt: Date.now() + USER_STORE_TTL_MS });
       return true;
+    }
+    if (versioned && Array.isArray(rows) && rows.length === 0) {
+      const conflict = new Error('STORE_VERSION_CONFLICT');
+      conflict.code = 'STORE_VERSION_CONFLICT';
+      throw conflict;
     }
   } else {
     console.error('[Supabase saveUserStore PATCH Error]:', patchRes.status, await patchRes.text().catch(() => ''));
