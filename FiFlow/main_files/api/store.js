@@ -377,19 +377,46 @@ export default async function handler(req, res) {
         recordUsageIncrement(normalized, 'ofxImportedCount', Number(req.body.ofxImportedCount));
       }
 
+      // Versionamento otimista: cliente que informa a versão base da store
+      // e está defasado recebe 409 em vez de sobrescrever outra aba/sessão.
+      // Cliente legado (sem versão) segue no caminho compatível de sempre.
+      const clientBaseVersion = req.body?.storeVersion != null
+        ? Number(req.body.storeVersion)
+        : (incoming.meta?.storeVersion != null ? Number(incoming.meta.storeVersion) : null);
+      const prevStoreVersion = prevCloudStore?.meta?.storeVersion != null
+        ? Number(prevCloudStore.meta.storeVersion) : null;
+      if (clientBaseVersion != null && Number.isFinite(clientBaseVersion) &&
+          prevStoreVersion != null && clientBaseVersion !== prevStoreVersion) {
+        return res.status(409).json({
+          error: 'STORE_VERSION_CONFLICT',
+          code: 'STORE_VERSION_CONFLICT',
+          currentStoreVersion: prevStoreVersion,
+          message: 'Esta cópia estava desatualizada e não sobrescreveu a nuvem. Recarregue para ver a versão atual.'
+        });
+      }
+
       // Encontro de Contas automático: neutraliza faturas e transferências entre contas próprias
       reconcileInterAccountTransfers(normalized);
 
       const _tPersist = Date.now();
-      const result = await persistFullUserDataToSupabase(user, normalized);
+      const result = await persistFullUserDataToSupabase(user, normalized, {
+        expectedStoreVersion: clientBaseVersion != null && prevStoreVersion != null ? prevStoreVersion : null
+      });
       _mark('persist', _tPersist);
       _sendTiming();
       if (!result.ok) {
+        if (result.code === 'STORE_VERSION_CONFLICT') {
+          return res.status(409).json({
+            error: 'STORE_VERSION_CONFLICT', code: 'STORE_VERSION_CONFLICT',
+            message: 'Esta cópia estava desatualizada e não sobrescreveu a nuvem. Recarregue para ver a versão atual.'
+          });
+        }
         return res.status(500).json({ error: 'Falha ao persistir dados no Supabase' });
       }
 
       return res.status(200).json({
         success: true,
+        storeVersion: prevStoreVersion != null && clientBaseVersion != null ? prevStoreVersion + 1 : (prevStoreVersion ?? null),
         totalAccounts: result.accountsCount,
         totalTransactions: result.transactionsCount,
         relationalSync: {
