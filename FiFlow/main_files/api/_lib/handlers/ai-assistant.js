@@ -22,7 +22,7 @@ import {
 import {
   COPILOT_WRITE_TOOLS, parseCopilotIntent, runCopilotRead, proposeCopilotAction,
   confirmCopilotAction, cancelCopilotAction, undoCopilotAction,
-  publicCopilotAction, checkCopilotRateLimit
+  publicCopilotAction, checkCopilotRateLimit, formatAiShadowPreview
 } from '..//copilot-agent.js';
 import { normalizeStoreShape } from '..//openfinance-sync.js';
 import {
@@ -31,7 +31,7 @@ import {
   softDeleteConversations, undoDeleteConversations, CONTEXT_LIMITS
 } from '..//copilot-context.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
-import { processAiCategorizationQueue } from '..//ai-categorization.js';
+import { processAiCategorizationQueue, buildShadowPreview } from '..//ai-categorization.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -1847,6 +1847,23 @@ export default async function handler(req, res) {
           // para a cópia em cache. Escrita/prévia/confirmação mantém base
           // fresca (force) e clone profundo, porque muta e persiste.
           const isWritePath = Boolean(copilotAction) || COPILOT_WRITE_TOOLS.has(intent.tool) || ['confirm_latest','cancel_latest','undo_latest'].includes(intent.tool);
+          if (intent.tool === 'ai_shadow_preview' && !copilotAction) {
+            // Mesmo cálculo de POST safe-ops preview-ai-shadow, sobre clone
+            // profundo de base fresca. buildShadowPreview pode preencher
+            // cache/fila NO CLONE; nada é persistido, nenhum cartão de
+            // aplicar é criado e nenhuma categoria muda.
+            const rawShadowStore = await getUserStore(user.id, true);
+            if (!rawShadowStore || !Array.isArray(rawShadowStore.transactions)) {
+              return respond({ reply: 'Não encontrei sua base de transações agora para montar a prévia em sombra. Nada foi alterado.', degraded: true });
+            }
+            const shadowStore = normalizeStoreShape(JSON.parse(JSON.stringify(rawShadowStore)), user.id);
+            if (!checkCopilotRateLimit(shadowStore)) {
+              return res.status(429).json({ error: 'Muitas ações do Copiloto em pouco tempo. Aguarde um minuto e tente de novo.' });
+            }
+            const shadow = await buildShadowPreview(shadowStore);
+            const formatted = formatAiShadowPreview(shadow);
+            return respond({ reply: formatted.reply, copilotData: formatted.data, interactiveActions: [] });
+          }
           if (!isWritePath) {
             let rawReadStore = null;
             try {
