@@ -38,11 +38,37 @@ test('saudação pessoal com resumo da Casa e sem alarmismo', () => {
   assert.deepEqual([...msg.interactiveActions.map((a) => a.label)], ['Atenção hoje', 'Organizar com segurança', 'Identificar pessoas']);
 });
 
-test('atenção forte aparece sem virar manchete genérica', () => {
-  const api = load({ insights: [{ type: 'burn_rate', severity: 'danger', title: 'Outros acima do teto', message: 'Vale revisar hoje.' }] });
+test('orçamento muito acima do teto vira revisão calma, sem alarmismo', () => {
+  const api = load({
+    insights: [{
+      type: 'burn_rate',
+      severity: 'danger',
+      category: 'Outros',
+      title: 'Alerta Crítico de Ritmo: Outros estourou o teto',
+      message: 'Você já consumiu 1319% do teto mensal de R$ 200,00.',
+      metrics: { spent: 2638, spentTotal: 2950.96, ceiling: 200, burnPct: 1319 },
+    }],
+  });
   const msg = api.buildWelcomeMessage(new Date(2026, 11, 27, 9, 0));
   assert.match(msg.text, /Bom dia, \*\*Rodrigo\*\*/);
-  assert.match(msg.text, /merece sua atenção agora: \*\*Outros acima do teto\*\*/);
+  assert.match(msg.text, /entrou \*\*R\$\s21\.120,08\*\*, saiu \*\*R\$\s8\.122,10\*\* e sobrou \*\*R\$\s12\.997,98\*\*/);
+  assert.match(msg.text, /Um ponto para olhar com calma: o orçamento de \*\*Outros\*\* passou bastante do teto definido\./);
+  assert.match(msg.text, /Vale revisar se o teto ainda faz sentido ou se algum lançamento entrou na categoria errada\./);
+  assert.doesNotMatch(msg.text, /crítico|alerta|ritmo|estourou|1319|%|R\$\s200/i);
+  assert.deepEqual([...msg.interactiveActions.map((a) => a.label)], ['Atenção hoje', 'Organizar com segurança', 'Identificar pessoas']);
+});
+
+test('risco real de caixa mantém atenção direta', () => {
+  const api = load({
+    insights: [{
+      type: 'cash_flow_risk',
+      severity: 'danger',
+      title: 'Risco de Fluxo de Caixa: Déficit nos próximos 7 dias',
+      message: 'Compromissos vencem antes do saldo cobrir.',
+    }],
+  });
+  const msg = api.buildWelcomeMessage(new Date(2026, 11, 27, 9, 0));
+  assert.match(msg.text, /precisa da sua atenção agora: \*\*Risco de Fluxo de Caixa/);
 });
 
 test('chips úteis vêm primeiro', () => {

@@ -223,6 +223,39 @@
     }
   }
 
+  // A saudação traduz o insight para linguagem de Casa: orçamento acima do
+  // teto é um convite para revisar teto/lançamentos, não um alarme. Título
+  // bruto do Radar ("Alerta Crítico de Ritmo…") e percentual gritante
+  // (ex.: 1319% de um teto irreal) nunca aparecem aqui. Só risco real de
+  // caixa mantém o tom direto, com os valores que importam.
+  function welcomeAttentionText(insight) {
+    if (!insight) return '';
+    if (insight.type === 'burn_rate') {
+      const category = String(insight.category || '').trim()
+        || String(insight.title || '').split(':').slice(1).join(':')
+          .replace(/\s+(estourou o teto|acelerado.*)$/i, '').trim()
+        || 'uma categoria';
+      const metrics = insight.metrics || {};
+      const burnPct = Number(metrics.burnPct)
+        || (Number(metrics.ceiling) > 0
+          ? (Number(metrics.spentTotal || metrics.spent) / Number(metrics.ceiling)) * 100
+          : NaN);
+      const situation = Number.isFinite(burnPct) && burnPct >= 150
+        ? 'passou bastante do teto definido'
+        : Number.isFinite(burnPct) && burnPct >= 100
+          ? 'passou do teto definido'
+          : insight.severity === 'danger'
+            ? 'passou do teto definido'
+            : 'está perto do teto definido';
+      return `Um ponto para olhar com calma: o orçamento de **${category}** ${situation}. `
+        + 'Vale revisar se o teto ainda faz sentido ou se algum lançamento entrou na categoria errada.';
+    }
+    if (insight.type === 'cash_flow_risk' && insight.severity === 'danger') {
+      return `Um ponto que precisa da sua atenção agora: **${insight.title}**. ${insight.message}`;
+    }
+    return `O ponto que merece sua atenção agora: **${insight.title}**. ${insight.message}`;
+  }
+
   function buildWelcomeMessage(now = new Date()) {
     const first = getFirstName();
     const summary = welcomeCasaSummary(now);
@@ -242,7 +275,7 @@
     }
 
     if (attention.strong) {
-      lines.push(`O ponto que merece sua atenção agora: **${attention.strong.title}**. ${attention.strong.message}`);
+      lines.push(welcomeAttentionText(attention.strong));
     } else if (attention.action > 0 || attention.organization > 0) {
       const parts = [];
       if (attention.action > 0) parts.push(`${attention.action} ${attention.action === 1 ? 'item pede' : 'itens pedem'} ação`);
