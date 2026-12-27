@@ -5,6 +5,7 @@
 
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { lookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
 
 export const SERVER_OWNED_STORE_FIELDS = Object.freeze([
   'subscription',
@@ -218,6 +219,58 @@ export async function assertPublicHttpsUrlResolvesPublic(value, lookupFn = looku
     return { ok: false, error: 'Não foi possível validar o domínio do endpoint.' };
   }
   return checked;
+}
+
+function defaultPinnedTransport({ ip, hostname, port, path, method, headers, body }) {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest({
+      hostname: ip, port, path, method,
+      headers: { ...headers, Host: port && port !== 443 ? `${hostname}:${port}` : hostname },
+      servername: hostname, timeout: 15000,
+    }, (resp) => {
+      const chunks = [];
+      resp.on('data', (c) => chunks.push(c));
+      resp.on('end', () => resolve({ status: resp.statusCode || 0, headers: resp.headers || {}, bodyText: Buffer.concat(chunks).toString('utf8') }));
+    });
+    req.on('timeout', () => req.destroy(new Error('Tempo limite do endpoint externo excedido')));
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+/**
+ * Fetch HTTPS com IP pinado (anti DNS-rebinding/TOCTOU): resolve o host,
+ * recusa se QUALQUER endereço for privado/reservado e conecta diretamente
+ * no IP público validado (SNI/Host = hostname original). Redirect NÃO é
+ * seguido: 3xx volta como resposta para o chamador decidir (e recusar).
+ */
+export async function fetchPublicHttpsPinned(value, { method = 'GET', headers = {}, body = null, lookupFn = lookup, transportFn = defaultPinnedTransport } = {}) {
+  const checked = validatePublicHttpsUrl(value);
+  if (!checked.ok) return { ok: false, status: 0, error: checked.error, json: async () => ({}), text: async () => '' };
+  let url;
+  try { url = new URL(checked.url); } catch { return { ok: false, status: 0, error: 'URL inválida.', json: async () => ({}), text: async () => '' }; }
+  let rows;
+  try { rows = await lookupFn(checked.hostname, { all: true, verbatim: true }); } catch {
+    return { ok: false, status: 0, error: 'Não foi possível validar o domínio do endpoint.', json: async () => ({}), text: async () => '' };
+  }
+  const addresses = (Array.isArray(rows) ? rows : [rows]).map((r) => r?.address).filter(Boolean);
+  if (!addresses.length || addresses.some((ip) => isPrivateOrReservedIp(ip))) {
+    return { ok: false, status: 0, error: 'O domínio do endpoint resolve para endereço privado/reservado.', json: async () => ({}), text: async () => '' };
+  }
+  const ip = addresses[0];
+  const port = url.port ? Number(url.port) : 443;
+  const path = `${url.pathname || '/'}${url.search || ''}`;
+  const out = await transportFn({ ip, hostname: checked.hostname, port, path, method, headers, body });
+  const bodyText = String(out?.bodyText ?? '');
+  return {
+    ok: Number(out?.status) >= 200 && Number(out?.status) < 300,
+    status: Number(out?.status) || 0,
+    headers: out?.headers || {},
+    pinnedIp: ip,
+    text: async () => bodyText,
+    json: async () => JSON.parse(bodyText),
+  };
 }
 
 export const SERVER_ONLY_PLAN_ACTIONS = new Set([

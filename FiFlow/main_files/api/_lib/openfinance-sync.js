@@ -791,7 +791,9 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
           } else {
             // Fase 3: só transação NOVA ganha flow_nature/tags/
             // proveniência na ingestão — histórico não é reclassificado.
-            const enrichedTx = enrichNewTransactionFase3(normTx);
+            const enrichedTx = enrichNewTransactionFase3(normTx, {
+              historyAmountsCents: (currentStore.transactions || []).map((t) => Math.round(Math.abs(Number(t.amount) || 0) * 100))
+            });
             const newIdx = currentStore.transactions.length;
             currentStore.transactions.push(enrichedTx);
             for (const k of lookupKeys) storeTxByKey.set(k, newIdx);

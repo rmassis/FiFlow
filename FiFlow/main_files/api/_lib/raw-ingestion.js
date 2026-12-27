@@ -139,7 +139,15 @@ export function markPossibleDuplicatesForNew(newTxs, allTxs) {
  * A natureza é derivada da direção canônica do DTO (não do sinal cru:
  * compra de cartão é + na convenção FiFlow, mas é despesa operacional).
  */
-export function enrichNewTransactionFase3(tx) {
+/** P99 (centavos) de uma amostra de valores absolutos; null sem amostra mínima. */
+export function p99ThresholdCents(amountsCents, minSample = 50) {
+  const vals = (Array.isArray(amountsCents) ? amountsCents : [])
+    .map((v) => Math.abs(Math.trunc(Number(v) || 0))).filter((v) => v > 0).sort((a, b) => a - b);
+  if (vals.length < minSample) return null;
+  return vals[Math.min(vals.length - 1, Math.ceil(0.99 * vals.length) - 1)];
+}
+
+export function enrichNewTransactionFase3(tx, opts = {}) {
   if (!tx || typeof tx !== 'object') return tx;
   const abs = Math.abs(Number(tx.amount) || 0);
   const natureInput = {
@@ -148,7 +156,13 @@ export function enrichNewTransactionFase3(tx) {
     isCardBillPayment: tx.direction === 'bill_payment' || tx.cat === 'Pagamento de Fatura',
   };
   const nature = flowNatureOf(natureInput);
-  const tags = contextTagsOf(tx, nature);
+  // P99 sobre o histórico do próprio usuário (opts.historyAmountsCents):
+  // marca anomalia como tag/campo de alerta SEM trocar flowNature.
+  const absCents = Math.round(Math.abs(Number(tx.amount) || 0) * 100);
+  const p99 = opts.p99ThresholdCents != null ? opts.p99ThresholdCents
+    : p99ThresholdCents(opts.historyAmountsCents);
+  const anomalyP99 = p99 != null && absCents >= p99;
+  const tags = contextTagsOf(tx, nature, { anomaly: anomalyP99 ? 'p99' : null });
   if (tx.possibleDuplicate && !tags.includes('possible_duplicate')) tags.push('possible_duplicate');
   const merchant = normalizeMerchant(tx.description || '');
 
@@ -170,6 +184,7 @@ export function enrichNewTransactionFase3(tx) {
 
   return {
     ...tx,
+    ...(anomalyP99 ? { anomalyP99: true, anomalyThresholdCents: p99 } : {}),
     flowNature: nature,
     contextTags: tags,
     merchantNorm: merchant.merchant_norm || null,

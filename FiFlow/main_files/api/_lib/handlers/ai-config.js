@@ -9,7 +9,7 @@ import {
   hydrateStoreEntitlementsFromDb,
   recordUsageIncrement
 } from '..//plans-entitlements.js';
-import { assertPublicHttpsUrlResolvesPublic } from '..//security-gate0.js';
+import { assertPublicHttpsUrlResolvesPublic, fetchPublicHttpsPinned } from '..//security-gate0.js';
 
 const PROVIDER_ENDPOINTS = {
   openai: 'https://api.openai.com/v1/chat/completions',
@@ -100,8 +100,8 @@ export default async function handler(req, res) {
         const mcpUrl = checkedMcpUrl.url;
         const mcpEndpoint = mcpUrl.endsWith('/chat') || mcpUrl.endsWith('/mcp') ? mcpUrl : `${mcpUrl}/chat`;
 
-        const mcpRes = await fetch(mcpEndpoint, {
-          method: 'POST', redirect: 'error',
+        const mcpRes = await fetchPublicHttpsPinned(mcpEndpoint, {
+          method: 'POST',
           headers: mcpHeaders,
           body: JSON.stringify({
             provider: aiEngineCfg?.provider || 'openai',

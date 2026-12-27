@@ -33,7 +33,7 @@ import {
 } from '..//copilot-context.js';
 import { persistFullUserDataToSupabase } from '..//db-persistence.js';
 import { processAiCategorizationQueue, buildShadowPreview } from '..//ai-categorization.js';
-import { assertPublicHttpsUrlResolvesPublic, validateByokBaseUrl } from '..//security-gate0.js';
+import { assertPublicHttpsUrlResolvesPublic, fetchPublicHttpsPinned, validateByokBaseUrl } from '..//security-gate0.js';
 import { decryptByokKey } from '..//byok-crypto.js';
 
 const PROVIDER_ENDPOINTS = {
@@ -1595,6 +1595,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     const resolved = await assertPublicHttpsUrlResolvesPublic(checked.url);
     if (!resolved.ok) return null;
     endpoint = `${resolved.url}/v1/chat/completions`;
+    var ollamaPinnedEndpoint = endpoint;
   }
   const messages = [{ role: 'system', content: systemPrompt }];
   (Array.isArray(history) ? history.slice(-6) : []).forEach((m) => {
@@ -1619,9 +1620,15 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     // 'none' (log produção 27/12/2026: HTTP 400 invalid_request_error
     // param=reasoning_effort, caindo para o motor nativo).
     if (provider === 'openai' && /^gpt-6/i.test(String(model || ''))) payload.reasoning_effort = 'none';
-    let data = await fetchLlmJsonWithDeadline(endpoint, {
-      method: 'POST', headers: reqHeaders, body: JSON.stringify(payload)
-    }, llmDeadlineMs);
+    let data = typeof ollamaPinnedEndpoint !== 'undefined' && ollamaPinnedEndpoint
+      ? await (async () => {
+          const r = await fetchPublicHttpsPinned(ollamaPinnedEndpoint, { method: 'POST', headers: reqHeaders, body: JSON.stringify(payload) });
+          if (!r.ok) return { __providerError: true, status: r.status || 0, code: '', param: '' };
+          return r.json().catch(() => null);
+        })()
+      : await fetchLlmJsonWithDeadline(endpoint, {
+          method: 'POST', headers: reqHeaders, body: JSON.stringify(payload)
+        }, llmDeadlineMs);
     // HTTP 400 por parâmetro: ajusta só o parâmetro nomeado e retenta
     // (temperature removido; reasoning_effort='none'), sem trocar chave/modelo.
     for (let attempt = 0; attempt < 2 && data?.__providerError && data.status === 400 && provider === 'openai'; attempt++) {

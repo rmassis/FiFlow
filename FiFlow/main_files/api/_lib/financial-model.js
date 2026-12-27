@@ -142,7 +142,7 @@ export function flowNatureOf(tx, opts = {}) {
 }
 
 /** Tags de contexto independentes de categoria e natureza. */
-export function contextTagsOf(tx, nature) {
+export function contextTagsOf(tx, nature, opts = {}) {
   const tags = [];
   const norm = normalizeMerchant(tx.description || tx.desc || '');
   if (norm.installment) tags.push('installment');
@@ -150,6 +150,9 @@ export function contextTagsOf(tx, nature) {
   if (tx.possible_duplicate) tags.push('possible_duplicate');
   if (nature === 'EXTRAORDINARY_EVENT') tags.push('outlier');
   if (nature === 'REFUND_CHARGEBACK') tags.push('reimbursable');
+  // Anomalia P99 é TAG de contexto, nunca natureza: um valor alto continua
+  // operacional/estrutural conforme a evidência — só ganha o alerta.
+  if (opts.anomaly === 'p99' || tx.anomalyP99) { tags.push('outlier'); tags.push('anomaly_p99'); }
   return tags;
 }
 
