@@ -1743,7 +1743,7 @@ export default async function handler(req, res) {
                 ? radarContext.settings
                 : undefined
             });
-            return respond({ reply: read.reply, copilotData: read.data || null });
+            return respond({ reply: read.reply, copilotData: read.data || null, interactiveActions: Array.isArray(read.interactiveActions) ? read.interactiveActions : [] });
           }
           const rawAgentStore = await getUserStore(user.id, true);
           if (!rawAgentStore || typeof rawAgentStore !== 'object') {
