@@ -36,9 +36,9 @@
                     <span data-fiflow-filter-count="true" class="fiflow-filter-count-badge" hidden>0</span>
                   </button>
                   <div class="hidden items-center space-x-5 xl:flex">
-                  <button type="button" id="privacy-toggle" aria-label="Ocultar valores" aria-pressed="false"
+                  <button type="button" id="privacy-toggle" data-fiflow-privacy-toggle="true" aria-label="Ocultar valores" aria-pressed="false"
                     title="Ocultar valores"
-                    class="relative flex h-[52px] w-[52px] items-center justify-center rounded-[12px] border border-success-300 dark:border-darkblack-400">
+                    class="fiflow-privacy-toggle relative flex h-[52px] w-[52px] items-center justify-center rounded-[12px] border border-success-300 dark:border-darkblack-400">
                     <span class="fiflow-eye-visible">
                       <svg class="stroke-bgray-900 dark:stroke-bgray-50" width="24" height="24" viewBox="0 0 24 24"
                         fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -58,8 +58,8 @@
                       </svg>
                     </span>
                   </button>
-                  <button type="button" id="theme-toggle" aria-label="Alternar tema claro e escuro" title="Alternar tema"
-                    class="relative flex h-[52px] w-[52px] items-center justify-center rounded-[12px] border border-success-300 dark:border-darkblack-400">
+                  <button type="button" id="theme-toggle" data-fiflow-theme-toggle="true" aria-label="Alternar tema claro e escuro" aria-pressed="false" title="Alternar tema"
+                    class="fiflow-theme-toggle relative flex h-[52px] w-[52px] items-center justify-center rounded-[12px] border border-success-300 dark:border-darkblack-400">
                     <span class="block dark:hidden">
                       <svg class="stroke-bgray-900" width="24" height="24" viewBox="0 0 24 24" fill="none"
                         xmlns="http://www.w3.org/2000/svg">
@@ -330,7 +330,7 @@
         </header>
         <header class="mobile-wrapper fixed z-20 block w-full md:hidden" style="padding-top: env(safe-area-inset-top, 0px);">
           <div class="flex h-[72px] w-full items-center justify-between bg-white px-3 dark:bg-darkblack-600 sm:px-5">
-            <div class="flex h-full items-center space-x-2.5">
+            <div class="flex h-full items-center space-x-2">
               <button type="button" aria-label="Alternar menu lateral"
                 class="drawer-btn flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-bgray-200 bg-bgray-50 text-bgray-700 transition hover:bg-bgray-100 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -359,8 +359,43 @@
                 <svg class="shrink-0" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon>
                 </svg>
-                <span>Filtros</span>
+                <span class="fiflow-header-filter-label">Filtros</span>
                 <span data-fiflow-filter-count="true" class="fiflow-filter-count-badge" hidden>0</span>
+              </button>
+              <button type="button" id="privacy-toggle-mobile" data-fiflow-privacy-toggle="true"
+                aria-label="Ocultar valores" aria-pressed="false" title="Ocultar valores"
+                class="fiflow-privacy-toggle fiflow-header-mobile-action relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] border border-success-300 bg-white transition hover:bg-bgray-50 dark:border-darkblack-400 dark:bg-darkblack-500 dark:hover:bg-darkblack-400">
+                <span class="fiflow-eye-visible">
+                  <svg class="stroke-bgray-900 dark:stroke-bgray-50" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M2.45825 12C3.73253 7.94288 7.52281 5 12.0004 5C16.4781 5 20.2684 7.94291 21.5426 12C20.2684 16.0571 16.4781 19 12.0005 19C7.52281 19 3.73251 16.0571 2.45825 12Z" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    <circle cx="12" cy="12" r="3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="fiflow-eye-hidden">
+                  <svg class="stroke-bgray-900 dark:stroke-bgray-50" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M3 3L21 21M10.584 10.587C10.2087 10.962 9.99775 11.4708 9.99756 12.0013C9.99737 12.5319 10.2079 13.0408 10.583 13.416C10.958 13.7913 11.4668 14.0022 11.9973 14.0024C12.5279 14.0026 13.0368 13.7921 13.412 13.417M9.363 5.365C10.2204 5.11972 11.1082 4.99684 12 5C16.478 5 20.268 7.943 21.542 12C21.1476 13.2557 20.4919 14.4143 19.622 15.394M17.357 17.358C15.8055 18.4145 13.9547 18.9999 12 19C7.522 19 3.732 16.057 2.458 12C3.31065 9.28695 5.19773 7.0439 7.641 5.792" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </span>
+              </button>
+              <button type="button" id="theme-toggle-mobile" data-fiflow-theme-toggle="true"
+                aria-label="Alternar tema claro e escuro" aria-pressed="false" title="Alternar tema"
+                class="fiflow-theme-toggle fiflow-header-mobile-action relative flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] border border-success-300 bg-white transition hover:bg-bgray-50 dark:border-darkblack-400 dark:bg-darkblack-500 dark:hover:bg-darkblack-400">
+                <span class="block dark:hidden">
+                  <svg class="stroke-bgray-900" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <path d="M18.3284 14.8687C13.249 14.8687 9.13135 10.751 9.13135 5.67163C9.13135 4.74246 9.26914 3.84548 9.5254 3C5.74897 4.14461 3 7.65276 3 11.803C3 16.8824 7.11765 21 12.197 21C16.3472 21 19.8554 18.251 21 14.4746C20.1545 14.7309 19.2575 14.8687 18.3284 14.8687Z" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
+                </span>
+                <span class="hidden dark:block">
+                  <svg class="stroke-bgray-900 dark:stroke-bgray-50" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                    <circle cx="12" cy="12" r="5" stroke-width="1.5" />
+                    <path d="M12 2V4" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="M12 20V22" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="M20.6602 7L18.9281 8" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="M5.07178 16L3.33973 17" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="M3.33984 7L5.07189 8" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="M18.9282 16L20.6603 17" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                </span>
               </button>
               <div onclick="profileAction()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();profileAction();}" role="button" tabindex="0" aria-label="Menu da conta" class="flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center space-x-0 lg:space-x-3">
                 <div class="h-[44px] w-[44px] overflow-hidden rounded-xl border border-bgray-300">
@@ -386,14 +421,14 @@
                 <div style="
                       filter: drop-shadow(12px 12px 40px rgba(0, 0, 0, 0.08));
                     "
-                  class="profile-box absolute right-0 top-[81px] hidden w-[300px] overflow-hidden rounded-lg bg-white">
+                  class="profile-box absolute right-0 top-[81px] hidden w-[300px] overflow-hidden rounded-lg bg-white dark:bg-darkblack-600">
                   <div class="relative w-full px-3 py-2">
                     <div>
                       <ul>
                         <li class="w-full">
                           <a href="settings.html">
                             <div
-                              class="flex items-center space-x-[18px] rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900">
+                              class="flex items-center space-x-[18px] rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900 dark:text-bgray-50 dark:hover:bg-darkblack-500">
                               <div class="w-[20px]">
                                 <span>
                                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none"
@@ -414,8 +449,25 @@
                                 </span>
                               </div>
                               <div class="flex-1">
-                                <span class="text-sm font-semibold">Meu Perfil</span>
+                                <span class="text-sm font-semibold text-bgray-900 dark:text-white">Meu Perfil</span>
                               </div>
+                            </div>
+                          </a>
+                        </li>
+                        <li class="w-full">
+                          <a href="notifications.html">
+                            <div class="flex items-center space-x-[18px] rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900 dark:text-bgray-50 dark:hover:bg-darkblack-500">
+                              <div class="w-[20px]">
+                                <span>
+                                  <svg class="fill-bgray-900 dark:fill-white" width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                                    <path d="M12 22C13.1 22 14 21.1 14 20H10C10 21.1 10.9 22 12 22ZM18 16V11C18 7.93 16.36 5.36 13.5 4.64V4C13.5 3.17 12.83 2.5 12 2.5S10.5 3.17 10.5 4V4.64C7.64 5.36 6 7.93 6 11V16L4 18V19H20V18L18 16Z" />
+                                  </svg>
+                                </span>
+                              </div>
+                              <div class="flex-1">
+                                <span class="text-sm font-semibold text-bgray-900 dark:text-white">Notificações</span>
+                              </div>
+                              <span data-fiflow-noti-count="true" class="fiflow-noti-count-badge" hidden>0</span>
                             </div>
                           </a>
                         </li>
@@ -445,21 +497,21 @@
                       <ul>
                         <li class="w-full">
                           <a href="settings.html">
-                            <div class="rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900">
+                            <div class="rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900 dark:text-bgray-50 dark:hover:bg-darkblack-500">
                               <span class="text-sm font-semibold">Configurações</span>
                             </div>
                           </a>
                         </li>
                         <li class="w-full">
                           <a href="integrations.html">
-                            <div class="rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900">
+                            <div class="rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900 dark:text-bgray-50 dark:hover:bg-darkblack-500">
                               <span class="text-sm font-semibold">Open Finance</span>
                             </div>
                           </a>
                         </li>
                         <li class="w-full">
                           <button type="button" data-fiflow-open-plans="plan" class="w-full text-left">
-                            <div class="flex items-center justify-between rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900">
+                            <div class="flex items-center justify-between rounded-lg p-[14px] text-bgray-600 hover:bg-bgray-100 hover:text-bgray-900 dark:text-bgray-50 dark:hover:bg-darkblack-500">
                               <span class="text-sm font-semibold">Plano &amp; Indique e Ganhe</span>
                               <span data-fiflow-plan-badge class="rounded-full bg-success-50 px-2 py-0.5 text-[10px] font-bold text-success-400">Pro</span>
                             </div>

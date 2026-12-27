@@ -688,7 +688,7 @@ button.fc-button.fc-button-primary.fc-prev-button {
   }
 }
 
-@media (max-width: 380px) {
+@media (max-width: 479px) {
   .mobile-wrapper .fiflow-brand-tagline {
     display: none;
   }
@@ -2443,48 +2443,48 @@ body {
 }
 
 /* ==========================================================================
-   FiFlow V2 — Botão de Privacidade (#privacy-toggle)
+   FiFlow V2 — Botões de Privacidade (.fiflow-privacy-toggle, desktop e mobile)
    ========================================================================== */
-#privacy-toggle {
+.fiflow-privacy-toggle {
   transition: background-color 0.2s ease, border-color 0.2s ease;
 }
 
-#privacy-toggle:hover {
+.fiflow-privacy-toggle:hover {
   background-color: rgba(34, 197, 94, 0.06);
 }
 
-.dark #privacy-toggle:hover {
+.dark .fiflow-privacy-toggle:hover {
   background-color: rgba(255, 255, 255, 0.05);
 }
 
-#privacy-toggle .fiflow-eye-visible {
+.fiflow-privacy-toggle .fiflow-eye-visible {
   display: block;
 }
 
-#privacy-toggle .fiflow-eye-hidden {
+.fiflow-privacy-toggle .fiflow-eye-hidden {
   display: none;
 }
 
-html.fiflow-privacy-hidden #privacy-toggle {
+html.fiflow-privacy-hidden .fiflow-privacy-toggle {
   background-color: rgba(34, 197, 94, 0.08);
   border-color: #22C55E;
 }
 
-html.fiflow-privacy-hidden.dark #privacy-toggle,
-.dark html.fiflow-privacy-hidden #privacy-toggle {
+html.fiflow-privacy-hidden.dark .fiflow-privacy-toggle,
+.dark html.fiflow-privacy-hidden .fiflow-privacy-toggle {
   background-color: rgba(34, 197, 94, 0.14);
   border-color: #22C55E;
 }
 
-html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-visible {
+html.fiflow-privacy-hidden .fiflow-privacy-toggle .fiflow-eye-visible {
   display: none;
 }
 
-html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden {
+html.fiflow-privacy-hidden .fiflow-privacy-toggle .fiflow-eye-hidden {
   display: block;
 }
 
-html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden svg {
+html.fiflow-privacy-hidden .fiflow-privacy-toggle .fiflow-eye-hidden svg {
   stroke: #22C55E;
 }
 
@@ -4225,7 +4225,7 @@ html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden svg {
   animation-delay: 0.3s;
 }
 
-/* Privacidade global (#privacy-toggle) também oculta cifras dentro do chat IA */
+/* Privacidade global (.fiflow-privacy-toggle) também oculta cifras dentro do chat IA */
 .fiflow-privacy-hidden .fiflow-ai-money {
   filter: blur(5px);
   user-select: none;
@@ -5000,7 +5000,32 @@ html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden svg {
 .fiflow-header-mobile-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 4px;
+}
+
+.fiflow-header-mobile-action {
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+/* Badge de não lidas no item Notificações do menu do avatar (mobile) */
+.fiflow-noti-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 9999px;
+  background-color: #22C55E;
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.fiflow-noti-count-badge[hidden] {
+  display: none !important;
 }
 
 .fiflow-header-filter-trigger {
@@ -5028,22 +5053,24 @@ html.fiflow-privacy-hidden #privacy-toggle .fiflow-eye-hidden svg {
   color: #4ADE80 !important;
 }
 
+/* Mobile: Filtros vira só ícone (44px) para caber ocultar valores + tema
+   na mesma barra sem overflow em 360px; o rótulo segue no aria-label. */
 .fiflow-header-filter-trigger--mobile {
+  width: 44px;
   height: 44px;
-  padding: 0 12px;
-  gap: 6px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
 }
 
-@media (max-width: 399px) {
-  .fiflow-header-mobile-actions {
-    gap: 8px;
-  }
+.fiflow-header-filter-trigger--mobile .fiflow-header-filter-label {
+  display: none;
+}
 
-  .fiflow-header-filter-trigger--mobile {
-    height: 40px;
-    padding: 0 10px;
-    font-size: 11px;
-  }
+.fiflow-header-filter-trigger--mobile .fiflow-filter-count-badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
 }
 
 .fiflow-filter-count-badge {

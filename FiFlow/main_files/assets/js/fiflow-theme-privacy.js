@@ -44,11 +44,12 @@
   }
 
   function syncThemeButtonState(dark) {
-    var btn = document.getElementById('theme-toggle');
-    if (!btn) return;
     var label = dark ? 'Ativar tema claro' : 'Ativar tema escuro';
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
+    document.querySelectorAll('[data-fiflow-theme-toggle]').forEach(function (btn) {
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+      btn.setAttribute('aria-pressed', dark ? 'true' : 'false');
+    });
   }
 
   function applyTheme(dark) {
@@ -87,12 +88,12 @@
   }
 
   function syncButtonState(hidden) {
-    var btn = document.getElementById('privacy-toggle');
-    if (!btn) return;
     var label = hidden ? 'Mostrar valores' : 'Ocultar valores';
-    btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
-    btn.setAttribute('aria-label', label);
-    btn.setAttribute('title', label);
+    document.querySelectorAll('[data-fiflow-privacy-toggle]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+      btn.setAttribute('aria-label', label);
+      btn.setAttribute('title', label);
+    });
   }
 
   function applyPrivacyClass(hidden) {
@@ -288,16 +289,18 @@
   function bindControls() {
     syncThemeButtonState(isDarkTheme());
     syncButtonState(isHidden());
-    var themeBtn = document.getElementById('theme-toggle');
-    if (themeBtn && !themeBtn.__fiflowThemeBound) {
-      themeBtn.__fiflowThemeBound = true;
-      themeBtn.addEventListener('click', toggleTheme);
-    }
-    var privacyBtn = document.getElementById('privacy-toggle');
-    if (privacyBtn && !privacyBtn.__fiflowPrivacyBound) {
-      privacyBtn.__fiflowPrivacyBound = true;
-      privacyBtn.addEventListener('click', togglePrivacy);
-    }
+    document.querySelectorAll('[data-fiflow-theme-toggle]').forEach(function (themeBtn) {
+      if (!themeBtn.__fiflowThemeBound) {
+        themeBtn.__fiflowThemeBound = true;
+        themeBtn.addEventListener('click', toggleTheme);
+      }
+    });
+    document.querySelectorAll('[data-fiflow-privacy-toggle]').forEach(function (privacyBtn) {
+      if (!privacyBtn.__fiflowPrivacyBound) {
+        privacyBtn.__fiflowPrivacyBound = true;
+        privacyBtn.addEventListener('click', togglePrivacy);
+      }
+    });
     applyMoneyMasks(document.body);
     startMoneyObserver();
   }
