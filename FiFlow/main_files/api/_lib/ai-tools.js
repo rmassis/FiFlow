@@ -937,6 +937,12 @@ const WRITE_TOOLS_REQUIRE_CONFIRMATION = new Set([
   'set_category_budget', 'manage_financial_goal', 'create_manual_transaction'
 ]);
 
+// Categorias/percentuais do Copiloto usam só efetivados, mesma base do
+// Painel/resumo. Antes analyze/forecast somavam previstos do mês:
+// Outros dez/2026 virava R$ 6.325,31/54,11% sobre R$ 11.689,26,
+// enquanto saídas efetivadas eram R$ 8.122,10 e Outros R$ 2.950,96.
+const isRealizedTx = (tx) => tx && tx.status !== 'previsto';
+
 export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = null) {
   if (!user || !user.id) {
     throw new Error('Sessão inválida ou expirada');
@@ -1039,7 +1045,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
       let totalExpense = 0;
 
       for (const tx of ctx.transactions) {
-        if (tx.flowType !== 'expense' || !periodSet.has(tx.period)) continue;
+        if (!isRealizedTx(tx) || tx.flowType !== 'expense' || !periodSet.has(tx.period)) continue;
         const cat = tx.cat || 'Outros';
         if (!catTotals.has(cat)) {
           catTotals.set(cat, { category: cat, amount: 0, count: 0 });
@@ -1058,7 +1064,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
         if (idx > 0) {
           prevPeriod = ctx.historicalPeriods[idx - 1];
           for (const tx of ctx.transactions) {
-            if (tx.flowType !== 'expense' || tx.period !== prevPeriod) continue;
+            if (!isRealizedTx(tx) || tx.flowType !== 'expense' || tx.period !== prevPeriod) continue;
             const cat = tx.cat || 'Outros';
             prevCatMap.set(cat, (prevCatMap.get(cat) || 0) + tx.flowValue);
           }
@@ -1101,6 +1107,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
       const limit = Math.max(1, Math.min(200, Number(safeArgs.limit) || 12));
 
       const matches = ctx.transactions.filter((tx) => {
+        if (!isRealizedTx(tx)) return false;
         if (q) {
           const hay = normalizeText(`${tx.description} ${tx.cat} ${tx.bankName} ${tx.operationType || ''}`);
           if (!hay.includes(q)) return false;
@@ -1154,7 +1161,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
       const installments = new Map();
 
       for (const tx of ctx.transactions) {
-        if (tx.flowType !== 'expense') continue;
+        if (!isRealizedTx(tx) || tx.flowType !== 'expense') continue;
         const parcelaMatch = String(tx.description || '').match(/\(Parcela\s*(\d+)\s*de\s*(\d+)\)/i);
         const root = buildMerchantRoot(tx.description);
         if (!root) continue;
@@ -1262,7 +1269,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
       let outrosCur = 0;
       const curExpenseByCat = new Map();
       for (const tx of ctx.transactions) {
-        if (tx.flowType !== 'expense' || tx.period !== ctx.currentPeriod) continue;
+        if (!isRealizedTx(tx) || tx.flowType !== 'expense' || tx.period !== ctx.currentPeriod) continue;
         const cat = tx.cat || 'Outros';
         curExpenseByCat.set(cat, (curExpenseByCat.get(cat) || 0) + tx.flowValue);
         if (cat === 'Outros') outrosCur += tx.flowValue;
@@ -1360,7 +1367,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
     case 'list_budgets_and_goals': {
       const curSpentByCat = new Map();
       for (const tx of ctx.transactions) {
-        if (tx.flowType === 'expense' && tx.period === ctx.currentPeriod) {
+        if (isRealizedTx(tx) && tx.flowType === 'expense' && tx.period === ctx.currentPeriod) {
           curSpentByCat.set(tx.cat, (curSpentByCat.get(tx.cat) || 0) + tx.flowValue);
         }
       }
@@ -1552,7 +1559,7 @@ export async function executeUserScopedTool(user, toolName, args = {}, reqJwt = 
 
       const spentCurrentMonth = round2(
         ctx.transactions
-          .filter((t) => t.flowType === 'expense' && t.period === ctx.currentPeriod && t.cat === targetCategory)
+          .filter((t) => isRealizedTx(t) && t.flowType === 'expense' && t.period === ctx.currentPeriod && t.cat === targetCategory)
           .reduce((s, t) => s + t.flowValue, 0)
       );
 

@@ -71,7 +71,12 @@ async function fetchLlmJsonWithDeadline(url, options, deadlineMs) {
   const timer = setTimeout(() => controller.abort(), remainingMs);
   try {
     const resp = await fetch(url, { ...options, signal: controller.signal });
-    if (!resp.ok) { console.warn('[FiFlow Copiloto IA] provedor respondeu HTTP', resp.status); return null; }
+    if (!resp.ok) {
+      let code = ''; let param = '';
+      try { const e = (await resp.json())?.error || {}; code = String(e.code || e.type || '').slice(0, 80); param = String(e.param || '').slice(0, 80); } catch { }
+      console.warn('[FiFlow Copiloto IA] provedor respondeu HTTP', resp.status, code, param);
+      return { __providerError: true, status: resp.status, code, param };
+    }
     return await resp.json();
   } catch (err) {
     if (err && err.name === 'AbortError') {
@@ -1487,7 +1492,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
           tools
         })
       }, llmDeadlineMs);
-      if (!data) return null;
+      if (!data || data.__providerError) return null;
       const parts = data.candidates?.[0]?.content?.parts || [];
       const fnCalls = parts.filter((p) => p.functionCall);
       if (fnCalls.length === 0) {
@@ -1540,7 +1545,7 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
           tools
         })
       }, llmDeadlineMs);
-      if (!data) return null;
+      if (!data || data.__providerError) return null;
       const blocks = Array.isArray(data.content) ? data.content : [];
       const toolUses = blocks.filter((b) => b.type === 'tool_use');
       if (toolUses.length === 0) {
@@ -1587,18 +1592,19 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
   for (let round = 0; round < 4; round++) {
     const reqHeaders = { 'Content-Type': 'application/json' };
     if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
-    const data = await fetchLlmJsonWithDeadline(endpoint, {
-      method: 'POST',
-      headers: reqHeaders,
-      body: JSON.stringify({
-        model,
-        messages,
-        tools,
-        tool_choice: 'auto',
-        temperature: 0.3
-      })
+    const payload = { model, messages, tools, tool_choice: 'auto', temperature: 0.3 };
+    let data = await fetchLlmJsonWithDeadline(endpoint, {
+      method: 'POST', headers: reqHeaders, body: JSON.stringify(payload)
     }, llmDeadlineMs);
-    if (!data) return null;
+    // Modelos novos (GPT-6 Luna) podem rejeitar temperature com HTTP 400;
+    // uma retentativa sem o parâmetro, sem trocar chave/modelo.
+    if (data?.__providerError && data.status === 400 && provider === 'openai') {
+      delete payload.temperature;
+      data = await fetchLlmJsonWithDeadline(endpoint, {
+        method: 'POST', headers: reqHeaders, body: JSON.stringify(payload)
+      }, llmDeadlineMs);
+    }
+    if (!data || data.__providerError) return null;
     const msg = data.choices?.[0]?.message;
     if (!msg) return null;
 

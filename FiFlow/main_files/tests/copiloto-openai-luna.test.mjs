@@ -14,6 +14,7 @@ process.env.AI_PROVIDER = 'openai';
 let llmCalls = 0;
 let llmModel = null;
 let llmFails = false;
+let llm400Once = false; let llmPayloads = [];
 const store = {
   accounts: [{ id: 'acc1', name: 'Conta', type: 'checking', initialBalance: 1000 }],
   transactions: [{ id: 't1', accountId: 'acc1', date: '2026-12-10', period: '2026-12', description: 'SALARIO', cat: 'Salário', amount: 5000, status: 'efetivado' }],
@@ -27,7 +28,8 @@ global.fetch = async (url, opts = {}) => {
   if (u.includes('/auth/v1/user')) return jsonRes({ id: 'user-1', email: 't@t.com', user_metadata: { full_name: 'Teste Silva' } });
   if (u.includes('api.openai.com')) {
     llmCalls += 1;
-    llmModel = JSON.parse(opts.body).model;
+    const payload=JSON.parse(opts.body); llmModel=payload.model; llmPayloads.push(payload);
+    if (llm400Once) { llm400Once=false; return jsonRes({error:{code:'unsupported_parameter',param:'temperature'}},false,400); }
     if (llmFails) return jsonRes({ error: { message: 'sintético' } }, false, 401);
     return jsonRes({ choices: [{ message: { content: 'Análise do Luna sobre sua base.' } }] });
   }
@@ -87,4 +89,14 @@ test('provedor falhando cai para o motor nativo, sem erro ao usuário', async ()
   assert.equal(calls.payload.engineMode, 'native-agent');
   assert.ok(calls.payload.reply.length > 0);
   llmFails = false;
+});
+
+test('HTTP 400 temperature: retenta sem parâmetro e usa Luna', async () => {
+  llmCalls=0; llmPayloads=[]; llm400Once=true; llmFails=false;
+  const {res,calls}=mockRes();
+  await handler(req('O que você acha do meu padrão de vida?'),res);
+  assert.equal(llmCalls,2);
+  assert.equal(llmPayloads[0].temperature,0.3);
+  assert.equal('temperature' in llmPayloads[1],false);
+  assert.equal(calls.payload.activeModel,'cloud:gpt-6-luna');
 });
