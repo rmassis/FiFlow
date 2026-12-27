@@ -1286,6 +1286,7 @@
           state.store = cached.store;
           state.analytics = computeAnalytics(cached.store);
         }
+        global.PlanGuard?.syncFromStore?.(cached.store);
         return state.store;
       }
     }
@@ -1337,6 +1338,7 @@
         state.store = cachedForEtag.store;
         state.analytics = computeAnalytics(cachedForEtag.store);
       }
+      global.PlanGuard?.syncFromStore?.(cachedForEtag.store);
       return state.store;
     }
 
@@ -10852,6 +10854,11 @@ ${userName}`;
   }
 
   async function openAddBankModal(preselectBankName = '') {
+    // Sem entitlements carregados, o gate local cairia no Freemium: busca o
+    // plano efetivo no servidor antes de decidir (grant relacional incluso).
+    if (global.PlanGuard && !global.PlanGuard.getSnapshot?.().loaded) {
+      await global.PlanGuard.refreshEntitlements(true).catch(() => null);
+    }
     if (preselectBankName) {
       const manualConflicts = findConflictingManualAccounts(state.store, { bankName: preselectBankName });
       if (manualConflicts.length > 0) {
@@ -11120,6 +11127,10 @@ ${userName}`;
       });
       const tokenData = await tokenRes.json().catch(() => ({}));
       if (!tokenRes.ok || !tokenData.connectToken) {
+        if (tokenRes.status === 403 && global.PlanGuard && (tokenData.allowance || String(tokenData.code || '').startsWith('OPEN_FINANCE'))) {
+          global.PlanGuard.openUpgradeModal(tokenData.allowance || tokenData);
+          return;
+        }
         throw new Error(tokenData.error || 'Não foi possível gerar o acesso seguro ao Open Finance.');
       }
 
@@ -11142,8 +11153,8 @@ ${userName}`;
             });
             const syncData = await syncRes.json().catch(() => ({}));
             if (!syncRes.ok) {
-              if (syncRes.status === 403 && syncData.allowance && global.PlanGuard) {
-                global.PlanGuard.openUpgradeModal(syncData.allowance);
+              if (syncRes.status === 403 && global.PlanGuard && (syncData.allowance || String(syncData.code || '').startsWith('OPEN_FINANCE'))) {
+                global.PlanGuard.openUpgradeModal(syncData.allowance || syncData);
                 return;
               }
               throw new Error(syncData.error || 'Falha ao registrar conexão bancária.');
@@ -13777,6 +13788,7 @@ ${userName}`;
     if (cached?.store && !state.store) {
       state.store = cached.store;
       state.analytics = computeAnalytics(cached.store);
+      global.PlanGuard?.syncFromStore?.(cached.store);
       renderAllPageComponents(state.store, state.analytics);
     }
 

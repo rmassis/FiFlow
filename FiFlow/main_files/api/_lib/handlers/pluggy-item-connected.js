@@ -6,7 +6,7 @@ import { sanitizeStoreForClient } from '..//security-gate0.js';
 import { syncPluggyItemsForUser } from '..//openfinance-sync.js';
 import { getItem } from '..//pluggy.js';
 import { AccountOwnershipConflictError, ManualOpenFinanceConflictError } from '..//account-ownership-guard.js';
-import { checkOpenFinanceConnectionAllowance } from '..//plans-entitlements.js';
+import { checkOpenFinanceConnectionAllowanceForUser } from '..//plans-entitlements.js';
 import {
   applyRestrictedCors,
   assertItemOwnership,
@@ -46,7 +46,7 @@ export default async function handler(req, res) {
     const conns = connRes && connRes.ok ? await connRes.json() : [];
     const isExistingItem = Array.isArray(conns) && conns.some((c) => String(c.item_id) === String(itemId));
     if (!isExistingItem) {
-      const allowance = checkOpenFinanceConnectionAllowance(store || {}, user.id, Array.isArray(conns) ? conns.length : 0);
+      const allowance = await checkOpenFinanceConnectionAllowanceForUser(store || {}, user, Array.isArray(conns) ? conns.length : 0);
       if (!allowance.allowed) {
         return res.status(403).json({
           error: allowance.reason,

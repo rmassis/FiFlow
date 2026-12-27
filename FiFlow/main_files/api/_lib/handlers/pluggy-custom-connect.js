@@ -19,7 +19,7 @@ import {
   AccountOwnershipConflictError,
   ManualOpenFinanceConflictError
 } from '..//account-ownership-guard.js';
-import { checkOpenFinanceConnectionAllowance } from '..//plans-entitlements.js';
+import { checkOpenFinanceConnectionAllowanceForUser } from '..//plans-entitlements.js';
 import {
   applyRestrictedCors,
   assertItemOwnership,
@@ -108,7 +108,7 @@ export default async function handler(req, res) {
         if (!previousItemId) {
           const connRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(user.id)}&is_active=eq.true&select=id,item_id`).catch(() => null);
           const conns = connRes && connRes.ok ? await connRes.json() : [];
-          const allowance = checkOpenFinanceConnectionAllowance(store || {}, user.id, Array.isArray(conns) ? conns.length : 0);
+          const allowance = await checkOpenFinanceConnectionAllowanceForUser(store || {}, user, Array.isArray(conns) ? conns.length : 0);
           if (!allowance.allowed) {
             return res.status(403).json({
               error: allowance.reason,
