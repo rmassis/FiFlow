@@ -77,11 +77,14 @@ export async function hydrateStoreEntitlementsFromDb(store = {}, user = null) {
   if (cached && nowMs - cached.ts < ENTITLEMENTS_CACHE_TTL_MS) {
     setNonEnumerableProp(store, '_dbActiveGrant', cached.activeGrant);
     setNonEnumerableProp(store, '_dbSubscription', cached.dbSub);
+    setNonEnumerableProp(store, '_entitlementsHydrated', true);
     return store;
   }
 
-  let activeGrant = null;
-  let dbSub = null;
+  // Se a leitura relacional falhar, preserva o que já estava hidratado nesta
+  // store em vez de rebaixar o usuário para Freemium por erro transitório.
+  let activeGrant = store._dbActiveGrant || null;
+  let dbSub = store._dbSubscription || null;
 
   try {
     const filterParts = [`user_id.eq.${userId}`];
@@ -122,6 +125,7 @@ export async function hydrateStoreEntitlementsFromDb(store = {}, user = null) {
   entitlementsCache.set(cacheKey, { ts: nowMs, activeGrant, dbSub });
   setNonEnumerableProp(store, '_dbActiveGrant', activeGrant);
   setNonEnumerableProp(store, '_dbSubscription', dbSub);
+  setNonEnumerableProp(store, '_entitlementsHydrated', true);
   return store;
 }
 
@@ -512,6 +516,25 @@ export function checkOpenFinanceConnectionAllowance(store = {}, userId = null, a
         ? `Você atingiu o limite máximo de ${limit} conexões ativas no plano Premium. Faça upgrade para o plano Pro para conectar até 6 bancos/cartões.`
         : `Você atingiu o limite máximo de ${limit} conexões bancárias/cartões ativas no plano Pro.`
   };
+}
+
+// Gate usado pelos endpoints que partem da store JSON (getUserStore): a
+// assinatura/grant relacional NÃO está nessa store, então sem hidratar antes
+// um usuário pago só por plan_access_grants (ex.: admin_unlimited_lifetime)
+// cai no fallback Freemium. Todos os gates de conexão Open Finance devem
+// passar por aqui — nunca pela checagem síncrona com a store crua.
+export async function checkOpenFinanceConnectionAllowanceForUser(
+  store = {},
+  user = null,
+  activeConnectionsCount = 0,
+  now = new Date(),
+  hydrateFn = hydrateStoreEntitlementsFromDb
+) {
+  const target = store && typeof store === 'object' ? store : {};
+  if (user?.id && !target._entitlementsHydrated) {
+    await hydrateFn(target, user);
+  }
+  return checkOpenFinanceConnectionAllowance(target, user?.id || null, activeConnectionsCount, now);
 }
 
 export function checkAiRequestAllowance(store = {}, userId = null, now = new Date()) {
