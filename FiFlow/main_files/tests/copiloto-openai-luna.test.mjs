@@ -62,9 +62,10 @@ const req = (message) => ({
 });
 
 test('análise livre usa GPT-6 Luna da chave existente, sem seletor', async () => {
-  llmCalls = 0; llmFails = false;
+  llmCalls = 0; llmFails = false; llmPayloads = [];
   const { res, calls } = mockRes();
   await handler(req('O que você acha do meu padrão de vida?'), res);
+  assert.equal(llmPayloads[0].reasoning_effort, 'none');
   assert.equal(calls.status, 200);
   assert.equal(llmCalls, 1);
   assert.equal(llmModel, 'gpt-6-luna');
@@ -99,4 +100,40 @@ test('HTTP 400 temperature: retenta sem parâmetro e usa Luna', async () => {
   assert.equal(llmPayloads[0].temperature,0.3);
   assert.equal('temperature' in llmPayloads[1],false);
   assert.equal(calls.payload.activeModel,'cloud:gpt-6-luna');
+});
+
+test('interpretiva padrão de vida/atenção vai ao Luna, não ao ranking', async () => {
+  llmCalls = 0; llmFails = false; llmPayloads = [];
+  const { res, calls } = mockRes();
+  await handler(req('Analise meu padrão de vida e diga onde devo prestar atenção nas minhas categorias e contas'), res);
+  assert.equal(llmCalls, 1);
+  assert.equal(calls.payload.activeModel, 'cloud:gpt-6-luna');
+  assert.doesNotMatch(calls.payload.reply, /Maiores gastos|Sua carteira/);
+});
+
+test('resumo longo do mês é determinístico do Painel, sem desviar para carteira', async () => {
+  llmCalls = 0; llmFails = false;
+  const { res, calls } = mockRes();
+  await handler(req('Faça um resumo detalhado do meu mês, incluindo receitas, despesas, contas a pagar, saldo das minhas contas e onde devo prestar atenção'), res);
+  assert.equal(llmCalls, 0);
+  assert.equal(calls.payload.engineMode, 'native-agent');
+  assert.match(calls.payload.reply, /Resumo de/);
+  assert.doesNotMatch(calls.payload.reply, /Sua carteira/);
+});
+
+test('carteira só com pedido explícito de carteira/saldo das contas', async () => {
+  for (const q of ['Qual o saldo das minhas contas?', 'Mostre minha carteira']) {
+    llmCalls = 0;
+    const { res, calls } = mockRes();
+    await handler(req(q), res);
+    assert.equal(llmCalls, 0, q);
+    assert.match(calls.payload.reply, /Sua carteira/, q);
+  }
+});
+
+test('percentual em pt-BR com vírgula decimal', async () => {
+  const { formatPctBR } = await import('../api/_lib/copilot-agent.js');
+  assert.equal(formatPctBR(36.33), '36,3%');
+  assert.equal(formatPctBR(-5.26, { signed: true }), '-5,3%');
+  assert.equal(formatPctBR(6.82, { signed: true }), '+6,8%');
 });

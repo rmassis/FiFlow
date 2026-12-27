@@ -27,6 +27,7 @@ export function normalizeText(s = '') {
 const round2 = (v) => Math.round((Number(v) || 0) * 100) / 100;
 const fmtBRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
 export const formatBRL = (v) => fmtBRL.format(Number(v) || 0);
+export const formatPctBR = (v, { signed = false } = {}) => { const n = Number(v) || 0; const t = n.toFixed(1).replace('.', ','); return `${signed && n > 0 ? '+' : ''}${t}%`; };
 const clone = (v) => JSON.parse(JSON.stringify(v ?? null));
 
 function hashCanonical(value) {
@@ -115,17 +116,24 @@ export function parseCopilotIntent(message) {
   // ---- Leitura (executa direto) ----
   if (/\b(hist[óo]rico de a[çc][õo]es|o que voc[êe] fez|a[çc][õo]es do copiloto)\b/.test(text)) return { tool: 'history', args: {} };
   if (/\b(relat[óo]rio|exportar|exporta[çc][ãa]o|resumo para o contador)\b/.test(text)) return { tool: 'report', args: {} };
+  // Resumo do mês (inclusive pedido longo citando contas/carteira/atenção)
+  // é leitura determinística do Painel e vence as demais leituras.
+  if (/\bresumo\b[^.]{0,40}\bmes\b|\bresumo\s+mensal\b|\bcomo\s+(esta|estou)\s+(meu\s+)?mes\b|\bvisao\s+geral\s+do\s+mes\b/.test(text)) return { tool: 'summary', args: {} };
+  // Interpretiva livre (padrão de vida, onde prestar atenção, análise de
+  // hábitos/comportamento) não é leitura conhecida: vai ao modelo (Luna).
+  if (/padrao de vida|prestar atencao|pontos? de atencao|o que voce acha|como voce avalia|analis\w+.*\b(vida|habitos?|comportamento|estilo)\b|meu estilo de vida/.test(text)) return null;
   if (/\b(pend[êe]ncias|precisa(m)? de identifica[çc][ãa]o|identificar|radar|organizar)\b/.test(text) && !WRITE_HINT_RE.test(text)) return { tool: 'pendencies', args: {} };
   if (/\b(contas a pagar|vencimentos?|o que vence|contas vencidas|atrasadas)\b/.test(text)) return { tool: 'bills', args: {} };
   if (/\b(or[çc]amentos?|tetos? de gasto|limites? por categoria)\b/.test(text)) return { tool: 'budgets', args: {} };
-  if (/\b(carteira|saldos?|minhas contas|faturas? abertas?)\b/.test(text)) return { tool: 'wallet', args: {} };
+  // Carteira só com pedido explícito de carteira/saldo das contas.
+  if (/\bcarteira\b|\bsaldos?\b[^.]{0,25}\bcontas\b|\bsaldo\s+bancario\b|\bquanto\s+tenho\s+(em|nas|na)\s+contas?\b/.test(text)) return { tool: 'wallet', args: {} };
   if (/\b(categorias e regras|minhas regras|regras de categoriza[çc][ãa]o)\b/.test(text)) return { tool: 'categories_rules', args: {} };
   m = raw.match(/quanto\s+(?:gastei|paguei|recebi)\s+(?:com|de|em)\s+["“”']?(.+?)["“”']?\s*\??$/i)
     || raw.match(/(?:busque|buscar|procure|encontre|mostre)\s+(?:lan[çc]amentos?\s+(?:de\s+)?)?["“”']?(.+?)["“”']?\s*\??$/i);
   if (m && m[1].trim().length >= 2 && !/resumo|m[êe]s|categoria/i.test(m[1])) {
     return { tool: 'search_transactions', args: { query: m[1].trim() } };
   }
-  if (/\b(resumo|como estou|como est[áa] meu m[êe]s|vis[ãa]o geral|sa[úu]de financeira)\b/.test(text)) return { tool: 'summary', args: {} };
+  if (/^resumo\b/.test(text) || /\bcomo estou\b/.test(text)) return { tool: 'summary', args: {} };
   if (q.length && WRITE_HINT_RE.test(text)) return { tool: 'needs_clarity', args: { quoted: q } };
   return null;
 }
@@ -247,8 +255,8 @@ export function runCopilotRead(store, tool, args = {}) {
     }
     const entries = Object.entries(store.budgets || {});
     const lines = entries.map(([cat, limit]) => {
-      const s = round2(spent.get(cat) || 0); const pct = limit > 0 ? Math.round((s / limit) * 100) : 0;
-      return `- ${cat}: **${formatBRL(s)}** de ${formatBRL(limit)} (${pct}%)`;
+      const s = round2(spent.get(cat) || 0); const pct = limit > 0 ? (s / limit) * 100 : 0;
+      return `- ${cat}: **${formatBRL(s)}** de ${formatBRL(limit)} (${formatPctBR(pct)})`;
     });
     return {
       reply: entries.length

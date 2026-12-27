@@ -98,6 +98,12 @@ const RECURRING_INTENT_RE = /\b(assinatur\w*|recorren\w*|parcel\w*|mensalidad\w*
 function isRecurringIntent(message) {
   return RECURRING_INTENT_RE.test(normalizeText(message));
 }
+// Interpretiva livre: padrão de vida / onde prestar atenção / análise de
+// hábitos. Vai ao Luna; no fallback nativo não pode virar ranking/carteira.
+const INTERPRETIVE_INTENT_RE = /padrao de vida|prestar atencao|pontos? de atencao|o que voce acha|como voce avalia|analis\w+.*\b(vida|habitos?|comportamento|estilo)\b|meu estilo de vida/;
+function isInterpretiveIntent(message) {
+  return INTERPRETIVE_INTENT_RE.test(normalizeText(message));
+}
 
 // Leitura determinística do Copiloto ("resumo do mês", contas a pagar,
 // pendências...): deadline curto para carregar a store, com fallback para a
@@ -337,7 +343,7 @@ function deriveUiBlocksFromToolSnapshots(snapshots = {}, mode = 'analytical', qu
       items: [
         { label: 'Saldo em Contas', value: ov.consolidatedBankBalance || 0, format: 'currency', deltaText: `${ov.accountsCount || 0} conta(s)`, tone: 'positive' },
         { label: 'Faturas de Cartão', value: ov.totalCreditBills || 0, format: 'currency', deltaText: 'Cartões conectados', tone: 'warning' },
-        { label: 'Economia no Mês', value: ov.netSavings || 0, format: 'currency', deltaText: `${ov.savingsRatePct || 0}% da renda`, tone: (ov.netSavings || 0) >= 0 ? 'positive' : 'negative' }
+        { label: 'Economia no Mês', value: ov.netSavings || 0, format: 'currency', deltaText: `${fmtPctBR(ov.savingsRatePct || 0)}% da renda`, tone: (ov.netSavings || 0) >= 0 ? 'positive' : 'negative' }
       ]
     });
   }
@@ -436,9 +442,9 @@ function buildSystemPrompt(user, activeFilters = {}) {
 
   return [
     `Você é o FiFlow Copiloto IA, analista financeiro pessoal e agente operacional exclusivo do titular "${userName}".`,
-    'Responda sempre em Português Brasileiro (pt-BR), de forma clara, objetiva, estruturada com tópicos curtos e valores em R$ (ex.: R$ 1.250,00).',
+    'Responda sempre em Português Brasileiro (pt-BR), de forma clara, objetiva, estruturada com tópicos curtos e valores em R$ (ex.: R$ 1.250,00) e percentuais em pt-BR com vírgula decimal (ex.: 36,3%, nunca 36.3%).',
     'SEGURANÇA: Você só tem acesso aos dados deste usuário autenticado via ferramentas do servidor. Nunca invente números, transações ou saldos — chame as ferramentas antes de responder, e não mencione termos técnicos internos de banco de dados como "RLS" nas respostas.',
-    'MODO AGENTE: Quando o usuário pedir para alterar algo na plataforma (recategorizar transações, criar regras automáticas, definir orçamento, criar meta, registrar lançamento ou filtrar o painel), execute diretamente a ferramenta correspondente.',
+    'MODO AGENTE: escrita nunca é executada direto por você; ferramentas de escrita são bloqueadas no servidor sem prévia e confirmação do usuário no cartão do Copiloto. Descreva o que faria e peça o pedido no formato de tarefa.',
     'Na recategorização de transações, por padrão habilite createRule=true para que próximas entradas semelhantes sejam classificadas automaticamente.',
     'COMPARAÇÃO MENSAL: ao usar get_monthly_comparison, cite a janela exata (window.label), avise se o mês atual está parcial (window.isPartialCurrentMonth/partialThroughDate), diga que a fonte é só de lançamentos efetivados sem transferências nem pagamento de fatura, e use a linguagem da casa: entrou, saiu, sobrou e taxa de economia do período (savingsRatePct, ponderada pelo período todo — nunca chame de média). Se previousWindow.complete for falso, não apresente variação contra ela. Se houver outliers/warnings, destaque a distorção e não apresente a variação entre janelas como eficiência recorrente. Melhor mês (bestMonth) sempre com as ressalvas de bestMonthCaveats (parcial e/ou entrada dominante).',
     filterInfo.length > 0 ? `Filtros ativos no painel agora: ${filterInfo.join(', ')}.` : ''
@@ -868,7 +874,7 @@ Método: salvei a regra "${res.pattern || ''}" → "${res.category || ''}" para 
       if (res.success) {
         const pct = round2((res.spentCurrentMonth / res.monthlyLimit) * 100);
         return finish({
-          reply: `Orçamento de **${res.category}** gravado no banco em **${formatBRL(res.monthlyLimit)}/mês**.\nNo mês atual (${formatMonthLabel(res.currentPeriod)}), você já utilizou **${formatBRL(res.spentCurrentMonth)}** (**${pct}%** do limite).`,
+          reply: `Orçamento de **${res.category}** gravado no banco em **${formatBRL(res.monthlyLimit)}/mês**.\nNo mês atual (${formatMonthLabel(res.currentPeriod)}), você já utilizou **${formatBRL(res.spentCurrentMonth)}** (**${fmtPctBR(pct)}%** do limite).`,
           queryPreview: `Fonte: seus orçamentos no FiFlow.
 Método: defini o teto de "${res.category}" em ${formatBRL(res.monthlyLimit)}/mês e comparei com o gasto efetivado do mês.`,
           suggestions: ['Saúde & Metas', 'Alertas de economia']
@@ -1024,16 +1030,16 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
   }
 
   // 9. ANÁLISE: Orçamentos, Metas e Termômetro de Saúde Financeira
-  if (/\b(orcamentos?|metas?|tetos?|termometro|saude\s+financeira)\b/.test(normMsg)) {
+  if (/\b(orcamentos?|metas?|tetos?|termometro|saude\s+financeira)\b/.test(normMsg) && !isInterpretiveIntent(rawMsg)) {
     const [data, ov] = await Promise.all([
       execTool('list_budgets_and_goals'),
       execTool('get_financial_overview', { period: activeFilters?.period })
     ]);
     const bLines = data.budgets.length > 0
-      ? data.budgets.map((b) => `- **${b.category}**: ${formatBRL(b.spentCurrentMonth)} / ${formatBRL(b.monthlyLimit)} (**${b.usedPct}%**)`).join('\n')
+      ? data.budgets.map((b) => `- **${b.category}**: ${formatBRL(b.spentCurrentMonth)} / ${formatBRL(b.monthlyLimit)} (**${fmtPctBR(b.usedPct)}%**)`).join('\n')
       : '- Nenhum orçamento mensal cadastrado ainda.';
     const gLines = data.goals.length > 0
-      ? data.goals.map((g) => `- **${g.name}**: ${formatBRL(g.currentAmount)} / ${formatBRL(g.targetAmount)} (**${g.progressPct}%**)`).join('\n')
+      ? data.goals.map((g) => `- **${g.name}**: ${formatBRL(g.currentAmount)} / ${formatBRL(g.targetAmount)} (**${fmtPctBR(g.progressPct)}%**)`).join('\n')
       : '- Nenhuma meta cadastrada ainda.';
 
     let gaugeBlock;
@@ -1075,7 +1081,7 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
         rows: [
           { label: 'Entradas do mês', value: ov.income, format: 'currency', tone: 'positive' },
           { label: 'Saídas comprometidas', value: ov.expense, format: 'currency', tone: 'warning' },
-          { label: `Economia líquida (${ov.savingsRatePct}%)`, value: ov.netSavings, format: 'currency', tone: ov.netSavings >= 0 ? 'positive' : 'negative' }
+          { label: `Economia líquida (${fmtPctBR(ov.savingsRatePct)}%)`, value: ov.netSavings, format: 'currency', tone: ov.netSavings >= 0 ? 'positive' : 'negative' }
         ]
       };
     }
@@ -1088,11 +1094,11 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
         columns: ['Item / Categoria', 'Realizado', 'Alvo / Teto', 'Progresso'],
         rows: [
           ...data.budgets.map((b) => ({
-            cells: [`Orçamento: ${b.category}`, formatBRL(b.spentCurrentMonth), formatBRL(b.monthlyLimit), `${b.usedPct}%`],
+            cells: [`Orçamento: ${b.category}`, formatBRL(b.spentCurrentMonth), formatBRL(b.monthlyLimit), `${fmtPctBR(b.usedPct)}%`],
             tone: b.usedPct > 100 ? 'warning' : 'positive'
           })),
           ...data.goals.map((g) => ({
-            cells: [`Meta: ${g.name}`, formatBRL(g.currentAmount), formatBRL(g.targetAmount), `${g.progressPct}%`],
+            cells: [`Meta: ${g.name}`, formatBRL(g.currentAmount), formatBRL(g.targetAmount), `${fmtPctBR(g.progressPct)}%`],
             tone: 'info'
           }))
         ]
@@ -1102,7 +1108,7 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
     return finish({
       reply: [
         `**Saúde Financeira, Orçamentos e Metas (${formatMonthLabel(data.currentPeriod)}):**`,
-        `- Comprometimento atual: **${ov.committedPct}%** das entradas (**${formatBRL(ov.netSavings)}** economizados no mês).`,
+        `- Comprometimento atual: **${fmtPctBR(ov.committedPct)}%** das entradas (**${formatBRL(ov.netSavings)}** economizados no mês).`,
         `\n**Orçamentos:**\n${bLines}\n\n**Metas Financeiras:**\n${gLines}`
       ].join('\n'),
       queryPreview: 'Fonte: seus orçamentos e metas no FiFlow.\nMétodo: comparei cada teto/meta com o gasto e o acumulado atuais.',
@@ -1182,7 +1188,7 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
   }
 
   // 11. ANÁLISE AVANÇADA: Previsão, projeção 3M, alertas e oportunidades de economia
-  if (/\b(alerta\w*|economiz\w*|cort\w*|onde.*reduz\w*|previs\w*|projec\w*|tendencia|deficit|proximos\s+3\s+meses)\b/.test(normMsg)) {
+  if (/\b(alerta\w*|economiz\w*|cort\w*|onde.*reduz\w*|previs\w*|projec\w*|tendencia|deficit|proximos\s+3\s+meses)\b/.test(normMsg) && !isInterpretiveIntent(rawMsg)) {
     const [forecast, catData] = await Promise.all([
       execTool('get_cashflow_forecast_and_alerts'),
       execTool('analyze_spending_by_category', { topN: 5 })
@@ -1191,7 +1197,7 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
       ? forecast.alerts.map((a) => `- ${a}`).join('\n')
       : '- Nenhum desvio crítico detectado neste mês.';
     const topCats = catData.ranking.slice(0, 3)
-      .map((c) => `- **${c.category}**: **${formatBRL(c.amount)}** (${c.sharePct}% das saídas)`).join('\n');
+      .map((c) => `- **${c.category}**: **${formatBRL(c.amount)}** (${fmtPctBR(c.sharePct)}% das saídas)`).join('\n');
 
     return finish({
       reply: [
@@ -1224,14 +1230,15 @@ Método: registrei "${res.transaction.description}" de ${formatBRL(res.transacti
   }
 
   // 12. ANÁLISE: Ranking / Maiores gastos / Distribuição por Categorias
-  if (/\b(maior\w*|ranking|top|categori\w*|distribuic\w*|onde.*gast\w*|para onde)\b/.test(normMsg) &&
+  if (/\b(ranking|maiores\s+(gastos|despesas)|top\s+\d*\s*categorias?|gastos?\s+por\s+categoria|distribuic\w*\s+por\s+categoria|onde\s+(eu\s+)?gast\w*|para onde\s+(foi|vai)\s+(meu\s+)?dinheiro)\b/.test(normMsg) &&
+      !isInterpretiveIntent(rawMsg) &&
       !normMsg.includes('quanto gastei na ') &&
       !normMsg.includes('quanto gastei no ') &&
       !normMsg.includes('quanto gastei em ')) {
     const catData = await execTool('analyze_spending_by_category', { topN: 6, period: activeFilters?.period });
     const lines = catData.ranking.map((c, idx) => {
-      const deltaStr = c.deltaVsPrevPct !== null ? ` (${c.deltaVsPrevPct >= 0 ? '+' : ''}${c.deltaVsPrevPct}% vs. anterior)` : '';
-      return `${idx + 1}. **${c.category}**: **${formatBRL(c.amount)}** — ${c.sharePct}% (${c.count} lanç.)${deltaStr}`;
+      const deltaStr = c.deltaVsPrevPct !== null && c.deltaVsPrevPct !== undefined ? ` (${fmtPctBR(c.deltaVsPrevPct, { signed: true })}% vs. anterior)` : '';
+      return `${idx + 1}. **${c.category}**: **${formatBRL(c.amount)}** — ${fmtPctBR(c.sharePct)}% (${c.count} lanç.)${deltaStr}`;
     }).join('\n');
 
     return finish({
@@ -1254,8 +1261,8 @@ Método: somei as saídas por categoria em ${catData.periods[0] || 'o período'}
   }
 
   // 13. ANÁLISE: Saldos, Contas e Faturas
-  if (/\b(saldos?|contas?|carto?e?s|faturas?|bancos?)\b/.test(normMsg) &&
-      !/\b(gastei|comprei|lancamentos?|transacoes)\b/.test(normMsg)) {
+  if ((/\bcarteira\b/.test(normMsg) || /\bsaldos?\b[^.]{0,25}\bcontas\b/.test(normMsg) || /\bsaldo\s+bancario\b/.test(normMsg)) &&
+      !/\bresumo\b/.test(normMsg)) {
     const ov = await execTool('get_financial_overview');
     const accLines = ov.accounts.map((a) => {
       const tag = a.type === 'credit' ? 'Fatura' : 'Saldo';
@@ -1351,7 +1358,7 @@ Método: busquei descrições contendo "${cleanedQuery}" e mostrei as mais recen
   ]);
 
   const topCatText = cats.ranking.slice(0, 3)
-    .map((c) => `**${c.category}** (${formatBRL(c.amount)}, ${c.sharePct}%)`)
+    .map((c) => `**${c.category}** (${formatBRL(c.amount)}, ${fmtPctBR(c.sharePct)}%)`)
     .join(', ');
   const firstAlert = alerts.alerts[0] ? `\n- **Ponto de atenção:** ${alerts.alerts[0]}` : '';
 
@@ -1363,21 +1370,21 @@ Método: busquei descrições contendo "${cleanedQuery}" e mostrei as mais recen
           label: `Entradas (${formatMonthLabel(ov.period)})`,
           value: ov.income,
           format: 'currency',
-          deltaText: ov.incomeDeltaPct !== null ? `${ov.incomeDeltaPct >= 0 ? '↑ +' : '↓ '}${ov.incomeDeltaPct}% vs. ant.` : 'Mês atual',
+          deltaText: ov.incomeDeltaPct !== null ? `${ov.incomeDeltaPct >= 0 ? '↑ ' : '↓ '}${fmtPctBR(ov.incomeDeltaPct, { signed: true })}% vs. ant.` : 'Mês atual',
           tone: ov.incomeDeltaPct === null ? 'neutral' : (ov.incomeDeltaPct >= 0 ? 'positive' : 'negative')
         },
         {
           label: `Saídas (${formatMonthLabel(ov.period)})`,
           value: ov.expense,
           format: 'currency',
-          deltaText: ov.expenseDeltaPct !== null ? `${ov.expenseDeltaPct <= 0 ? '↓ ' : '↑ +'}${ov.expenseDeltaPct}% vs. ant.` : `${ov.committedPct}% da renda`,
+          deltaText: ov.expenseDeltaPct !== null ? `${ov.expenseDeltaPct <= 0 ? '↓ ' : '↑ '}${fmtPctBR(ov.expenseDeltaPct, { signed: true })}% vs. ant.` : `${fmtPctBR(ov.committedPct)}% da renda`,
           tone: ov.expenseDeltaPct === null ? 'warning' : (ov.expenseDeltaPct <= 0 ? 'positive' : 'warning')
         },
         {
           label: 'Economia Líquida',
           value: ov.netSavings,
           format: 'currency',
-          deltaText: `${ov.savingsRatePct}% poupado`,
+          deltaText: `${fmtPctBR(ov.savingsRatePct)}% poupado`,
           tone: ov.netSavings >= 0 ? 'positive' : 'negative'
         }
       ]
@@ -1399,7 +1406,7 @@ Método: busquei descrições contendo "${cleanedQuery}" e mostrei as mais recen
     reply: [
       `**Diagnóstico Financeiro (${formatMonthLabel(ov.period)}):**`,
       `- **Entradas:** **${formatBRL(ov.income)}** | **Saídas:** **${formatBRL(ov.expense)}**`,
-      `- **Economia líquida:** **${formatBRL(ov.netSavings)}** (${ov.committedPct}% comprometido)`,
+      `- **Economia líquida:** **${formatBRL(ov.netSavings)}** (${fmtPctBR(ov.committedPct)}% comprometido)`,
       topCatText ? `- **Top 3 despesas:** ${topCatText}` : '',
       firstAlert,
       `\nVocê também pode pedir tarefas diretas, como: _"Recategorize todas as transações de Hostinger para Assinaturas Digitais e crie uma regra"_.`
@@ -1593,13 +1600,20 @@ async function runExternalLlmAgent(user, message, history, activeFilters, cfg, r
     const reqHeaders = { 'Content-Type': 'application/json' };
     if (apiKey) reqHeaders.Authorization = `Bearer ${apiKey}`;
     const payload = { model, messages, tools, tool_choice: 'auto', temperature: 0.3 };
+    // GPT-6 Luna com tools no Chat Completions exige reasoning_effort
+    // 'none' (log produção 27/12/2026: HTTP 400 invalid_request_error
+    // param=reasoning_effort, caindo para o motor nativo).
+    if (provider === 'openai' && /^gpt-6/i.test(String(model || ''))) payload.reasoning_effort = 'none';
     let data = await fetchLlmJsonWithDeadline(endpoint, {
       method: 'POST', headers: reqHeaders, body: JSON.stringify(payload)
     }, llmDeadlineMs);
-    // Modelos novos (GPT-6 Luna) podem rejeitar temperature com HTTP 400;
-    // uma retentativa sem o parâmetro, sem trocar chave/modelo.
-    if (data?.__providerError && data.status === 400 && provider === 'openai') {
-      delete payload.temperature;
+    // HTTP 400 por parâmetro: ajusta só o parâmetro nomeado e retenta
+    // (temperature removido; reasoning_effort='none'), sem trocar chave/modelo.
+    for (let attempt = 0; attempt < 2 && data?.__providerError && data.status === 400 && provider === 'openai'; attempt++) {
+      if (data.param === 'temperature' && 'temperature' in payload) delete payload.temperature;
+      else if (data.param === 'reasoning_effort' && payload.reasoning_effort !== 'none') payload.reasoning_effort = 'none';
+      else if (data.param && data.param in payload) delete payload[data.param];
+      else break;
       data = await fetchLlmJsonWithDeadline(endpoint, {
         method: 'POST', headers: reqHeaders, body: JSON.stringify(payload)
       }, llmDeadlineMs);
