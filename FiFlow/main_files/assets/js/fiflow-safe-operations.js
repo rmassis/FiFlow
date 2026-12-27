@@ -106,6 +106,12 @@
     const src = String(tx.categoryLayer || tx.categorySource || '').toLowerCase();
     return src === 'manual';
   }
+  // Regra do usuário também é decisão dele: recategorização em massa não toca.
+  function hasRuleCategory(tx) {
+    if (!tx) return false;
+    const src = String(tx.categoryLayer || tx.categorySource || '').toLowerCase();
+    return src === 'rule' || Boolean(tx.ruleAppliedId);
+  }
 
   function isPluggyProtected(tx) {
     if (!tx) return false;
@@ -228,6 +234,7 @@
     const history = txs.filter(hasManualCategory);
 
     const preservedManual = [];
+    const preservedRule = [];
     const questions = [];
     const unchanged = [];
     const applyChanges = [];
@@ -235,12 +242,18 @@
 
     for (const tx of txs) {
       if (hasManualCategory(tx)) { preservedManual.push(tx); continue; }
+      if (hasRuleCategory(tx)) { preservedRule.push(tx); continue; }
       const from = txCategory(tx) || 'Outros';
-      const classified = engine.classifyTransaction(tx, { rules, history });
+      const aiMap = options.aiSuggestionsByMerchantKey;
+      const aiRaw = aiMap ? (aiMap.get ? aiMap.get(tx.merchantKey) : aiMap[tx.merchantKey]) : null;
+      const aiSuggestion = aiRaw ? { ...aiRaw, category: aiRaw.subcategory || aiRaw.category } : null;
+      const classified = engine.classifyTransaction(tx, { rules, history, aiSuggestion });
       const target = classified.category;
       if (!target || classified.action === 'perguntar_usuario' ||
           classified.confidence < SUGGEST_THRESHOLD || !isSpecificCategory(target)) {
-        questions.push(tx);
+        // Categoria específica atual sem evidência de troca = inalterado,
+        // não pergunta. Pergunta só para genérico/identificar.
+        if (isSpecificCategory(from)) unchanged.push(tx); else questions.push(tx);
         continue;
       }
       if (fold(target) === fold(from)) { unchanged.push(tx); continue; }
@@ -256,11 +269,15 @@
         justification: classified.justification,
         ruleId: classified.ruleId || null,
         merchantKey: classified.merchantKey || null,
+        categoryGroup: classified.categoryGroup || null,
+        subcategory: classified.subcategory || target,
         amount: txAmount(tx),
         date: txDate(tx),
         accountId: tx.accountId || tx.contaId || null
       };
-      if (classified.confidence >= APPLY_THRESHOLD) applyChanges.push(item);
+      const applyAt = classified.source === 'ai' || classified.source === 'ai-cache'
+        ? (options.aiAutoThreshold ?? 0.90) : APPLY_THRESHOLD;
+      if (classified.confidence >= applyAt) applyChanges.push(item);
       else suggestions.push(item);
     }
 
@@ -319,6 +336,7 @@
       softDeletedExcluded: (Array.isArray(store?.transactions) ? store.transactions : [])
         .filter(isSoftDeleted).length,
       preservedManualCategory: total(preservedManual),
+      preservedRuleCategory: total(preservedRule),
       identificationQuestions: total(questions),
       unchanged: total(unchanged),
       apply: { ...total(applyChanges), byFromTo: aggregate(applyChanges), items: applyChanges },
@@ -372,7 +390,7 @@
   // ---------- Snapshot / undo ----------
   const RECAT_FIELDS = ['cat', 'categorySource', 'categoryLayer', 'categoryConfidence',
     'categoryJustification', 'userEditedCat', 'needsIdentification', 'ruleAppliedId',
-    'merchantKey', 'merchantDisplayName', 'isTransfer', 'isInvestment',
+    'merchantKey', 'merchantDisplayName', 'categoryGroup', 'subcategory', 'isTransfer', 'isInvestment',
     'excludedFromAnalytics', 'updatedAt'];
 
   function clone(value) { return value === undefined ? undefined : JSON.parse(JSON.stringify(value)); }
@@ -420,7 +438,7 @@
   function applyRecategorization(store, options = {}) {
     assertFreshPreview(store, options);
     const now = options.now || new Date().toISOString();
-    const preview = buildRecategorizationPreview(store, { now });
+    const preview = buildRecategorizationPreview(store, { ...options, now });
     const suggestionIds = new Set((options.suggestionIds || []).map(String));
     const selectedSuggestions = preview.suggestions.items.filter((i) => suggestionIds.has(String(i.id)));
     const toApply = [...preview.apply.items, ...selectedSuggestions];
@@ -446,7 +464,7 @@
     // Snapshot ANTES de qualquer mutação.
     for (const change of toApply) {
       const tx = byId.get(String(change.id));
-      if (!tx || isSoftDeleted(tx) || hasManualCategory(tx)) continue;
+      if (!tx || isSoftDeleted(tx) || hasManualCategory(tx) || hasRuleCategory(tx)) continue;
       if (!isSpecificCategory(change.to)) continue;
       items.push({ id: tx.id, before: snapshotFields(tx, RECAT_FIELDS), change: clone(change) });
     }
@@ -477,6 +495,8 @@
       tx.needsIdentification = false;
       tx.ruleAppliedId = change.ruleId || null;
       if (change.merchantKey) tx.merchantKey = change.merchantKey;
+      if (change.categoryGroup) tx.categoryGroup = change.categoryGroup;
+      if (change.subcategory) tx.subcategory = change.subcategory;
       if (change.displayName) tx.merchantDisplayName = change.displayName;
       const lower = fold(change.to);
       tx.isTransfer = lower.includes('TRANSFERENCIA') || change.to === 'Pagamento de Fatura' ||
