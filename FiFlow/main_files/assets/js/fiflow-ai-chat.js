@@ -64,6 +64,24 @@
       showAiToast('Não consegui exportar agora. Tente de novo em instantes.');
     }
   }
+  // Mesma ordem estável do backend: cronológica e, no empate de
+  // horário (pergunta/resposta gravadas juntas), user antes de assistant.
+  function sortRestoredMessages(list = []) {
+    return (Array.isArray(list) ? list : [])
+      .map((m, index) => ({ m, index }))
+      .sort((a, b) => {
+        const seqA = Number(a.m?.seq), seqB = Number(b.m?.seq);
+        if (Number.isFinite(seqA) && Number.isFinite(seqB) && seqA !== seqB) return seqA - seqB;
+        const timeA = Date.parse(a.m?.created_at || '') || Number(a.m?.ts) || 0;
+        const timeB = Date.parse(b.m?.created_at || '') || Number(b.m?.ts) || 0;
+        if (timeA !== timeB) return timeA - timeB;
+        const roleA = a.m?.role === 'assistant' ? 1 : 0;
+        const roleB = b.m?.role === 'assistant' ? 1 : 0;
+        if (roleA !== roleB) return roleA - roleB;
+        return a.index - b.index;
+      })
+      .map(({ m }) => m);
+  }
   let latestContextLoaded = false;
   async function loadLatestConversation() {
     if (latestContextLoaded || contextMode === 'ephemeral') return;
@@ -77,12 +95,14 @@
       if (!conv?.id || !Array.isArray(conv.messages) || !conv.messages.length) return;
       if (messages.some((m) => !m.isWelcome)) return; // usuário já começou
       setConversationId(conv.id);
-      messages = conv.messages.map((m) => ({
+      // Saudação volta no topo da conversa restaurada (estado coerente
+      // com conversa nova); ela não entra no histórico enviado ao modelo.
+      messages = [buildWelcomeMessage(), ...sortRestoredMessages(conv.messages).map((m) => ({
         role: m.role === 'assistant' ? 'assistant' : 'user',
         text: String(m.content || ''),
         actions: [], uiBlocks: [], interactiveActions: [],
         ts: Date.parse(m.created_at) || Date.now()
-      }));
+      }))];
       renderMessages();
     } catch { }
   }
@@ -431,7 +451,8 @@
         updateContextBar();
         if (messages.length === 0) {
           renderMessages();
-        } else if (messages[0]?.isWelcome && messages.length === 1) {
+        } else if (messages[0]?.isWelcome) {
+          // Atualiza nome/resumo da saudação também na restaurada.
           messages[0] = buildWelcomeMessage();
           renderMessages();
         }
@@ -1616,7 +1637,7 @@
     initAiChatWidget();
   }
 
-  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText, buildLocalMonthSummaryText, isMonthSummaryPrompt, buildWelcomeMessage, greetingForHour };
+  global.FiFlowAiChatText = { normalizeCopilotText, maskMoneyInEscapedHtml, cleanFirstName, buildLocalRecurringSummaryText, buildLocalMonthSummaryText, isMonthSummaryPrompt, buildWelcomeMessage, greetingForHour, sortRestoredMessages };
 
   global.FiFlowAiChat = {
     sendMessage,
