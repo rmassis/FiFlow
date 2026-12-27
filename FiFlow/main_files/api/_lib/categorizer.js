@@ -2,6 +2,8 @@
 // Motor de categorização inteligente, inferência institucional e regras contábeis DRE para Open Finance
 // Fase 2: classificação vem da fonte única compartilhada com o front.
 import categorizationEngine from '../../assets/js/fiflow-categorization-engine.js';
+import { pluggyAdapter, extractBrazilDate as adapterExtractBrazilDate } from './openfinance-pluggy-adapter.js';
+import { canonicalDirection } from './openfinance-canonical.js';
 
 export const DEFAULT_USER_RULES = [
   { id: 'legacy-salary-name', pattern: 'JALLES MACHADO', cat: 'Salário', isRegex: false, isTransfer: false },
@@ -123,7 +125,7 @@ const FATURA_PATTERNS = [
   /PAGAMENTO.*FATURA/i, /PAGTO.*FATURA/i, /PAG.*FATURA/i, /LIQ.*FATURA/i,
   /LIQUIDACAO.*FATURA/i, /PGTO.*CARTAO/i, /PAG.*CARTAO/i, /FATURA.*CARTAO/i,
   /PAGAMENTO CARTAO/i, /PAGAMENTO DE FATURA/i, /DEBITO.*FATURA/i,
-  /PAGAMENTO ON ?LINE/i, /PAGAMENTO RECEBIDO/i, /PAGAMENTO EFETUADO.*(FATURA|CARTAO)/i,
+  /PAGAMENTO EFETUADO.*(FATURA|CARTAO)/i,
   /PGTO.*(TITULO|COBRANCA).*(CARTAO|INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BB|CAIXA|C6)/i,
   /PAGAMENTO.*(TITULO|COBRANCA).*(CARTAO|INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BB|CAIXA|C6)/i,
   /PAGTO ELETRON COBRANCA/i, /PGTO ELETRON COBRANCA/i, /INT PAG TITULO/i,
@@ -135,7 +137,6 @@ const FATURA_PATTERNS = [
   /LIQ.*TITULO.*CARTAO/i, /LIQUIDACAO.*CARTAO/i, /AUTOPAGAMENTO.*FATURA/i,
   /PAGTO.*FATURA/i, /PGTO.*FATURA/i, /PAGAMENTO.*FATURA/i,
   /PAGTO.*CARTAO/i, /PGTO.*CARTAO/i, /PAGAMENTO.*CARTAO/i,
-  /PAGAMENTO ON LINE/i, /PAGTO ON LINE/i, /PGTO ON LINE/i,
 ];
 
 const INTER_ACCOUNT_PATTERNS = [
@@ -144,10 +145,6 @@ const INTER_ACCOUNT_PATTERNS = [
   /MESMA TITULARIDADE/i, /MESMO TITULAR/i, /CONTA PROPRIA/i, /CONTAS PROPRIAS/i,
   /TRANSF.*MESMA TIT/i, /PIX.*MESMA TIT/i, /TED.*MESMA TIT/i, /TEF.*MESMA TIT/i, /DOC.*MESMA TIT/i,
   /PIX.*CONTA PROPRIA/i, /PIX.*MESMO TITULAR/i, /TRANSF.*ENTRE.*MINHAS.*CONTAS/i,
-  /PIX.*TRANSF.*(INTER|NUBANK|NU PAGAMENTOS|ITAU|BRADESCO|SANTANDER|BANCO DO BRASIL|BB|CAIXA|C6|BTG|XP|CLEAR|RICO)/i,
-  /TRANSF.*(INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BANCO DO BRASIL|BB|CAIXA|C6|BTG|XP|CLEAR|RICO)/i,
-  /TED.*(INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BB|CAIXA|C6|BTG|XP)/i,
-  /DOC.*(INTER|NUBANK|ITAU|BRADESCO|SANTANDER|BB|CAIXA|C6|BTG|XP)/i,
   /PIX.*(MESMA TIT|MESMO TIT|TITULARIDADE|CONTA PROPRIA|MINHAS CONTAS)/i,
   /TRANSF.*(MESMA TIT|MESMO TIT|TITULARIDADE|CONTA PROPRIA|MINHAS CONTAS)/i,
 ];
@@ -265,51 +262,28 @@ const PLUGGY_CATEGORY_MAP = {
   'notary and registry': 'Taxas Governamentais / Cartório'
 };
 
-/**
- * Converte data ISO da Pluggy para YYYY-MM-DD no fuso de Brasília (America/Sao_Paulo)
- * preservando datas puras em meia-noite UTC (T00:00:00.000Z).
- */
-export function extractBrazilDate(rawDate) {
-  if (!rawDate) return new Date().toISOString().slice(0, 10);
-  const str = String(rawDate).trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-  if (/T00:00:00(\.000)?Z$/i.test(str)) return str.slice(0, 10);
-  const parsed = new Date(str);
-  if (Number.isNaN(parsed.getTime())) return str.slice(0, 10);
-  try {
-    // en-CA produz YYYY-MM-DD
-    return new Intl.DateTimeFormat('en-CA', {
-      timeZone: 'America/Sao_Paulo',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit'
-    }).format(parsed);
-  } catch {
-    return str.slice(0, 10);
-  }
-}
+export const extractBrazilDate = adapterExtractBrazilDate;
 
 /**
  * Normaliza e classifica uma transação bruta do Pluggy
  */
 export function normalizePluggyTransaction(rawTx, account, userRules = []) {
-  const desc = (rawTx.description || rawTx.descriptionRaw || '').trim();
-  const merchantName = rawTx.merchant?.businessName || rawTx.merchant?.name || '';
-  const payerName = rawTx.paymentData?.payer?.name || '';
-  const receiverName = rawTx.paymentData?.receiver?.name || '';
-  const payerDoc = (rawTx.paymentData?.payer?.documentNumber?.value || '').replace(/\D/g, '');
-  const receiverDoc = (rawTx.paymentData?.receiver?.documentNumber?.value || '').replace(/\D/g, '');
-
+  // Fronteira modular: payload do provedor vira DTO canônico no adapter;
+  // daqui em diante o núcleo só conhece o DTO (trocar provedor = novo adapter).
+  const dto = pluggyAdapter.toCanonicalTransaction(rawTx, account);
+  const desc = dto.description;
+  const merchantName = dto.merchantName;
+  const payerName = dto.payerName;
+  const receiverName = dto.receiverName;
+  const payerDoc = dto.payerDocument;
+  const receiverDoc = dto.receiverDocument;
   const fullText = `${desc} ${merchantName} ${payerName} ${receiverName} ${payerDoc} ${receiverDoc}`.trim();
   const normalizedFull = normalizeText(fullText);
   const normalizedDesc = normalizeText(desc);
-
-  const rawAmount = Number(rawTx.amount) || 0;
-  const isCreditCard = account?.type === 'credit' || account?.type === 'CREDIT';
-
-  // Data e Período no calendário brasileiro
-  const dateStr = extractBrazilDate(rawTx.date);
-  const period = dateStr.slice(0, 7);
+  const rawAmount = dto.rawAmount;
+  const isCreditCard = dto.accountType === 'credit';
+  const dateStr = dto.date;
+  const period = dto.period;
 
   let assignedCat = null;
   let isTransfer = false;
@@ -367,7 +341,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   }
 
   // 2. Detecção de Pagamento de Fatura de Cartão (liquidação de passivo)
-  const rawPluggyCat = String(rawTx.category || '').trim().toLowerCase();
+  const rawPluggyCat = dto.bankCategory;
   if (!assignedCat) {
     if (rawPluggyCat === 'credit card payment' || FATURA_PATTERNS.some(p => p.test(normalizedDesc))) {
       assignedCat = 'Pagamento de Fatura';
@@ -382,7 +356,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   const sameDocumentTransfer = Boolean(payerDoc && receiverDoc && payerDoc.length >= 11 && payerDoc === receiverDoc);
   if (!assignedCat) {
     if (sameDocumentTransfer || rawPluggyCat === 'same person transfer' || INTER_ACCOUNT_PATTERNS.some(p => p.test(normalizedFull))) {
-      const isInflow = isCreditCard ? rawTx.type === 'CREDIT' : rawAmount >= 0;
+      const isInflow = isCreditCard ? dto.providerDirection === 'credit' : rawAmount >= 0;
       assignedCat = isInflow ? 'Transferência Recebida' : 'Transferência Enviada';
       isTransfer = true;
       categorySource = 'keyword';
@@ -394,7 +368,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   // 4. Detecção de Investimentos: rendimento (receita) vs aplicação/resgate (movimentação patrimonial)
   if (!assignedCat) {
     const isYield =
-      rawTx.operationType === 'RENDIMENTO_APLIC_FINANCEIRA' ||
+      dto.operationType === 'RENDIMENTO_APLIC_FINANCEIRA' ||
       /REMUNERACAO.*APLICAC|RENDIMENTO.*APLICAC|JUROS.*APLICAC|JUROS.*CREDIT|APLICACAO.*RENDEU|CDB.*VENCEU/i.test(normalizedDesc);
     if (isYield) {
       assignedCat = 'Rendimento Financeiro';
@@ -417,7 +391,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   let engineResult = null;
   if (!assignedCat) {
     engineResult = categorizationEngine.classifyTransaction(
-      { description: desc, amount: rawAmount },
+      { description: desc, amount: rawAmount, accountType: dto.accountType, direction: dto.direction },
       { rules: [] }
     );
     merchantKey = engineResult.merchantKey;
@@ -457,7 +431,7 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
       categoryJustification = 'Recebimento sem evidência suficiente; precisa de identificação.';
       needsIdentification = true;
     } else {
-      const isInflow = isCreditCard ? rawTx.type === 'CREDIT' : rawAmount > 0;
+      const isInflow = isCreditCard ? dto.providerDirection === 'credit' : rawAmount > 0;
       assignedCat = isInflow ? 'Outros Recebimentos' : 'Outros';
       categorySource = 'identification';
       categoryConfidence = engineResult?.confidence ?? 0.3;
@@ -481,16 +455,16 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   // Em cartão de crédito: compra é positiva (+), estorno/pagamento de fatura é negativo (-).
   let amount = rawAmount;
   if (isCreditCard) {
-    if (assignedCat === 'Pagamento de Fatura' || rawTx.type === 'CREDIT') {
+    if (assignedCat === 'Pagamento de Fatura' || dto.providerDirection === 'credit') {
       amount = -Math.abs(rawAmount);
-    } else if (rawTx.type === 'DEBIT') {
+    } else if (dto.providerDirection === 'debit') {
       amount = Math.abs(rawAmount);
     } else {
       amount = rawAmount < 0 ? Math.abs(rawAmount) : -Math.abs(rawAmount);
     }
   }
 
-  const cleanId = String(rawTx.id).replace(/[^\w-]/g, '');
+  const cleanId = dto.externalId;
 
   return {
     id: `tx-of-${cleanId}`,
@@ -512,17 +486,22 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     isInvestment: Boolean(isInvestment),
     hash: `of-${cleanId}`,
     dedupeKey: `of-${cleanId}`,
-    status: rawTx.status === 'POSTED' ? 'Liquidado' : 'Pendente',
+    status: dto.status === 'settled' ? 'Liquidado' : 'Pendente',
     openFinance: true,
     pluggyTransactionId: rawTx.id,
-    operationType: rawTx.operationType || (rawTx.paymentData?.paymentMethod || 'OUTROS'),
+    provider: dto.provider,
+    externalId: dto.externalId,
+    canonicalId: dto.canonicalId,
+    currency: dto.currency,
+    direction: assignedCat === 'Pagamento de Fatura' ? 'bill_payment' : dto.direction,
+    operationType: dto.operationType,
     // Resíduo 4: sem accountType na transação, compra de cartão órfã (conta
     // removida/reconectada) perdia a identidade de cartão na leitura.
     accountType: isCreditCard ? 'credit' : (account?.type || 'checking'),
-    billId: rawTx.creditCardMetadata?.billId || null,
-    billForecastDate: rawTx.creditCardMetadata?.billForecastDate || null,
-    installmentNumber: rawTx.creditCardMetadata?.installmentNumber ?? null,
-    totalInstallments: rawTx.creditCardMetadata?.totalInstallments ?? null
+    billId: dto.billId,
+    billForecastDate: dto.billForecastDate,
+    installmentNumber: dto.installmentNumber,
+    totalInstallments: dto.totalInstallments
   };
 }
 
@@ -736,10 +715,8 @@ export function reconcileInterAccountTransfers(store) {
     const amount = Number(t.amount) || 0;
     const isCredit = creditAccIds.has(t.accountId);
 
-    // Preserva regras/edições manuais explícitas exceto se forem categorias de transferência/fatura
-    if (t.userEditedCat && !['Transferência Enviada', 'Transferência Recebida', 'Transferência', 'Pagamento de Fatura'].includes(t.cat)) {
-      continue;
-    }
+    // Edição manual é verdade do usuário: reconciliação nunca sobrescreve.
+    if (t.userEditedCat) continue;
 
     if (FATURA_PATTERNS.some(p => p.test(desc) || p.test(norm))) {
       t.cat = 'Pagamento de Fatura';
@@ -996,7 +973,7 @@ export function reconcileInterAccountTransfers(store) {
       }
     }
 
-    if (bestInflow && bestScore >= 5) {
+    if (bestInflow && bestScore >= 14) {
       usedInflowIds.add(bestInflow.id);
       const pairId = outTx.transferPairId || bestInflow.transferPairId || `transf-pair-${outTx.id}-${bestInflow.id}`;
       const bestInAcc = accMap.get(bestInflow.accountId);

@@ -391,7 +391,15 @@
     }
 
     const current = currentCategoryOf(tx);
-    const amount = txAmountOf(tx);
+    const rawAmount = txAmountOf(tx);
+    // Sinal econômico único: direção canônica manda; cartão sem direção usa
+    // a convenção FiFlow (compra + = saída). Sem isso compra de cartão
+    // positiva era rejeitada como "receita" e caía em Outros.
+    const amount = rawAmount == null ? null
+      : tx.direction === 'outflow' ? -Math.abs(rawAmount)
+      : (tx.direction === 'inflow' || tx.direction === 'bill_payment') ? Math.abs(rawAmount)
+      : (tx.accountType === 'credit' || tx.accountType === 'CREDIT') ? -rawAmount
+      : rawAmount;
     // Sinal incompatível com a categoria sugerida (receita virando consumo ou
     // despesa virando receita): mantém a atual específica ou pergunta.
     const guardSign = (category, confidence, source, justification, extra = {}) => {
