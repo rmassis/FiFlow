@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import { parseCopilotIntent, proposeCopilotAction, confirmCopilotAction, undoCopilotAction, runCopilotRead } from '../api/_lib/copilot-agent.js';
 
 const store = () => ({ accounts:[{id:'a',name:'Conta',type:'checking'}], transactions:[
- {id:'1',accountId:'a',date:'2026-12-01',period:'2026-12',description:'DROGARIA SAO PAULO',cat:'Outros',amount:-50,status:'efetivado'},
+ {id:'1',accountId:'a',date:'2026-12-01',period:'2026-12',description:'DROGASIL',cat:'Outros',amount:-50,status:'efetivado'},
  {id:'2',accountId:'a',date:'2026-12-02',period:'2026-12',description:'PIX ENVIADO Maria Silva',cat:'Outros',amount:-100,status:'efetivado'}],
  contasPagar:[],userRules:[],userCategories:[],savingsGoals:[],budgets:{},copilotActions:[],copilotAudit:[] });
 

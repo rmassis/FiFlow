@@ -8,6 +8,7 @@ import { getAuthenticatedUser, getUserStore } from '../supabase.js';
 import { normalizeStoreShape } from '../openfinance-sync.js';
 import { persistFullUserDataToSupabase } from '../db-persistence.js';
 import safeOps from '../../../assets/js/fiflow-safe-operations.js';
+import { buildShadowPreview } from '../ai-categorization.js';
 
 const MUTATING = new Set(['apply-recategorization', 'soft-delete', 'restore-batch']);
 
@@ -48,6 +49,11 @@ export default async function handler(req, res) {
     switch (action) {
       case 'preview-recategorization':
         result = { success: true, preview: safeOps.buildRecategorizationPreview(store) };
+        break;
+      case 'preview-ai-shadow':
+        // Sombra pura: store é clone, nada é persistido (fora de MUTATING),
+        // Luna só sugere e sugestão nunca entra no balde aplicar.
+        result = { success: true, shadowPreview: await buildShadowPreview(store) };
         break;
       case 'preview-deletion':
         result = { success: true, preview: safeOps.buildDeletionPreview(store) };
@@ -92,7 +98,7 @@ export default async function handler(req, res) {
       default:
         return res.status(400).json({
           error: `Ação segura desconhecida: ${action || '(vazia)'}. ` +
-            'Use preview-recategorization, preview-deletion, apply-recategorization, ' +
+            'Use preview-recategorization, preview-ai-shadow, preview-deletion, apply-recategorization, ' +
             'soft-delete, list-batches ou restore-batch.'
         });
     }

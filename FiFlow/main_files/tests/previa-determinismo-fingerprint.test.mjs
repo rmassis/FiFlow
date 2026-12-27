@@ -18,7 +18,7 @@ function makeStore() {
       { id: 'r1', pattern: 'ANTONIA', cat: 'Restaurante', priority: 10 }
     ],
     transactions: [
-      { id: 't1', pluggyTransactionId: 'p1', openFinance: true, hash: 'of-p1', accountId: 'acc', date: '2026-01-01', description: 'DROGARIA SAO PAULO', amount: -50, cat: 'Outros', status: 'Liquidado' },
+      { id: 't1', pluggyTransactionId: 'p1', openFinance: true, hash: 'of-p1', accountId: 'acc', date: '2026-01-01', description: 'DROGASIL', amount: -50, cat: 'Outros', status: 'Liquidado' },
       { id: 't2', pluggyTransactionId: 'p2', openFinance: true, hash: 'of-p2', accountId: 'acc', date: '2026-01-02', description: 'PIX ENVIADO Joao Silva', amount: -100, cat: 'Outros', status: 'Liquidado' },
       { id: 't3', pluggyTransactionId: 'p3', openFinance: true, hash: 'of-p3', accountId: 'acc', date: '2026-01-03', description: 'MOYA JOALHEIROS', amount: -7000, cat: 'Joalheria e Relógios', status: 'Liquidado', userEditedCat: true, categorySource: 'manual' }
     ]
@@ -67,6 +67,7 @@ test('aplicar com prévia velha é recusado mesmo com contagem igual', () => {
   a.transactions[2].userEditedCat = false;
   a.transactions[2].categorySource = 'auto';
   a.transactions[2].cat = 'Outros';
+  a.transactions[2].description = 'ANTONIA'; // regra do usuário: fonte validada, aplica 1
   const previewA = S.buildRecategorizationPreview(a, { now: NOW });
   assert.equal(previewA.apply.count, 1);
 

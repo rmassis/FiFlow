@@ -42,7 +42,8 @@ test('Luna em lote por comerciante, enum fechado, pessoa/abstenção fora', asyn
   };
   const out = await classifyMerchantsWithLuna(aiCandidates, { apiKey: 'test', fetchFn });
   assert.equal(out.calls, 1);
-  assert.equal(out.suggestions.get('LOJAXYZCOMERCIO').category, 'Compras');
+  assert.equal(out.suggestions.get('LOJAXYZCOMERCIO|outflow').category, 'Compras');
+  assert.equal(out.suggestions.get('LOJAXYZCOMERCIO|outflow').shadow, true);
   assert.doesNotMatch(JSON.stringify(payload), /Maria|12345678/);
   const bad = validateAiResults(aiCandidates, [{ id: 0, subcategory: 'Salário', confidence: 0.99 }]);
   assert.equal(bad.suggestions.size, 0);
@@ -63,9 +64,13 @@ test('fila pós-sync + cache + prévia histórica sem aplicar', async () => {
   assert.equal(preview.executed, false);
   assert.equal(preview.preservedManualCategory.count, 1);
   assert.equal(preview.preservedRuleCategory.count, 1);
-  assert.equal(preview.apply.count, 2);
+  // Luna em sombra: sugestão nunca entra no balde aplicar.
+  assert.equal(preview.apply.count, 0);
+  assert.equal(preview.suggestions.count, 2);
+  assert.equal(preview.ai.shadow, true);
   assert.equal(preview.outros.beforeTx, 3);
-  assert.equal(preview.outros.afterAutoTx, 1);
+  assert.equal(preview.outros.afterAutoTx, 3);
+  assert.equal(preview.outros.afterAutoPlusSuggestionsTx, 1);
   assert.equal(s.transactions[0].cat, 'Outros');
 });
 
