@@ -211,6 +211,143 @@ export function validatePluggyWebhookAuth(req, expectedSecret) {
   return { valid: crypto.timingSafeEqual(a, b), configured: true };
 }
 
+function sanitizePluggyObservabilityToken(value, { allowSlash = false } = {}) {
+  const token = String(value ?? '').trim();
+  const pattern = allowSlash
+    ? /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/
+    : /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+  return pattern.test(token) ? token : null;
+}
+
+function asPlainObject(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+}
+
+/**
+ * Reduz um payload de webhook da Pluggy ao mínimo necessário para observar
+ * um item ainda não registrado. Nenhum outro campo atravessa esta fronteira:
+ * payload bruto, credenciais, clientUserId, dados bancários, documentos e a
+ * mensagem crua do provedor são descartados aqui e nunca persistidos.
+ */
+export function sanitizePluggyWebhookEventForObservability(payload = {}) {
+  const root = asPlainObject(payload);
+  const data = asPlainObject(root.data);
+  const item = Object.keys(asPlainObject(root.item)).length > 0
+    ? asPlainObject(root.item)
+    : asPlainObject(data.item);
+  const error = [
+    asPlainObject(root.error),
+    asPlainObject(data.error),
+    asPlainObject(item.error)
+  ].find((candidate) => Object.keys(candidate).length > 0) || {};
+
+  const errorCode = sanitizePluggyObservabilityToken(
+    error.code ?? root.errorCode ?? data.errorCode ?? item.errorCode
+  );
+  const executionStatus = sanitizePluggyObservabilityToken(
+    root.executionStatus ?? data.executionStatus ?? item.executionStatus ?? errorCode
+  );
+  const status = sanitizePluggyObservabilityToken(
+    root.status ?? data.status ?? item.status
+  );
+  const classificationHint = [errorCode, executionStatus, status].filter(Boolean).join(' ');
+  const safeMessage = sanitizeUserFacingError(
+    { code: errorCode || '', message: classificationHint },
+    'Item ainda não registrado no FiFlow.'
+  );
+
+  return {
+    event: sanitizePluggyObservabilityToken(root.event, { allowSlash: true }) || 'unknown',
+    itemId: sanitizePluggyObservabilityToken(root.itemId ?? data.itemId ?? item.id),
+    errorCode,
+    executionStatus,
+    status,
+    safeMessage
+  };
+}
+
+/**
+ * Monta o texto de pluggy_webhook_events.error_message somente com os campos
+ * sanitizados acima. Aceita payload bruto ou o resultado do sanitizador.
+ */
+export function buildUnregisteredPluggyWebhookErrorMessage(payload = {}) {
+  const sanitized = payload && typeof payload === 'object' && 'safeMessage' in payload
+    ? {
+        event: sanitizePluggyObservabilityToken(payload.event, { allowSlash: true }) || 'unknown',
+        itemId: sanitizePluggyObservabilityToken(payload.itemId),
+        errorCode: sanitizePluggyObservabilityToken(payload.errorCode),
+        executionStatus: sanitizePluggyObservabilityToken(payload.executionStatus),
+        status: sanitizePluggyObservabilityToken(payload.status),
+        safeMessage: sanitizeUserFacingError(
+          {
+            code: payload.errorCode || '',
+            message: [payload.errorCode, payload.executionStatus, payload.status].filter(Boolean).join(' ')
+          },
+          'Item ainda não registrado no FiFlow.'
+        )
+      }
+    : sanitizePluggyWebhookEventForObservability(payload);
+
+  return [
+    'item_not_registered',
+    `item_id=${sanitized.itemId || 'unknown'}`,
+    `event=${sanitized.event}`,
+    `error_code=${sanitized.errorCode || 'unknown'}`,
+    `execution_status=${sanitized.executionStatus || 'unknown'}`,
+    `status=${sanitized.status || 'unknown'}`,
+    `message=${sanitized.safeMessage}`
+  ].join('; ').slice(0, 500);
+}
+
+/**
+ * Registra, de forma idempotente, um evento de item ainda não registrado em
+ * pluggy_webhook_events. Grava apenas itemId/evento nas colunas próprias e o
+ * resumo sanitizado em error_message; user_id fica nulo por definição.
+ * Falhas de persistência não quebram a resposta 200 do webhook.
+ */
+export async function recordUnregisteredPluggyWebhookEvent(
+  { eventKey, payload = {}, supabaseRequestFn = supabaseRequest } = {}
+) {
+  const sanitized = sanitizePluggyWebhookEventForObservability(payload);
+  if (!sanitized.itemId || typeof supabaseRequestFn !== 'function') {
+    return { recorded: false, reason: 'missing_item_or_store' };
+  }
+
+  const key = String(eventKey || '').trim() ||
+    `${sanitized.event}:${sanitized.itemId}:unregistered`;
+  const now = new Date().toISOString();
+
+  try {
+    const checkRes = await supabaseRequestFn(
+      `/pluggy_webhook_events?event_key=eq.${encodeURIComponent(key)}&select=id&limit=1`
+    );
+    if (!checkRes || !checkRes.ok) {
+      return { recorded: false, reason: 'store_unavailable' };
+    }
+    const rows = await checkRes.json();
+    if (Array.isArray(rows) && rows.length > 0) {
+      return { recorded: false, duplicate: true, source: 'db' };
+    }
+
+    const postRes = await supabaseRequestFn('/pluggy_webhook_events', {
+      method: 'POST',
+      body: JSON.stringify({
+        event_key: key,
+        event_type: sanitized.event,
+        item_id: sanitized.itemId,
+        user_id: null,
+        status: 'ignored_unregistered',
+        error_message: buildUnregisteredPluggyWebhookErrorMessage(sanitized),
+        received_at: now,
+        processed_at: now
+      })
+    });
+    return { recorded: Boolean(postRes && postRes.ok), duplicate: false };
+  } catch {
+    return { recorded: false, reason: 'store_unavailable' };
+  }
+}
+
 /**
  * Garante idempotência no processamento de eventos de webhook (memória + banco de dados).
  */

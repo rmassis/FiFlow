@@ -6,6 +6,7 @@ import { syncPluggyItemsForUser } from '..//openfinance-sync.js';
 import {
   validatePluggyWebhookAuth,
   checkAndRecordWebhookIdempotency,
+  recordUnregisteredPluggyWebhookEvent,
   sanitizeUserFacingError
 } from '..//pluggy-security.js';
 
@@ -57,13 +58,22 @@ export default async function handler(req, res) {
       }
     }
 
+    // 2. Idempotência por chave única de evento
+    const eventKey = String(eventId || rawBodyId || `${event}:${itemId}:${data?.updatedAt || data?.createdAt || new Date().toISOString().slice(0, 16)}`);
+
     if (!userId) {
+      // Observabilidade do item ainda não registrado: grava somente o resumo
+      // sanitizado (itemId, evento, error.code, executionStatus/status e
+      // mensagem segura) em pluggy_webhook_events.error_message — nunca o
+      // payload bruto, credenciais ou dados bancários.
+      await recordUnregisteredPluggyWebhookEvent({
+        eventKey,
+        payload: req.body || {},
+        supabaseRequestFn: supabaseRequest
+      });
       console.warn(`[Pluggy Webhook] Conexão ${itemId} não encontrada no Supabase.`);
       return res.status(200).json({ received: true, note: 'item not registered yet' });
     }
-
-    // 2. Idempotência por chave única de evento
-    const eventKey = String(eventId || rawBodyId || `${event}:${itemId}:${data?.updatedAt || data?.createdAt || new Date().toISOString().slice(0, 16)}`);
     const idem = await checkAndRecordWebhookIdempotency(eventKey, {
       supabaseRequestFn: supabaseRequest,
       payload: { event, itemId, userId }
