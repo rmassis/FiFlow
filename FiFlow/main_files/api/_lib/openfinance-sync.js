@@ -566,7 +566,10 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
             primaryColor: brand.color
           },
           pluggyStatus: item.status || 'UPDATED',
-          lastUpdatedAt: item.lastUpdatedAt || now,
+          // Frescor real: sem lastUpdatedAt do item, preserva o
+          // anterior; nunca carimba "agora" como dado atualizado.
+          lastUpdatedAt: item.lastUpdatedAt
+            || (existingConnRows.find((c) => c.item_id === itemId)?.metadata?.lastUpdatedAt ?? null),
           consentExpiresAt,
           errorMessage: connectionError,
           holderDocHashes: mergedHolderDocHashes,

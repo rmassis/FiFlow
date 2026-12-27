@@ -648,8 +648,16 @@
         nome,
         origem: 'open_finance',
         status,
+        // Frescor real (27/12/2026): vale a última atualização dos DADOS
+        // no banco (lastUpdatedAt do item), não a última tentativa de
+        // sincronização (last_sync_at é carimbado a cada sync e fazia
+        // banco parado — PicPay desde 02/11/2026 — parecer saudável).
         ultimaSync: firstSaneSyncTimestamp(
-          [conn.last_sync_at, conn.lastSyncAt, conn.metadata?.lastUpdatedAt, conn.created_at],
+          [conn.metadata?.lastUpdatedAt, conn.dataUpdatedAt, conn.lastUpdatedAt],
+          referenceDate
+        ),
+        ultimaTentativaSync: firstSaneSyncTimestamp(
+          [conn.last_sync_at, conn.lastSyncAt, conn.created_at],
           referenceDate
         ),
         consentimentoExpiraEm: conn.expires_at || conn.expiresAt || conn.metadata?.consentExpiresAt || null,
@@ -678,6 +686,7 @@
         origem: 'manual',
         status: 'manual',
         ultimaSync: null,
+        ultimaTentativaSync: null,
         consentimentoExpiraEm: null,
         ultimoErro: null,
         primaryColor: acc.color || '#FF7A00',
@@ -1363,6 +1372,10 @@
       const openBillsTotal = round2(
         linkedAccounts.filter((a) => a.tipo === 'cartao').reduce((s, a) => s + (Number(a.faturaAberta) || 0), 0)
       );
+      const dataUpdatedAt = sanitizeSyncTimestamp(inst.ultimaSync, referenceDate);
+      const refMs = (referenceDate instanceof Date ? referenceDate : new Date()).getTime();
+      const dataAgeHours = dataUpdatedAt ? (refMs - new Date(dataUpdatedAt).getTime()) / 3600000 : null;
+      const isStale = !isManual && (hasError || dataAgeHours === null || dataAgeHours > 48);
       return {
         id: inst.id,
         itemId: inst.itemId,
@@ -1371,9 +1384,13 @@
         origem: inst.origem,
         originLabel: isManual ? 'Manual' : 'Open Finance',
         status: inst.status,
-        statusLabel: isManual ? 'Manual' : (hasError ? 'Atenção' : (inst.status === 'pendente' ? 'Sincronizando' : 'Conectado')),
+        statusLabel: isManual ? 'Manual' : (isStale ? 'Desatualizado' : (inst.status === 'pendente' ? 'Sincronizando' : 'Conectado')),
         hasError,
-        lastSyncAt: sanitizeSyncTimestamp(inst.ultimaSync, referenceDate),
+        lastSyncAt: dataUpdatedAt,
+        dataUpdatedAt,
+        lastAttemptAt: sanitizeSyncTimestamp(inst.ultimaTentativaSync, referenceDate),
+        isStale,
+        dataAgeHours: dataAgeHours === null ? null : round2(dataAgeHours),
         lastSyncFormatted: isManual
           ? 'Sem sincronização automática'
           : formatDateTimeBR(sanitizeSyncTimestamp(inst.ultimaSync, referenceDate)),
