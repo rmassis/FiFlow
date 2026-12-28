@@ -9,6 +9,9 @@
 --     outra tabela referencia o cluster.
 -- Ordem de drop respeita as FKs internas: filhas (shares, members) antes da
 -- pai (groups). Sem CASCADE: qualquer dependência inesperada aborta.
+-- Única dependência cruzada: a policy family_groups_owner_or_member (em
+-- family_groups) lê family_members num EXISTS — ela é removida antes,
+-- explicitamente, para o drop seguir sem CASCADE.
 -- Snapshot pré-drop (DDL, policies, índices, constraints e contagens):
 --   hidden_files/db-audit-pos-limpeza-2026-12-28/family-cluster-snapshot.json
 -- Rollback: 20261228_drop_family_tables.rollback.sql (recria as 3 tabelas
@@ -25,6 +28,8 @@ BEGIN
     RAISE EXCEPTION 'Cluster family_* não está vazio — drop abortado.';
   END IF;
 END $$;
+
+DROP POLICY IF EXISTS "family_groups_owner_or_member" ON public.family_groups;
 
 DROP TABLE IF EXISTS public.family_account_shares;
 DROP TABLE IF EXISTS public.family_members;
