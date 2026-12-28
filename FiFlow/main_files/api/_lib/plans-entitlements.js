@@ -173,7 +173,7 @@ export const PLAN_CONFIGS = Object.freeze({
     annualTotalPrice: 118.80,
     annualDiscountPct: 33,
     limits: Object.freeze({
-      maxBankConnections: 3,
+      maxBankConnections: 1,
       maxMonthlyImportedTransactions: null, // ilimitado
       aiMonthlyQuota: 0,
       byokEnabled: false
@@ -198,7 +198,7 @@ export const PLAN_CONFIGS = Object.freeze({
     annualTotalPrice: 199.00,
     annualDiscountPct: 33,
     limits: Object.freeze({
-      maxBankConnections: 6,
+      maxBankConnections: 2,
       maxMonthlyImportedTransactions: null, // ilimitado
       aiMonthlyQuota: 100,
       byokEnabled: true
@@ -516,7 +516,7 @@ export function checkOpenFinanceConnectionAllowance(store = {}, userId = null, a
       remaining: 0,
       requiredPlan: 'premium',
       code: 'OPEN_FINANCE_LOCKED',
-      reason: 'A sincronização automática via Open Finance está disponível a partir do plano Premium (até 3 conexões) e Pro (até 6 conexões).'
+      reason: 'A sincronização automática via Open Finance está disponível a partir do plano Premium (1 conexão) e Pro (até 2 conexões).'
     };
   }
 
@@ -534,7 +534,7 @@ export function checkOpenFinanceConnectionAllowance(store = {}, userId = null, a
     reason: allowed
       ? null
       : cfg.id === 'premium'
-        ? `Você atingiu o limite máximo de ${limit} conexões ativas no plano Premium. Faça upgrade para o plano Pro para conectar até 6 bancos/cartões.`
+        ? `Você atingiu o limite máximo de ${limit} conexão ativa no plano Premium. Faça upgrade para o plano Pro para conectar até 2 bancos/cartões.`
         : `Você atingiu o limite máximo de ${limit} conexões bancárias/cartões ativas no plano Pro.`
   };
 }
@@ -558,12 +558,12 @@ export async function checkOpenFinanceConnectionAllowanceForUser(
   return checkOpenFinanceConnectionAllowance(target, user?.id || null, activeConnectionsCount, now);
 }
 
-export const OPEN_FINANCE_SYNC_RULE_REASON = 'A sincronização automática via Open Finance está disponível a partir do plano Premium (até 3 conexões) e Pro (até 6 conexões).';
+export const OPEN_FINANCE_SYNC_RULE_REASON = 'A sincronização automática via Open Finance está disponível a partir do plano Premium (1 conexão) e Pro (até 2 conexões).';
 
 /**
- * Gate da SINCRONIZAÇÃO Open Finance (automática ou manual) — regra de
- * 28/12/2026 definida por Rodrigo: sync só a partir do Premium (até 3
- * conexões) e Pro (até 6). Freemium NÃO sincroniza, mesmo que ainda tenha
+ * Gate da SINCRONIZAÇÃO Open Finance — regra revisada em 28/12/2026
+ * pela Missão Malvo (Rodrigo): sync só a partir do Premium (1 conexão)
+ * e Pro (até 2 conexões). Freemium NÃO sincroniza, mesmo que ainda tenha
  * conexões ativas guardadas (ex.: downgrade) — os dados ficam preservados,
  * apenas não atualizam. A contagem de conexões é a do gate de conexão
  * (bank_connections ativas somando TODOS os provedores); aqui só importa
