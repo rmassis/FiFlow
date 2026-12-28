@@ -13647,110 +13647,12 @@ ${userName}`;
     }
   }
 
-  // Hidratação e eventos reais em signin.html e signup.html
-
-  function hydrateAuthPages() {
-    const page = currentPageName();
-    if (page !== 'signin.html' && page !== 'signup.html') return;
-
-    const form = document.querySelector('form');
-    if (!form) return;
-
-    // Mascara inputs de senha corretamente e ativa toggle de visibilidade
-    form.querySelectorAll('input[placeholder*="Senha"]').forEach((pwdInput) => {
-      pwdInput.type = 'password';
-      const eyeBtn = pwdInput.parentElement?.querySelector('button');
-      if (eyeBtn) {
-        eyeBtn.type = 'button';
-        eyeBtn.addEventListener('click', (e) => {
-          e.preventDefault();
-          pwdInput.type = pwdInput.type === 'password' ? 'text' : 'password';
-        });
-      }
-    });
-
-    // Google OAuth
-    document.querySelectorAll('a').forEach((a) => {
-      if (a.textContent.includes('Entrar com Google')) {
-        a.addEventListener('click', (e) => {
-          e.preventDefault();
-          global.FiFlowSupabaseAuth?.signInWithGoogle?.();
-        });
-      }
-    });
-
-    // Atalho local instantâneo para desenvolvimento
-    if (!document.getElementById('fiflow-local-login-btn')) {
-      const localBtn = document.createElement('button');
-      localBtn.id = 'fiflow-local-login-btn';
-      localBtn.type = 'button';
-      localBtn.className = 'mt-3 flex w-full items-center justify-center rounded-lg border border-success-300 py-3 text-sm font-bold text-success-300 hover:bg-success-50 transition-all';
-      localBtn.textContent = 'Acessar Conta Local Sincronizada (Rodrigo Magalhães)';
-      localBtn.onclick = () => {
-        localStorage.removeItem('fiflow_signed_out');
-        clearStoredCache();
-        window.location.href = 'index.html';
-      };
-      form.insertAdjacentElement('afterend', localBtn);
-    }
-
-    if (page === 'signin.html') {
-      const submitLink = form.querySelector('a[href="index.html"]');
-      if (submitLink) {
-        submitLink.addEventListener('click', async (e) => {
-          const emailInput = form.querySelector('input[placeholder*="e-mail"], input[type="email"]');
-          const pwdInput = form.querySelector('input[placeholder*="Senha"]');
-          const email = emailInput?.value?.trim();
-          const password = pwdInput?.value;
-          if (!email || !password) return; // deixa navegar ou exige preenchimento
-          e.preventDefault();
-          submitLink.textContent = 'Autenticando...';
-          try {
-            await global.FiFlowSupabaseAuth.signInWithPassword(email, password);
-            window.location.href = 'index.html';
-          } catch (err) {
-            submitLink.textContent = 'Entrar';
-            showToast(err.message, 'error');
-          }
-        });
-      }
-    }
-
-    if (page === 'signup.html') {
-      const submitLink = form.querySelector('a[href="signin.html"]');
-      if (submitLink) {
-        submitLink.addEventListener('click', async (e) => {
-          const inputs = form.querySelectorAll('input:not([type="checkbox"])');
-          const firstName = inputs[0]?.value?.trim() || '';
-          const lastName = inputs[1]?.value?.trim() || '';
-          const email = inputs[2]?.value?.trim() || '';
-          const password = inputs[3]?.value || '';
-          const confirmPwd = inputs[4]?.value || '';
-          if (!email || !password) return;
-          e.preventDefault();
-          if (password !== confirmPwd) {
-            showToast('As senhas não conferem.', 'error');
-            return;
-          }
-          submitLink.textContent = 'Criando conta...';
-          try {
-            const res = await fetch('/api/auth/register', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ email, password, fullName: `${firstName} ${lastName}`.trim() })
-            });
-            const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Erro ao cadastrar');
-            showToast('Conta criada! Redirecionando para entrar...');
-            setTimeout(() => (window.location.href = 'signin.html'), 1000);
-          } catch (err) {
-            submitLink.textContent = 'Cadastrar';
-            showToast(err.message, 'error');
-          }
-        });
-      }
-    }
-  }
+  // signin.html/signup.html NÃO carregam este arquivo: login, cadastro,
+  // Google OAuth, toggle de senha e botão local são do fiflow-auth.js
+  // (controlador dedicado). O handler legado que vivia aqui (posicional,
+  // sem termos e sem usar a sessão do register) era código morto — ele só
+  // executaria nestas duas páginas — e foi removido na auditoria de
+  // contas novas (27/12/2026). Não reintroduzir auth neste arquivo.
 
   // Render por página em duas fases. Antes TODOS os hydrators rodavam em
   // toda página (bindTableControls 2x, gráficos ECharts e o dispatch que
@@ -13838,10 +13740,6 @@ ${userName}`;
 
   async function bootHydration(forceRefresh = false) {
     const page = currentPageName();
-    if (page === 'signin.html' || page === 'signup.html') {
-      hydrateAuthPages();
-      return;
-    }
 
     // Plano exibido segue os entitlements quando eles chegam/mudam
     // (refresh assíncrono do PlanGuard): re-sincroniza o cabeçalho em vez
