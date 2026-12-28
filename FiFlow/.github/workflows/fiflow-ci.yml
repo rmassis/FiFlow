@@ -36,6 +36,9 @@ jobs:
       - name: Build de conferência (gera public/)
         working-directory: FiFlow/main_files
         run: node build-vercel.mjs
+      - name: Budget de bundle (Fase C — tetos em scripts/bundle-budgets.json)
+        working-directory: FiFlow/main_files
+        run: node scripts/check-bundle-budget.mjs public
 
   migrations:
     # Migração SQL nova só entra com rollback correspondente ao lado

@@ -8,6 +8,29 @@ Referência real: o backup feito em 27/12/2026, antes do reset total,
 tinha **25 tabelas, 15.515 linhas e metadados de 17 usuários** — e foi
 verificado por hashes antes de qualquer exclusão. É esse o padrão mínimo.
 
+## Estado atual e PITR (atualizado na Fase C, 28/12/2026)
+
+- **Estado atual: somente backup lógico** (este runbook). Não há PITR
+  ativo conhecido — antes de afirmar qualquer coisa sobre o plano/
+  add-ons do projeto, confirmar no painel do Supabase (Project →
+  Settings → Add-ons / Database → Backups), porque plano e add-on não
+  são verificáveis a partir do código.
+- **PITR (Point-in-Time Recovery)** do Supabase é um add-on **pago**:
+  referência de preço registrada nesta fase: **US$ 100/mês com retenção
+  de 7 dias** (preço muda; confirmar no painel no ato da decisão).
+  **Nada foi comprado.** É decisão explícita do Rodrigo: pagar só se o
+  risco de perda entre backups lógicos justificar o custo fixo.
+- O que o PITR mudaria: restauração do banco para **qualquer instante**
+  dentro da janela de retenção (não só para o momento do backup
+  lógico), direto pelo painel (Database → Backups → Point in Time →
+  escolher o instante → restaurar para novo projeto ou no lugar, com
+  confirmação). O procedimento de restore lógico acima continua válido
+  para o backup em JSON e como plano B independente da plataforma.
+- Enquanto o PITR não for ativado: a proteção real é a **cadência** do
+  backup lógico (semanal e antes de qualquer operação destrutiva) com
+  verificação por hashes. Backup lógico velho + sem PITR = janela de
+  perda conhecida e aceita até decisão em contrário.
+
 ## O que o backup contém — e o que NÃO contém
 
 Contém:

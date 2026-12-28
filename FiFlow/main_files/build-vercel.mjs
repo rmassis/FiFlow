@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.28'; // 3.28: Fase A stack — funções Vercel em sfo1 (perto do Supabase us-west-1) e contrato incremental como padrão (boot summary + 1ª página paginada no banco, hidratação progressiva, rollback fiflow_incremental_read=0)
+const ASSET_VERSION = '3.29'; // 3.29: Fase C stack — observabilidade/rate-limit nas APIs (sem mudança visual) + scripts oficiais Vercel Analytics/Speed Insights injetados no build; 3.28: 3.28: Fase A stack — funções Vercel em sfo1 (perto do Supabase us-west-1) e contrato incremental como padrão (boot summary + 1ª página paginada no banco, hidratação progressiva, rollback fiflow_incremental_read=0)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -173,6 +173,26 @@ function optimizeHtmlAssets(content) {
   return html;
 }
 
+// Fase C (2026-12-28): Vercel Analytics + Speed Insights (método oficial
+// para sites estáticos/multipágina: scripts servidos pela própria Vercel
+// em /_vercel/insights e /_vercel/speed-insights). São defer, sem layout
+// nem bloqueio de renderização. Só coletam depois que o recurso é ATIVADO
+// no painel da Vercel (Project → Analytics / Speed Insights → Enable);
+// sem ativação, a Vercel responde 404 nesses caminhos e nada é coletado.
+// Desligar a injeção: FIFLOW_VERCEL_ANALYTICS=0 no build.
+const VERCEL_ANALYTICS_SCRIPTS = `
+  <script defer src="/_vercel/insights/script.js"></script>
+  <script defer src="/_vercel/speed-insights/script.js"></script>
+`;
+function injectVercelAnalytics(content) {
+  if (process.env.FIFLOW_VERCEL_ANALYTICS === '0') return content;
+  const html = String(content || '');
+  if (html.includes('/_vercel/insights/script.js')) return html;
+  if (html.includes('</body>')) return html.replace('</body>', `${VERCEL_ANALYTICS_SCRIPTS}</body>`);
+  if (html.includes('</head>')) return html.replace('</head>', `${VERCEL_ANALYTICS_SCRIPTS}</head>`);
+  return html + VERCEL_ANALYTICS_SCRIPTS;
+}
+
 function copyFolderRecursive(src, dest) {
   if (!fs.existsSync(src)) return;
   fs.mkdirSync(dest, { recursive: true });
@@ -240,6 +260,9 @@ for (const file of files) {
     }
 
     content = optimizeHtmlAssets(content);
+
+    // Fase C: Analytics/Speed Insights (scripts oficiais, defer, sem visual).
+    content = injectVercelAnalytics(content);
     
     // Injeta script de roteador de hash antes de </head>
     if (content.includes('</head>')) {

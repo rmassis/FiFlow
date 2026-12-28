@@ -35,6 +35,7 @@ import {
   ensureBillingState,
   sanitizeBillingForClient
 } from './_lib/asaas-billing.js';
+import { withObservability } from './_lib/observability.js';
 
 async function countActiveBankConnections(userId, store) {
   try {
@@ -109,7 +110,7 @@ function buildEntitlementsResponse(store, userId, activeOpenFinanceConnections =
   };
 }
 
-export default async function handler(req, res) {
+async function routeHandler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
@@ -438,3 +439,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message || 'Erro interno em /api/plans' });
   }
 }
+
+// Fase C (2026-12-28): log estruturado por requisição (withObservability).
+export default withObservability('plans', routeHandler);

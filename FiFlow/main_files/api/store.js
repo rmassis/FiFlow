@@ -34,8 +34,10 @@ import {
   settleMaturedReferrals
 } from './_lib/referral-engine.js';
 import { preserveServerOwnedStoreFields, sanitizeStoreForClient } from './_lib/security-gate0.js';
+import { withObservability } from './_lib/observability.js';
+import { applyRateLimit } from './_lib/rate-limit.js';
 
-export default async function handler(req, res) {
+async function storeHandler(req, res) {
   const _t0 = Date.now();
   const _timings = [];
   const _mark = (name, since) => _timings.push(`${name};dur=${Math.max(0, Date.now() - since)}`);
@@ -716,3 +718,19 @@ export default async function handler(req, res) {
     return res.status(status).json({ error: error.message });
   }
 }
+
+// Fase C (2026-12-28): log estruturado por requisição em toda a rota e
+// rate limit SOMENTE nas ações de importação de extrato (preset `import`:
+// validate-import/preview-import/import-statement). Leitura e salvamento
+// normal da store NÃO são limitados — uso legítimo não pode ser bloqueado.
+const STORE_IMPORT_ACTIONS = new Set(['validate-import', 'preview-import', 'import-statement']);
+
+async function storeWithRateLimit(req, res) {
+  if (req.method === 'POST' && STORE_IMPORT_ACTIONS.has(req.body?.action)) {
+    const allowed = await applyRateLimit(req, res, { bucket: 'import' });
+    if (!allowed) return;
+  }
+  return storeHandler(req, res);
+}
+
+export default withObservability('store', storeWithRateLimit);
