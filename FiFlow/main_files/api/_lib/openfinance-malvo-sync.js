@@ -49,6 +49,10 @@ import {
 import { normalizeStoreShape } from './openfinance-sync.js';
 import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase, persistOpenFinanceStoreWithRetry } from './db-persistence.js';
 import { restoreStandbyInStore } from './connection-standby.js';
+import {
+  createOpenFinanceControl, incrementalFromDate, classifyProviderError,
+  nextFailureState, successState
+} from './openfinance-control.js';
 import { enqueueAiCategorization } from './ai-categorization.js';
 import {
   buildMalvoRawRecords, persistRawTransactions,
@@ -109,7 +113,7 @@ export function createMalvoSync(deps = {}) {
   const d = { ...defaultDeps(), ...deps };
   const client = { ...defaultDeps().client, ...(deps.client || {}) };
 
-  async function syncMalvoItemForUser(userId, options = {}) {
+  async function syncMalvoItemForUserInner(userId, options = {}) {
     const syncStartMs = Date.now();
     const itemId = String(options.itemId || '').trim();
     if (!userId) throw new MalvoSyncError('sync Malvo sem user_id', { code: 'MALVO_SYNC_NO_USER', status: 400 });
@@ -155,7 +159,7 @@ export function createMalvoSync(deps = {}) {
     const [item, rawAccounts, rawTransactions] = await Promise.all([
       client.getItem(itemId),
       client.getAccounts(itemId),
-      client.getTransactions(itemId)
+      client.getTransactions(itemId, { fromDate: options.fromDate || null })
     ]);
     if (!item || typeof item !== 'object') {
       throw new MalvoSyncError('Item Malvo não encontrado.', { code: 'MALVO_ITEM_NOT_FOUND', status: 404 });
@@ -307,6 +311,7 @@ export function createMalvoSync(deps = {}) {
 
     let totalTransactionsFetched = 0;
     let newTransactionsCount = 0;
+    let updatedTransactionsCount = 0;
     const touchedTransactions = [];
     const rawRecordsPending = [];
     const newTransactionsFase3 = [];
@@ -423,7 +428,7 @@ export function createMalvoSync(deps = {}) {
             isInvestment: preserveCat ? Boolean(existingTx.isInvestment) : normTx.isInvestment
           };
           currentStore.transactions[existingIdx] = updatedTx;
-          if (changed) touchedTransactions.push(updatedTx);
+          if (changed) { touchedTransactions.push(updatedTx); updatedTransactionsCount++; }
         } else {
           const enrichedTx = enrichNewTransactionFase3(normTx, {
             historyAmountsCents: (currentStore.transactions || []).map((t) => Math.round(Math.abs(Number(t.amount) || 0) * 100))
@@ -476,7 +481,11 @@ export function createMalvoSync(deps = {}) {
       if (!touchedTransactions.some((t) => t && t.id === tx.id)) touchedTransactions.push(tx);
     }
     reconcileInterAccountTransfers(currentStore);
-    try { enqueueAiCategorization(currentStore, now); } catch (e) { console.warn('[Malvo Sync] enqueue IA falhou:', e?.message || e); }
+    // Missão Malvo: recategorização/IA só dispara se o ciclo trouxe
+    // inserção ou atualização — ciclo sem novidade não gasta IA.
+    if (newTransactionsCount > 0 || updatedTransactionsCount > 0) {
+      try { enqueueAiCategorization(currentStore, now); } catch (e) { console.warn('[Malvo Sync] enqueue IA falhou:', e?.message || e); }
+    }
     if (newTransactionsFase3.length > 0) {
       try { markPossibleDuplicatesForNew(newTransactionsFase3, currentStore.transactions); } catch (e) { console.warn('[Malvo Sync] possible_duplicate falhou:', e?.message || e); }
     }
@@ -511,6 +520,7 @@ export function createMalvoSync(deps = {}) {
       accountsCount: accountsList.length,
       transactionsCount: totalTransactionsFetched,
       newTransactionsCount,
+      updatedTransactionsCount,
       categorizationPassCount,
       investmentsCount: investments.length,
       investmentsTotalBalance,
@@ -518,6 +528,89 @@ export function createMalvoSync(deps = {}) {
       durationMs: Date.now() - syncStartMs,
       store: currentStore
     };
+  }
+
+  /**
+   * Missão Malvo: wrapper de controle sobre o sync interno.
+   * - Garante a linha em open_finance_connections (slot/cursor/falhas).
+   * - Janela incremental: fromDate = cursor − 5 dias (1ª vez: completa).
+   * - Registra sync_runs (running → success/failed) com contadores.
+   * - Circuit breaker: sucesso zera falhas; 401/403 ⇒ expired;
+   *   demais erros somam falha e, em >= 5, a conexão pausa ('error').
+   * - Conexão 'revoked' NUNCA sincroniza. Tudo best-effort: sem a
+   *   tabela de controle, o sync segue pelo caminho interno puro.
+   */
+  async function syncMalvoItemForUser(userId, options = {}) {
+    let control = null;
+    try { control = deps.control || createOpenFinanceControl(d.supabaseRequest); } catch { control = null; }
+    let conn = null;
+    let runId = null;
+    let effectiveOptions = options;
+    if (control && userId && options.itemId) {
+      try {
+        conn = await control.ensureConnection({
+          userId,
+          provider: 'malvo',
+          providerConnectionId: String(options.itemId),
+          institutionName: options.institutionName || null,
+          bankConnectionId: options.bankConnectionId || null
+        });
+        if (conn?.status === 'revoked') {
+          throw new MalvoSyncError('Conexão Open Finance revogada; reconecte para voltar a sincronizar.', { code: 'CONNECTION_REVOKED', status: 403 });
+        }
+        if (conn && !options.fromDate) {
+          const fromDate = incrementalFromDate(conn.last_transaction_cursor);
+          if (fromDate) effectiveOptions = { ...options, fromDate };
+        }
+        runId = await control.startSyncRun({ connectionId: conn?.id || null, userId, cycleLabel: options.cycleLabel });
+      } catch (e) {
+        if (e instanceof MalvoSyncError) throw e;
+        console.warn('[Malvo Sync] Controle indisponível (sync segue):', e?.message || e);
+      }
+    }
+    try {
+      const result = await syncMalvoItemForUserInner(userId, effectiveOptions);
+      if (control) {
+        const nowIso = new Date().toISOString();
+        await control.finishSyncRun(runId, {
+          status: 'success',
+          itemsFetched: result.transactionsCount || 0,
+          itemsInserted: result.newTransactionsCount || 0,
+          itemsUpdated: result.updatedTransactionsCount || 0,
+          apiCallsCount: 3 + (result.accountsCount || 0)
+        }).catch(() => {});
+        if (conn?.id) {
+          await control.patchConnection(conn.id, {
+            ...successState(),
+            last_synced_at: nowIso,
+            last_transaction_cursor: nowIso,
+            institution_name: result.bankName || conn.institution_name || null
+          }).catch(() => {});
+        }
+      }
+      return result;
+    } catch (error) {
+      if (control) {
+        const classification = classifyProviderError(error);
+        await control.finishSyncRun(runId, {
+          status: 'failed',
+          errorMessage: error?.message || String(error)
+        }).catch(() => {});
+        if (conn?.id) {
+          const next = nextFailureState(conn, classification);
+          await control.patchConnection(conn.id, {
+            status: next.status,
+            consecutive_failures: next.consecutive_failures
+          }).catch(() => {});
+          if (next.expired && error && typeof error === 'object') {
+            error.code = error.code || 'CONNECTION_EXPIRED';
+            error.circuitBreaker = 'expired';
+          }
+          if (next.paused && error && typeof error === 'object') error.circuitBreaker = 'paused';
+        }
+      }
+      throw error;
+    }
   }
 
   return { syncMalvoItemForUser };

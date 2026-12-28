@@ -96,6 +96,57 @@ export function createJobHandlers(deps = {}) {
       };
     },
 
+    // Missão Malvo: sync de UMA conexão por job (isolamento por banco).
+    // Erros definitivos (consentimento expirado/revogado, item purgado,
+    // plano sem Open Finance) terminam como skipped — a fila NÃO retenta
+    // o que o circuit breaker marcou como final. Erros temporários
+    // sobem como exceção e a fila retenta com backoff (maxAttempts=3 do
+    // plano do ciclo = 1 tentativa + 2 retries).
+    [JOB_TYPES.SYNC_CONNECTION]: async (job) => {
+      const d = await loadDefaults();
+      const userId = job.user_id || job.payload?.userId;
+      const itemId = job.payload?.itemId;
+      const provider = job.payload?.provider || 'malvo';
+      if (!userId) throw new Error('sync_connection job without user_id');
+      if (!itemId) throw new Error('sync_connection job without itemId');
+      if (provider === 'malvo') {
+        try {
+          const r = await d.syncMalvoItemForUser(userId, {
+            itemId,
+            cycleLabel: job.payload?.cycleLabel || null
+          });
+          return {
+            provider: 'malvo',
+            syncedItemsCount: r?.syncedItemsCount || 0,
+            newTransactionsCount: r?.newTransactionsCount || 0,
+            updatedTransactionsCount: r?.updatedTransactionsCount || 0
+          };
+        } catch (e) {
+          const code = e?.code || '';
+          if (code === 'OPEN_FINANCE_SYNC_LOCKED') {
+            return { skipped: true, reason: 'open_finance_sync_locked', provider, code };
+          }
+          if (code === 'CONNECTION_EXPIRED' || code === 'CONNECTION_REVOKED' || code === 'ITEM_PURGED_BLOCKED' || e?.circuitBreaker === 'expired') {
+            return { skipped: true, reason: 'connection_final_state', provider, code: code || 'CONNECTION_EXPIRED' };
+          }
+          throw e;
+        }
+      }
+      const result = await d.syncPluggyItemsForUser(userId, {
+        itemIds: [itemId],
+        triggerPluggyRefresh: false,
+        incremental: true,
+        fastPersist: true
+      });
+      const blockedConn = planBlockedResult(result);
+      if (blockedConn) return blockedConn;
+      return {
+        provider,
+        syncedItemsCount: result?.syncedItemsCount || 0,
+        newTransactionsCount: result?.newTransactionsCount || 0
+      };
+    },
+
     [JOB_TYPES.PURGE_STANDBY]: async () => {
       const d = await loadDefaults();
       const result = await d.purgeExpiredStandbyConnections();

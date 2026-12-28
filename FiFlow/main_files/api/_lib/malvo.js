@@ -411,7 +411,11 @@ export function createMalvoClient({
 
   // Transações são POR CONTA: GET /v2/transactions?accountId= com
   // cursor, caminhando todas as páginas de cada conta do item.
-  async function getTransactions(itemId) {
+  // Missão Malvo: com `fromDate` (YYYY-MM-DD), a leitura é incremental —
+  // transações anteriores à data são descartadas e a paginação de uma
+  // conta para quando a página inteira já é mais antiga que a janela
+  // (a API devolve da mais nova para a mais antiga).
+  async function getTransactions(itemId, { fromDate = null } = {}) {
     const accounts = await getAccounts(itemId);
     const out = [];
     for (const acc of accounts) {
@@ -421,7 +425,17 @@ export function createMalvoClient({
         const qs = new URLSearchParams({ accountId: String(acc.id) });
         if (after) qs.set('after', after);
         const data = await request(`/v2/transactions?${qs.toString()}`);
-        out.push(...unwrapList(data));
+        const page = unwrapList(data);
+        if (!fromDate) {
+          out.push(...page);
+        } else {
+          let pageAllOlder = page.length > 0;
+          for (const tx of page) {
+            const txDate = String(tx?.date || '').slice(0, 10);
+            if (!txDate || txDate >= fromDate) { out.push(tx); pageAllOlder = false; }
+          }
+          if (pageAllOlder) break;
+        }
         after = nextCursorAfter(data?.next);
         if (!after) break;
       }

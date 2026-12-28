@@ -146,5 +146,5 @@ test('disconnect não apaga mais nada: standby é o único caminho, purge é do 
   const syncSrc = fs.readFileSync(new URL('../api/sync.js', import.meta.url), 'utf8');
   assert.match(syncSrc, /purgeExpiredStandbyConnections/);
   const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
-  assert.ok(Array.isArray(vercel.crons) && vercel.crons.some((c) => c.path === '/api/sync'));
+  assert.ok(Array.isArray(vercel.crons) && vercel.crons.some((c) => c.path.startsWith('/api/sync')));
 });

@@ -230,6 +230,6 @@ test('migração cria a fila com claim atômico, índices e RLS service-role', (
 test('vercel.json agenda o worker e limita a função jobs', () => {
   const cfg = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
   assert.ok(cfg.crons.some((c) => c.path === '/api/jobs'));
-  assert.ok(cfg.crons.some((c) => c.path === '/api/sync'));
+  assert.ok(cfg.crons.some((c) => c.path.startsWith('/api/sync')));
   assert.ok(cfg.functions['api/jobs.js'].maxDuration <= 60);
 });
