@@ -27,6 +27,16 @@ export default async function handler(req, res) {
       return res.status(401).json({ error: 'Usuário não autenticado' });
     }
 
+    // Missão Malvo (28/12/2026): NÃO existe sincronização manual. Os
+    // dados atualizam automaticamente 3x ao dia (7h, 13h e 20h) pelos
+    // ciclos agendados — cada chamada fora de ciclo custa chamada de
+    // API no provedor. A primeira sincronização pós-conexão NÃO passa
+    // por aqui (é o handler item-connected, server-side).
+    return res.status(403).json({
+      error: 'A sincronização é automática, 3x ao dia (7h, 13h e 20h). Não é possível sincronizar manualmente.',
+      code: 'MANUAL_SYNC_DISABLED'
+    });
+
     const {
       itemId,
       triggerPluggyRefresh = true,
