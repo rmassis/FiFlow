@@ -6,7 +6,9 @@ import { checkOpenFinanceSyncAllowanceForUser } from './_lib/plans-entitlements.
 import { isCronAuthorized, sanitizeStoreForClient } from './_lib/security-gate0.js';
 import { syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 import { purgeExpiredStandbyConnections } from './_lib/standby-purge.js';
-import { defaultJobQueue, buildSyncCronEnqueuePlan } from './_lib/background-jobs.js';
+import { defaultJobQueue, buildSyncCronEnqueuePlan, buildOpenFinanceCyclePlan, JOB_TYPES } from './_lib/background-jobs.js';
+import { createOpenFinanceControl, cycleForInstant, isCycleLabel, cycleRunAfterIso } from './_lib/openfinance-control.js';
+import { checkOpenFinanceConnectionAllowanceForUser } from './_lib/plans-entitlements.js';
 import { withObservability } from './_lib/observability.js';
 import { applyRateLimit } from './_lib/rate-limit.js';
 
@@ -51,6 +53,77 @@ async function syncHandler(req, res) {
 
     if (!cronAuthorized) {
       return res.status(401).json({ error: 'Usuário não autenticado' });
+    }
+
+    // Missão Malvo — ciclos 07h/13h/20h BRT: o cron enfileira 1 job
+    // sync_connection por conexão ATIVA da tabela de controle, com
+    // run_after = hora do ciclo + sync_slot (lotes de ~10 min). Gate de
+    // plano por usuário e teto de conexões do plano: conexões além do
+    // limite NÃO entram na fila (contadas em connectionsOverLimit) —
+    // a revogação do excedente é do webhook de billing, não do cron.
+    // Sem a tabela de controle (migration não aplicada), cai no fluxo
+    // legado por usuário logo abaixo.
+    const cycleLabel = isCycleLabel(req.query?.cycle) ? req.query.cycle : cycleForInstant().label;
+    try {
+      const control = createOpenFinanceControl(supabaseRequest);
+      const activeConns = await control.listActiveConnections();
+      if (Array.isArray(activeConns)) {
+        const byUser = new Map();
+        for (const c of activeConns) {
+          if (!byUser.has(c.user_id)) byUser.set(c.user_id, []);
+          byUser.get(c.user_id).push(c);
+        }
+        const eligible = [];
+        let cycleBlockedByPlan = 0;
+        let connectionsOverLimit = 0;
+        for (const [uid, conns] of byUser) {
+          try {
+            const userStore = await getUserStore(uid);
+            const syncAllowance = await checkOpenFinanceSyncAllowanceForUser(userStore || {}, { id: uid, email: userStore?.userProfile?.email || null });
+            if (!syncAllowance.allowed) { cycleBlockedByPlan += 1; continue; }
+            const connAllowance = await checkOpenFinanceConnectionAllowanceForUser(userStore || {}, { id: uid, email: userStore?.userProfile?.email || null }, 0);
+            const limit = connAllowance.limit; // null = ilimitado (admin)
+            const sorted = [...conns].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+            const within = limit === null || limit === undefined ? sorted : sorted.slice(0, limit);
+            connectionsOverLimit += sorted.length - within.length;
+            eligible.push(...within);
+          } catch {
+            eligible.push(...conns);
+          }
+        }
+        const bucket = `${new Date().toISOString().slice(0, 10)}:${cycleLabel}`;
+        const cyclePlan = buildOpenFinanceCyclePlan(eligible, {
+          cycleLabel,
+          bucket,
+          runAfterFor: (conn) => cycleRunAfterIso(cycleLabel, conn.sync_slot)
+        });
+        cyclePlan.push({
+          type: JOB_TYPES.PURGE_STANDBY,
+          userId: null,
+          payload: { bucket },
+          idempotencyKey: `purge_standby:${bucket}`,
+          priority: 10
+        });
+        let enqueued = 0;
+        let alreadyQueued = 0;
+        for (const jobDef of cyclePlan) {
+          const { created } = await defaultJobQueue.enqueue(jobDef);
+          if (created) enqueued += 1; else alreadyQueued += 1;
+        }
+        return res.status(200).json({
+          status: 'success',
+          success: true,
+          mode: 'cycle_queued',
+          cycle: cycleLabel,
+          connectionsEligible: eligible.length,
+          connectionsOverLimit,
+          usersBlockedByPlan: cycleBlockedByPlan,
+          jobsEnqueued: enqueued,
+          jobsAlreadyQueued: alreadyQueued
+        });
+      }
+    } catch (cycleError) {
+      console.warn('[Cron] Ciclo por conexão indisponível, usando fluxo legado:', cycleError?.message || cycleError);
     }
 
     // Cron autenticado (Fase B — fila persistente): NÃO executa mais o
