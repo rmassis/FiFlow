@@ -4,7 +4,7 @@
 // financial_goals, budgets, accounts, transactions, synced_transactions e fiflow_stores.
 
 import { supabaseRequest, saveUserStore, hashStoreData } from './supabase.js';
-import { normalizeHexColor } from './categorizer.js';
+import { normalizeHexColor, isSystemRule, VALID_CATEGORIES } from './categorizer.js';
 import { cleanBankDescription } from './oaas-engine.js';
 
 // Perf: pool de concorrência limitada p/ patches N+1 (antes sequenciais:
@@ -373,7 +373,30 @@ export async function syncUserCategories(userId, categoryNames = []) {
 }
 
 /**
+ * 2b. Seed relacional da taxonomia completa de categorias.
+ * syncUserCategories só grava as categorias referenciadas pelos dados do
+ * usuário; uma conta nova nascia com 3 linhas em public.categories (as das
+ * regras globais) e qualquer consumidor relacional enxergava a taxonomia
+ * parcial. Aqui garantimos TODAS as categorias válidas do motor para o
+ * usuário. Cache em memória por instância quente (TTL 10 min, mesmo padrão
+ * de ensureUserProfileAndSettings) para não repetir as consultas a cada save.
+ */
+const _taxonomySeedCache = new Map();
+const TAXONOMY_SEED_TTL_MS = 10 * 60 * 1000;
+export async function ensureFullCategoryTaxonomy(userId) {
+  if (!userId) return new Map();
+  const key = String(userId);
+  const hit = _taxonomySeedCache.get(key);
+  if (hit && Date.now() - hit.at < TAXONOMY_SEED_TTL_MS) return hit.map;
+  const map = await syncUserCategories(userId, [...VALID_CATEGORIES]);
+  _taxonomySeedCache.set(key, { at: Date.now(), map });
+  return map;
+}
+
+/**
  * 3. Sincroniza regras pessoais de categorização (public.categorization_rules)
+ * Preserva origin (system × user) e priority de cada regra: regra global do
+ * FiFlow NÃO vira regra pessoal na projeção relacional.
  */
 export async function syncCategorizationRules(userId, userRules = []) {
   if (!userId) return;
@@ -383,13 +406,21 @@ export async function syncCategorizationRules(userId, userRules = []) {
     .map((r, idx) => ({
       keyword: String(r.pattern).trim(),
       category_name: String(r.cat).trim(),
-      priority: idx + 1
+      priority: r.priority != null && Number.isFinite(Number(r.priority)) ? Number(r.priority) : idx + 1,
+      origin: isSystemRule(r) ? 'system' : 'user'
     }))
     .filter(r => r.keyword && r.category_name);
 
-  const res = await supabaseRequest(
-    `/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority`
+  let res = await supabaseRequest(
+    `/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority,origin`
   );
+  if (!res.ok) {
+    // Fallback pré-migração (coluna origin ausente): lê sem origin em vez de
+    // tratar tudo como vazio e duplicar as regras no insert.
+    res = await supabaseRequest(
+      `/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority`
+    );
+  }
   const existing = res.ok ? (await res.json() || []) : [];
 
   const existingByKeyword = new Map();
@@ -424,13 +455,15 @@ export async function syncCategorizationRules(userId, userRules = []) {
         keyword: rule.keyword,
         category_name: rule.category_name,
         priority: rule.priority,
+        origin: rule.origin,
         is_active: true,
         updated_at: now
       });
-    } else if (cur.category_name !== rule.category_name || cur.priority !== rule.priority) {
+    } else if (cur.category_name !== rule.category_name || cur.priority !== rule.priority || (cur.origin || 'user') !== rule.origin) {
       queuePatch(patchTasks, `/categorization_rules?id=eq.${cur.id}`, {
         category_name: rule.category_name,
         priority: rule.priority,
+        origin: rule.origin,
         is_active: true,
         updated_at: now
       });
@@ -439,10 +472,18 @@ export async function syncCategorizationRules(userId, userRules = []) {
   await runPatchPool(patchTasks);
 
   if (toInsert.length > 0) {
-    await supabaseRequest('/categorization_rules', {
+    const postRes = await supabaseRequest('/categorization_rules', {
       method: 'POST',
       body: JSON.stringify(toInsert)
-    });
+    }).catch(() => null);
+    if (!postRes || !postRes.ok) {
+      // Fallback pré-migração: sem a coluna origin o insert inteiro falharia;
+      // grava sem origin (o padrão do banco é 'user') em vez de perder a regra.
+      await supabaseRequest('/categorization_rules', {
+        method: 'POST',
+        body: JSON.stringify(toInsert.map(({ origin, ...rest }) => rest))
+      }).catch(() => {});
+    }
   }
 }
 
@@ -1225,13 +1266,16 @@ export async function persistFullUserDataToSupabase(user, store, options = {}) {
   // conflito aborta a persistência inteira com código próprio (409).
   let storeSaved;
   try {
-    const [, categoryIdByName, saved] = await Promise.all([
+    const [, categoryIdByName, taxonomyIdByName, saved] = await Promise.all([
       ensureUserProfileAndSettings(userObj, store),
       syncUserCategories(userId, referencedCategories),
+      ensureFullCategoryTaxonomy(userId),
       saveUserStore(userId, store, { expectedVersion: options.expectedStoreVersion ?? null })
     ]);
     storeSaved = saved;
-    var categoryMap = categoryIdByName;
+    // Taxonomia completa como base; categorias referenciadas (incl. customizadas
+    // fora da taxonomia) têm precedência no mapa final.
+    var categoryMap = new Map([...(taxonomyIdByName || []), ...(categoryIdByName || [])]);
   } catch (err) {
     if (err?.code === 'STORE_VERSION_CONFLICT') {
       return { ok: false, error: 'STORE_VERSION_CONFLICT', code: 'STORE_VERSION_CONFLICT' };
@@ -1316,11 +1360,13 @@ export async function persistFastOpenFinanceDeltaToSupabase(user, store, options
     ? [...new Set((touchedTransactions.length > 0 ? touchedTransactions : (store.transactions || []).slice(0, 120)).map(t => t?.cat).filter(Boolean))]
     : [];
 
-  const [storeSaved, dbAccountIdByStoreAccId, categoryIdByName] = await Promise.all([
+  const [storeSaved, dbAccountIdByStoreAccId, referencedMap, taxonomyMap] = await Promise.all([
     saveUserStore(userId, store),
     syncAccountsRelational(userId, store.accounts || [], store.transactions || []),
-    referencedCategories.length > 0 ? syncUserCategories(userId, referencedCategories) : Promise.resolve(new Map())
+    referencedCategories.length > 0 ? syncUserCategories(userId, referencedCategories) : Promise.resolve(new Map()),
+    ensureFullCategoryTaxonomy(userId)
   ]);
+  const categoryIdByName = new Map([...(taxonomyMap || []), ...(referencedMap || [])]);
 
   let txSyncResult = null;
   if (hasNewTransactions) {

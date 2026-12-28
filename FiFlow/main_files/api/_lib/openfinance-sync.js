@@ -282,10 +282,29 @@ export function normalizeStoreShape(rawStore, userId) {
 }
 
 /**
+ * Cache negativo de descoberta (por instância quente): conta vazia sem
+ * nenhuma conexão fazia o GET /api/store repetir as consultas a
+ * bank_connections + accounts a cada carregamento, sempre com o mesmo
+ * resultado vazio. Com options.useEmptyCache, um resultado vazio é
+ * reaproveitado por 5 min; resultado NÃO vazio nunca é cacheado e limpa o
+ * cache. Quem chama sem a opção (integrações, sync explícito) sempre
+ * descobre ao vivo — a auto-recuperação não é afetada.
+ */
+const _emptyDiscoveryCache = new Map();
+const EMPTY_DISCOVERY_TTL_MS = 5 * 60 * 1000;
+export function __resetEmptyDiscoveryCacheForTests() {
+  _emptyDiscoveryCache.clear();
+}
+
+/**
  * Descobre todos os itemIds conectados do usuário (incluindo auto-recuperação de itens
  * presentes em accounts ou fiflow_stores caso bank_connections esteja desatualizada)
  */
-export async function discoverActiveItemIds(userId, currentStore = null) {
+export async function discoverActiveItemIds(userId, currentStore = null, options = {}) {
+  if (options.useEmptyCache) {
+    const hitAt = _emptyDiscoveryCache.get(String(userId));
+    if (hitAt && Date.now() - hitAt < EMPTY_DISCOVERY_TTL_MS) return [];
+  }
   const connRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,is_active`);
   const connRows = connRes.ok ? await connRes.json() : [];
 
@@ -320,7 +339,12 @@ export async function discoverActiveItemIds(userId, currentStore = null) {
     }
   }
 
-  return [...activeSet];
+  const discovered = [...activeSet];
+  if (options.useEmptyCache) {
+    if (discovered.length === 0) _emptyDiscoveryCache.set(String(userId), Date.now());
+    else _emptyDiscoveryCache.delete(String(userId));
+  }
+  return discovered;
 }
 
 /**

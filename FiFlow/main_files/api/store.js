@@ -504,7 +504,12 @@ export default async function handler(req, res) {
     // ou quando ?sync=true foi solicitado explicitamente pelo usuário, sincroniza com a Pluggy
     const shouldSyncPluggy = req.query?.sync === 'true' || store.transactions.length === 0;
     if (shouldSyncPluggy) {
-      const activeItems = await discoverActiveItemIds(user.id, store);
+      // Sync explícito (?sync=true) sempre descobre ao vivo; o carregamento
+      // comum de conta vazia reaproveita o resultado vazio recente (cache
+      // negativo de 5 min) em vez de repetir 2 consultas a cada GET.
+      const activeItems = await discoverActiveItemIds(user.id, store, {
+        useEmptyCache: req.query?.sync !== 'true'
+      });
       if (activeItems.length > 0) {
         const synced = await syncPluggyItemsForUser(user.id, {
           itemIds: activeItems,

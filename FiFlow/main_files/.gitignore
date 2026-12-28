@@ -13,3 +13,8 @@ yarn-error.log*
 
 # vercel
 .vercel
+
+# build output — regenerado por `node build-vercel.mjs` a cada deploy
+# (a raiz do repo já ignora FiFlow/main_files/public/; esta regra mantém a
+# proteção mesmo se a pasta for aberta como projeto isolado)
+/public/
