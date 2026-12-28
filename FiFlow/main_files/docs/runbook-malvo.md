@@ -10,10 +10,15 @@ como **segundo provedor atrás de flag**, para teste controlado:
 - Rota de conexão: `POST /api/malvo/connect-token` (autenticada, mesmo
   padrão da Pluggy). Responde **503 `MALVO_DISABLED`** enquanto a flag
   estiver desligada.
-- Webhook: `POST /api/webhooks/malvo`, validando o header
-  `Malvo-Signature` (HMAC-SHA256 com `MALVO_WEBHOOK_SECRET`).
-  Idempotente; eventos de dados enfileiram `webhook_reprocess`
-  (`payload.provider = 'malvo'`) na fila `background_jobs` existente.
+- Webhook: `POST /api/webhooks/malvo`. Na prática os eventos chegam
+  mas a assinatura não confere com o `MALVO_WEBHOOK_SECRET` atual
+  (logs: `Assinatura inválida (mismatch)` em 100% das entregas), então
+  o endpoint trata o webhook como **gatilho**: é idempotente, enfileira
+  `webhook_reprocess` (`payload.provider = 'malvo'`) e a confiança vem
+  do re-fetch autenticado no sync, que valida a posse do item
+  (`clientUserId`). Header customizado (`Authorization: Bearer` ou
+  `X-Malvo-Webhook-Secret`) ou um HMAC válido, quando presentes, são
+  conferidos e marcados como verificados.
 - **Sync no motor (ligado):** o worker executa
   `syncMalvoItemForUser` (`api/_lib/openfinance-malvo-sync.js`): busca
   item/contas/transações/investimentos na Malvo e ingere pelo MESMO
