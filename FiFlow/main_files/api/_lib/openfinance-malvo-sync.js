@@ -22,6 +22,21 @@
 //   usa como chave externa genérica de conta do provedor.
 
 import { supabaseRequest, getUserStore } from './supabase.js';
+import { checkOpenFinanceSyncAllowanceForUser } from './plans-entitlements.js';
+
+/**
+ * Gate de plano do sync Malvo (regra 28/12/2026: sync Open Finance só a
+ * partir do Premium — até 3 conexões — e Pro — até 6; Freemium não
+ * sincroniza). Implementação padrão: carrega a store do usuário, hidrata
+ * os entitlements relacionais e aplica o mesmo gate do motor Pluggy.
+ */
+async function defaultCheckMalvoSyncAllowed(userId) {
+  const store = await getUserStore(userId).catch(() => null);
+  return checkOpenFinanceSyncAllowanceForUser(
+    store || {},
+    { id: userId, email: store?.userProfile?.email || null }
+  );
+}
 import {
   getMalvoConfig, mapMalvoItemStatus,
   getMalvoItem, getMalvoAccounts, getMalvoTransactions, getMalvoInvestments
@@ -102,6 +117,19 @@ export function createMalvoSync(deps = {}) {
     const cfg = d.getConfig();
     if (!cfg.enabled) {
       throw new MalvoSyncError('Provedor Malvo desativado neste ambiente.', { code: 'MALVO_DISABLED', status: 503 });
+    }
+
+    // Gate de plano (só quando a fábrica recebeu checkSyncAllowed — a
+    // instância padrão de produção sempre recebe; fixtures de teste que
+    // injetam as dependências de dados sem o gate não são afetadas).
+    if (typeof d.checkSyncAllowed === 'function') {
+      const allowance = await d.checkSyncAllowed(userId);
+      if (allowance && !allowance.allowed) {
+        throw new MalvoSyncError(allowance.reason || 'Sincronização Open Finance não incluída no plano atual.', {
+          code: allowance.code || 'OPEN_FINANCE_SYNC_LOCKED',
+          status: 403
+        });
+      }
     }
     const fastPersist = options.fastPersist !== false;
     const now = new Date().toISOString();
@@ -471,5 +499,5 @@ export function createMalvoSync(deps = {}) {
   return { syncMalvoItemForUser };
 }
 
-const defaultMalvoSync = createMalvoSync();
+const defaultMalvoSync = createMalvoSync({ checkSyncAllowed: defaultCheckMalvoSyncAllowed });
 export const syncMalvoItemForUser = defaultMalvoSync.syncMalvoItemForUser;

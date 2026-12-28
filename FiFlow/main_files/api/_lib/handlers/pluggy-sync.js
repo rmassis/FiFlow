@@ -61,6 +61,15 @@ export default async function handler(req, res) {
       fastPersist: Boolean(fastPersist)
     });
 
+    if (result.planBlocked) {
+      return res.status(403).json({
+        error: result.syncAllowance?.reason || 'Sincronização Open Finance não incluída no plano atual.',
+        code: result.syncAllowance?.code || 'OPEN_FINANCE_SYNC_LOCKED',
+        plan: result.syncAllowance?.plan || null,
+        requiredPlan: result.syncAllowance?.requiredPlan || 'premium'
+      });
+    }
+
     if (result.syncedItemsCount === 0) {
       return res.status(200).json({
         success: true,
