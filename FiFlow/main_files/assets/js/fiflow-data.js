@@ -1224,15 +1224,45 @@
   // Memo por string bruta; escrita só no localStorage (session é fallback
   // de quota/privado e legado de leitura).
   let _cacheMemo = null; // { raw, parsed }
+
+  // Dono atual da sessão (para amarrar o cache da store ao user_id):
+  // fiflow_auth_user gravado no login; fallback: sub do JWT de acesso.
+  function currentAuthUserId() {
+    try {
+      const u = JSON.parse(localStorage.getItem('fiflow_auth_user') || 'null');
+      if (u?.id) return String(u.id);
+    } catch { }
+    try {
+      const token = global.FiFlowSupabaseAuth?.getToken?.() || localStorage.getItem('fiflow_access_token') || '';
+      const parts = String(token).split('.');
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload?.sub) return String(payload.sub);
+      }
+    } catch { }
+    return null;
+  }
+
   function readStoredCache() {
     try {
       const raw = localStorage.getItem(CACHE_KEY) || sessionStorage.getItem(CACHE_KEY);
       if (!raw) return null;
       if (_cacheMemo && _cacheMemo.raw === raw) return _cacheMemo.parsed;
       const parsed = JSON.parse(raw);
-      const valid = parsed?.store && Array.isArray(parsed.store.transactions) && parsed.store.transactions.length > 0
+      let valid = parsed?.store && Array.isArray(parsed.store.transactions) && parsed.store.transactions.length > 0
         ? parsed
         : null;
+      // Cache é POR USUÁRIO: payload de outra conta (ou sem dono
+      // identificável havendo sessão) é descartado e apagado — nunca
+      // renderiza número/nome de outra pessoa após troca de login.
+      if (valid) {
+        const ownerId = parsed.userId || parsed.store?._user?.id || null;
+        const me = currentAuthUserId();
+        if (me && (!ownerId || String(ownerId) !== me)) {
+          clearStoredCache();
+          return null;
+        }
+      }
       _cacheMemo = { raw, parsed: valid };
       return valid;
     } catch { }
@@ -1241,7 +1271,7 @@
 
   function writeStoredCache(store, etag = null) {
     if (!store) return;
-    const parsed = { ts: Date.now(), store, etag: etag || _cacheMemo?.parsed?.etag || null };
+    const parsed = { ts: Date.now(), store, etag: etag || _cacheMemo?.parsed?.etag || null, userId: store?._user?.id || currentAuthUserId() };
     let payload = '';
     try {
       payload = JSON.stringify(parsed);
@@ -1708,10 +1738,13 @@
       }
     });
 
-    const activePlanCfg = global.PlanGuard?.getPlanConfig?.();
-    if (activePlanCfg) {
+    // Badge de plano: só sobrescreve com entitlements CARREGADOS deste
+    // usuário. getPlanConfig() sem argumento devolvia sempre Freemium e
+    // apagava o plano real (Pro/Premium) em toda hidratação do cabeçalho.
+    const planSnap = global.PlanGuard?.getSnapshot?.();
+    if (planSnap?.loaded && planSnap.planConfig) {
       document.querySelectorAll('[data-fiflow-plan-badge]').forEach((badge) => {
-        badge.textContent = activePlanCfg.name;
+        badge.textContent = planSnap.planConfig.name;
       });
     }
 
@@ -13808,6 +13841,16 @@ ${userName}`;
       return;
     }
 
+    // Plano exibido segue os entitlements quando eles chegam/mudam
+    // (refresh assíncrono do PlanGuard): re-sincroniza o cabeçalho em vez
+    // de ficar com o rótulo provisório da primeira hidratação.
+    if (!document.body.__fiflowPlansBadgeBound) {
+      document.body.__fiflowPlansBadgeBound = true;
+      window.addEventListener('fiflow:plans-updated', () => {
+        if (state.store) hydrateHeaderAndNav(state.store, state.analytics);
+      });
+    }
+
     // 1. FAST PATH: Hidratação instantânea a partir de cache local (< 10ms)
     const cached = readStoredCache();
     if (cached?.store && !state.store) {
@@ -13826,6 +13869,13 @@ ${userName}`;
         // Sem re-render idêntico: cache local == servidor => boot 1x só.
         if (store && storeFingerprint(store) !== renderedFingerprint) {
           renderAllPageComponents(store, state.analytics);
+        }
+        // Entitlements deste usuário: se o PlanGuard ainda não carregou
+        // (ex.: store veio sem _entitlements), busca do servidor para a
+        // exibição do plano não ficar no padrão Freemium.
+        if (store && global.PlanGuard && !global.PlanGuard.getSnapshot?.().loaded) {
+          await global.PlanGuard.refreshEntitlements(true).catch(() => null);
+          if (state.store) hydrateHeaderAndNav(state.store, state.analytics);
         }
       } catch (err) {
         console.warn('[FiFlow V2 Hydration]:', err.message);

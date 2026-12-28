@@ -109,8 +109,39 @@
       return Boolean(token) && !this.isTokenExpired(token);
     },
 
+    // Caches com dados de UMA conta (store, conversa do Copiloto, contexto
+    // do Radar) nunca podem sobreviver à troca de usuário no mesmo
+    // navegador: vazam números/nome da conta anterior para a próxima.
+    purgeUserScopedCaches() {
+      const localKeys = [
+        'fiflow_v2_store_cache',
+        'fiflow_v2_store_cache_v1',
+        'fiflow_v2_store_cache_v2',
+        'fiflow_v2_store_cache_v3',
+        'fiflow_v2_store_cache_v4',
+        'fiflow_v2_store_cache_v5',
+        'fiflow_dismissed_insights_v1',
+        'fiflow_insights_settings_v1'
+      ];
+      for (const k of localKeys) {
+        try { localStorage.removeItem(k); } catch {}
+        try { sessionStorage.removeItem(k); } catch {}
+      }
+      try { sessionStorage.removeItem('fiflow_copilot_conversation_id'); } catch {}
+    },
+
     setSession(session) {
       if (!session) return;
+      // Troca de conta (login de outro usuário sem logout limpo): invalida
+      // tudo que era do usuário anterior ANTES de gravar a nova sessão.
+      const newUserId = session.user?.id || decodeJwtPayload(session.access_token || '')?.sub || null;
+      if (newUserId) {
+        let prevUserId = null;
+        try { prevUserId = JSON.parse(localStorage.getItem('fiflow_auth_user') || 'null')?.id || null; } catch {}
+        if (prevUserId && String(prevUserId) !== String(newUserId)) {
+          this.purgeUserScopedCaches();
+        }
+      }
       if (session.access_token) localStorage.setItem('fiflow_access_token', session.access_token);
       if (session.refresh_token) localStorage.setItem('fiflow_refresh_token', session.refresh_token);
       if (session.user) localStorage.setItem('fiflow_auth_user', JSON.stringify(session.user));
@@ -124,9 +155,7 @@
       localStorage.removeItem('sb-atgqpekjpjmopyaedajt-auth-token');
       localStorage.removeItem('sb-atgqpekjpjmopyaedajt-auth-token-access');
       localStorage.setItem('fiflow_signed_out', 'true');
-      try {
-        sessionStorage.removeItem('fiflow_v2_store_cache');
-      } catch {}
+      this.purgeUserScopedCaches();
     },
 
     async refreshSession() {

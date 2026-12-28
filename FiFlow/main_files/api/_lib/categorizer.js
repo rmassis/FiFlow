@@ -1160,7 +1160,43 @@ export function reconcileInterAccountTransfers(store) {
     }
   }
 
+  // Pass 4: transferência para si mesmo SEM contraparte não some do
+  // Painel. Pix/TED para o próprio titular (evidência do banco/Pluggy)
+  // só é transferência interna NEUTRA quando existe perna oposta em
+  // OUTRA conta conectada (par do Pass 3). Sem par — caso típico de quem
+  // tem uma conta só conectada — o dinheiro saiu/entrou da visão do
+  // FiFlow: volta a contar pelo sinal como despesa/receita operacional,
+  // com tag e pendência de identificação para o usuário confirmar.
+  let unpairedSelfTransfers = 0;
+  for (const t of txs) {
+    if (t.userEditedCat) continue;
+    if (creditAccIds.has(t.accountId)) continue; // lado do cartão é do Pass 2
+    if (!t.isTransfer || t.isInvestment) continue;
+    if (t.transferPairId || t.isReconciled) continue;
+    if (t.cat === 'Pagamento de Fatura') continue;
+    if (t.reconciliationType === 'INVOICE_SETTLEMENT') continue;
+    const amt = Number(t.amount) || 0;
+    if (!amt) continue;
+    // Existe contraparte (mesmo valor absoluto, sinal oposto, outra
+    // conta, ±4 dias)? Então é transferência real entre contas vistas.
+    const tTime = new Date(t.date).getTime();
+    const hasCounterpart = txs.some((o) => o !== t
+      && o.accountId !== t.accountId
+      && Math.abs(Math.abs(Number(o.amount) || 0) - Math.abs(amt)) < 0.01
+      && Math.sign(Number(o.amount) || 0) === -Math.sign(amt)
+      && !isNaN(tTime)
+      && Math.abs(new Date(o.date).getTime() - tTime) <= 4 * 86400000);
+    if (hasCounterpart) continue;
+    t.isTransfer = false;
+    t.flowNature = amt >= 0 ? 'OPERATIONAL_INCOME' : 'OPERATIONAL_EXPENSE';
+    t.selfTransferUnpaired = true;
+    t.contextTags = [...new Set([...(Array.isArray(t.contextTags) ? t.contextTags : []), 'self_transfer_unpaired'])];
+    t.needsIdentification = true;
+    t.categoryJustification = 'Transferência para o próprio titular sem contraparte em conta conectada: conta pelo sinal até o usuário confirmar a conta de destino.';
+    unpairedSelfTransfers++;
+  }
+
   // Soft-deletados voltam intactos: sync/reconcile não ressuscita nem apaga.
   if (softDeletedTxs.length > 0) store.transactions.push(...softDeletedTxs);
-  return { reconciledTransfers, reconciledInvoices };
+  return { reconciledTransfers, reconciledInvoices, unpairedSelfTransfers };
 }

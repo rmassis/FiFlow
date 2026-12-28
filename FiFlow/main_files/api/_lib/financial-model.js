@@ -131,6 +131,9 @@ export function flowNatureOf(tx, opts = {}) {
     return amount >= 0 ? 'INVESTMENT_REDEMPTION' : 'INVESTMENT_CONTRIBUTION';
   }
   if (tx.isCardBillPayment || /PAGAMENTO.*FATURA|FATURA.*PAGAMENTO/.test(text)) return 'CARD_BILL_PAYMENT';
+  // Sem contraparte em conta conectada, "transferência p/ si mesmo"
+  // não é neutra: conta pelo sinal (decisão do Pass 4 da reconciliação).
+  if (tx.selfTransferUnpaired) return amount >= 0 ? 'OPERATIONAL_INCOME' : 'OPERATIONAL_EXPENSE';
   if (tx.isTransfer) return 'INTERNAL_TRANSFER';
   if (tx.isInvestment) return amount >= 0 ? 'INVESTMENT_REDEMPTION' : 'INVESTMENT_CONTRIBUTION';
   if (/CREDITO LIBERADO|PIX NO CREDITO|EMPRESTIMO LIBERADO/.test(text)) return 'LOAN_DEBT';
