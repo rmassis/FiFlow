@@ -28,26 +28,11 @@ async function syncHandler(req, res) {
     const user = cronAuthorized ? null : await getAuthenticatedUser(req).catch(() => null);
 
     if (user && user.id) {
-      const result = await syncPluggyItemsForUser(user.id, {
-        triggerPluggyRefresh: true
-      });
-
-      if (result.planBlocked) {
-        return res.status(403).json({
-          error: result.syncAllowance?.reason || 'Sincronização Open Finance não incluída no plano atual.',
-          code: result.syncAllowance?.code || 'OPEN_FINANCE_SYNC_LOCKED',
-          plan: result.syncAllowance?.plan || null,
-          requiredPlan: result.syncAllowance?.requiredPlan || 'premium'
-        });
-      }
-
-      return res.status(200).json({
-        status: 'success',
-        success: true,
-        syncedItemsCount: result.syncedItemsCount,
-        newTransactionsCount: result.newTransactionsCount,
-        message: `${result.store.transactions?.length || 0} lançamentos sincronizados no Supabase.`,
-        store: sanitizeStoreForClient(result.store)
+      // Missão Malvo (28/12/2026): sem sincronização manual — os ciclos
+      // automáticos (7h/13h/20h) são a única via de atualização.
+      return res.status(403).json({
+        error: 'A sincronização é automática, 3x ao dia (7h, 13h e 20h). Não é possível sincronizar manualmente.',
+        code: 'MANUAL_SYNC_DISABLED'
       });
     }
 
