@@ -1,864 +1,2451 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
-
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="X-UA-Compatible" content="ie=edge" />
-  <meta name="theme-color" content="#15803D" />
-  <script src="./assets/js/fiflow-home-init.js"></script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FiFlow — Entenda seu dinheiro. Descubra o que fazer com ele.</title>
+    <meta name="description" content="Plataforma de inteligência financeira pessoal. Consolide contas e cartões pelo Open Finance, categorize automaticamente, acompanhe orçamentos e metas e conte com o Copiloto com IA. Comece grátis.">
+    <link rel="canonical" href="https://www.fiflow.com.br/">
 
-  <title>FiFlow — Controle Financeiro Pessoal com IA e Open Finance</title>
-  <meta name="description" content="Organize contas, cartões, faturas e metas na nuvem. Conecte bancos pelo Open Finance Brasil e conte com Assistente com IA. Comece grátis." />
-  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
-  <link rel="canonical" href="https://www.fiflow.com.br/" />
-  <link rel="alternate" hreflang="pt-BR" href="https://www.fiflow.com.br/" />
-  <link rel="alternate" hreflang="x-default" href="https://www.fiflow.com.br/" />
+    <!-- Open Graph -->
+    <meta property="og:type" content="website">
+    <meta property="og:locale" content="pt_BR">
+    <meta property="og:site_name" content="FiFlow">
+    <meta property="og:title" content="FiFlow — Inteligência Financeira Pessoal e Familiar">
+    <meta property="og:description" content="Entenda seu dinheiro. Descubra o que fazer com ele. Consolidação financeira, análises inteligentes e Copiloto com IA. Premium R$ 14,90/mês e Pro R$ 24,90/mês.">
+    <meta property="og:url" content="https://www.fiflow.com.br/">
+    <meta property="og:image" content="https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.png">
+    <meta property="og:image:width" content="1440">
+    <meta property="og:image:height" content="900">
+    <meta property="og:image:alt" content="Painel principal do FiFlow com receitas, despesas e Copiloto com IA">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="FiFlow — Entenda seu dinheiro. Descubra o que fazer com ele.">
+    <meta name="twitter:description" content="Consolide contas e cartões pelo Open Finance, categorize automaticamente e conte com o Copiloto com IA. Comece grátis.">
+    <meta name="twitter:image" content="https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.png">
+    <meta name="theme-color" content="#0F5132">
+    <link rel="icon" href="./assets/images/logo/logo-short-new.png" type="image/png">
+    <link rel="manifest" href="./manifest.webmanifest">
 
-  <meta property="og:type" content="website" />
-  <meta property="og:url" content="https://www.fiflow.com.br/" />
-  <meta property="og:site_name" content="FiFlow" />
-  <meta property="og:locale" content="pt_BR" />
-  <meta property="og:title" content="FiFlow — Controle Financeiro Pessoal com IA e Open Finance" />
-  <meta property="og:description" content="Comece grátis no plano Freemium (R$ 0,00), conecte até 3 bancos no Premium (R$ 9,90/mês no anual) ou libere até 6 bancos, Assistente com IA e 4 Simuladores no Pro (R$ 16,58/mês no anual)." />
-  <meta property="og:image" content="https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.png" />
-  <meta property="og:image:width" content="1440" />
-  <meta property="og:image:height" content="900" />
-  <meta property="og:image:alt" content="Painel principal do FiFlow exibindo receitas, despesas, economia e Assistente com IA" />
-
-  <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="FiFlow — Controle Financeiro Pessoal com IA e Open Finance" />
-  <meta name="twitter:description" content="Reúna contas, cartões e faturas com segurança na nuvem, conexão automática com bancos, inflação e juros em tempo real e Assistente Financeiro com IA." />
-  <meta name="twitter:image" content="https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.png" />
-
-  <link rel="icon" href="./assets/images/logo/logo-short-new.png" type="image/png" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="preload" as="image" href="./assets/images/dashboard/fiflow-dashboard-real.webp?v=2.81" type="image/webp" fetchpriority="high" />
-  <link href="./assets/css/output.css" rel="stylesheet" />
-  <link href="./assets/css/swiper-bundle.min.css" rel="stylesheet" />
-  <link href="./assets/css/aos.css" rel="stylesheet" />
-  <link rel="stylesheet" href="./assets/css/style.css" />
-  <link rel="stylesheet" href="./assets/css/home-unified.css?v=2.80" />
-
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@graph": [
-      {
-        "@type": "Organization",
-        "@id": "https://www.fiflow.com.br/#organization",
-        "name": "FiFlow",
-        "alternateName": "FiFlow Finanças",
-        "url": "https://www.fiflow.com.br/",
-        "description": "FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro.",
-        "disambiguatingDescription": "Plataforma brasileira de gestão e inteligência financeira pessoal e familiar (fiflow.com.br). Não tem relação com o ativo cosmético Fiflow, com Finfloow ou com sistemas de pedágio Free Flow.",
-        "logo": {
-          "@type": "ImageObject",
-          "url": "https://www.fiflow.com.br/assets/images/logo/logo-short-new.png"
-        },
-        "email": "suporte@fiflow.com.br",
-        "contactPoint": {
-          "@type": "ContactPoint",
-          "contactType": "customer support",
-          "email": "suporte@fiflow.com.br",
-          "availableLanguage": "Portuguese"
-        },
-        "areaServed": "BR"
-      },
-      {
-        "@type": "WebSite",
-        "@id": "https://www.fiflow.com.br/#website",
-        "url": "https://www.fiflow.com.br/",
-        "name": "FiFlow — Gestão e Inteligência Financeira Pessoal e Familiar",
-        "publisher": { "@id": "https://www.fiflow.com.br/#organization" },
-        "datePublished": "2026-10-01",
-        "dateModified": "2026-12-20",
-        "inLanguage": "pt-BR"
-      },
-      {
+    <!-- Dados Estruturados JSON-LD -->
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
         "@type": "SoftwareApplication",
-        "@id": "https://www.fiflow.com.br/#software",
-        "name": "FiFlow — Gestão Financeira Pessoal e Familiar",
+        "name": "FiFlow",
         "applicationCategory": "FinanceApplication",
-        "operatingSystem": "Web, iOS, Android, macOS, Windows",
-        "softwareVersion": "2.80",
-        "inLanguage": "pt-BR",
-        "datePublished": "2026-10-01",
-        "dateModified": "2026-12-20",
-        "url": "https://app.fiflow.com.br/",
-        "screenshot": "https://www.fiflow.com.br/assets/images/dashboard/fiflow-dashboard-real.webp",
-        "description": "FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro.",
-        "disambiguatingDescription": "Software brasileiro de finanças pessoais e familiares com Open Finance Brasil via Pluggy e Assistente com IA.",
-        "featureList": [
-          "Conexão automática via Open Finance Brasil regulado pelo Banco Central",
-          "Importação de extratos bancários OFX e CSV",
-          "Controle de cartões de crédito, faturas e orçamentos por categoria",
-          "Acompanhamento de IPCA, Selic e CDI em tempo real",
-          "Assistente Financeiro com Inteligência Artificial",
-          "4 Simuladores de Dinheiro e Patrimônio"
-        ],
+        "operatingSystem": "Web",
+        "url": "https://www.fiflow.com.br/",
+        "description": "Plataforma de inteligência financeira pessoal para consolidação de contas, categorização automática, orçamentos, metas e decisões com apoio do Copiloto com IA.",
         "offers": [
-          {
-            "@type": "Offer",
-            "name": "Plano Freemium",
-            "price": "0.00",
-            "priceCurrency": "BRL",
-            "availability": "https://schema.org/InStock",
-            "url": "https://www.fiflow.com.br/#planos"
-          },
-          {
-            "@type": "Offer",
-            "name": "Plano Premium",
-            "price": "9.90",
-            "priceCurrency": "BRL",
-            "availability": "https://schema.org/InStock",
-            "url": "https://www.fiflow.com.br/#planos"
-          },
-          {
-            "@type": "Offer",
-            "name": "Plano Pro",
-            "price": "16.58",
-            "priceCurrency": "BRL",
-            "availability": "https://schema.org/InStock",
-            "url": "https://www.fiflow.com.br/#planos"
-          }
+            {
+                "@type": "Offer",
+                "name": "Freemium",
+                "price": "0.00",
+                "priceCurrency": "BRL"
+            },
+            {
+                "@type": "Offer",
+                "name": "Premium",
+                "price": "14.90",
+                "priceCurrency": "BRL"
+            },
+            {
+                "@type": "Offer",
+                "name": "Pro",
+                "price": "24.90",
+                "priceCurrency": "BRL"
+            }
         ]
-      },
-      {
-        "@type": "BreadcrumbList",
-        "itemListElement": [
-          {
-            "@type": "ListItem",
-            "position": 1,
-            "name": "Início",
-            "item": "https://www.fiflow.com.br/"
-          },
-          {
-            "@type": "ListItem",
-            "position": 2,
-            "name": "Plataforma FiFlow",
-            "item": "https://app.fiflow.com.br/"
-          }
-        ]
-      },
-      {
-        "@type": "FAQPage",
-        "@id": "https://www.fiflow.com.br/#faq-schema",
-        "mainEntity": [
-          {
-            "@type": "Question",
-            "name": "O FiFlow é seguro para conectar meus bancos?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Sim. A conexão usa exclusivamente o Open Finance Brasil regulado pelo Banco Central, apenas para leitura dos dados — o FiFlow nunca movimenta seu dinheiro e todo o tráfego é protegido por criptografia HTTPS/TLS e regras da LGPD."
+    }
+    </script>
+
+    <style>
+        /* ==========================================================================
+           1. DESIGN SYSTEM TOKENS (CSS CUSTOM PROPERTIES)
+           ========================================================================== */
+        :root {
+            --ff-bg: #FAFAF9;
+            --ff-surface: #FFFFFF;
+            --ff-surface-alt: #F4F5F3;
+            --ff-ink: #111613;
+            --ff-muted: #4B5550;
+            --ff-border: #E2E5E1;
+            --ff-green-950: #06281E;
+            --ff-green-800: #0F5132;
+            --ff-green-900: #0B3E26;
+            --ff-green-100: #E6F4EC;
+            --ff-green-200: #C3E6D3;
+            --ff-danger: #B42318;
+            --ff-danger-bg: #FEF3F2;
+            --ff-danger-border: #FECDCA;
+            --ff-warn: #B54708;
+            --ff-warn-bg: #FFFAEB;
+            --ff-warn-border: #FEDF89;
+
+            --ff-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            --ff-font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+
+            --ff-radius-sm: 8px;
+            --ff-radius-md: 12px;
+            --ff-radius-lg: 18px;
+            --ff-radius-xl: 24px;
+            --ff-radius-pill: 9999px;
+
+            --ff-shadow-sm: 0 1px 2px rgba(6, 40, 30, 0.05);
+            --ff-shadow-md: 0 12px 32px -12px rgba(6, 40, 30, 0.10), 0 0 0 1px var(--ff-border);
+            --ff-shadow-lg: 0 24px 48px -16px rgba(6, 40, 30, 0.18);
+
+            --ff-container: 1200px;
+            --ff-header-h: 68px;
+        }
+
+        /* ==========================================================================
+           2. RESET, BASE E ACESSIBILIDADE
+           ========================================================================== */
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+
+        html {
+            scroll-behavior: smooth;
+            font-size: 16px;
+        }
+
+        body {
+            margin: 0;
+            background-color: var(--ff-bg);
+            color: var(--ff-ink);
+            font-family: var(--ff-font-sans);
+            line-height: 1.55;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            overflow-x: hidden;
+        }
+
+        h1, h2, h3, h4, p, ul, ol, dl, dd, figure {
+            margin: 0;
+        }
+
+        ul, ol {
+            padding: 0;
+            list-style: none;
+        }
+
+        a {
+            color: inherit;
+            text-decoration: none;
+        }
+
+        button, input, select {
+            font-family: inherit;
+            font-size: inherit;
+        }
+
+        button {
+            cursor: pointer;
+            background: none;
+            border: none;
+            padding: 0;
+            color: inherit;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--ff-green-800);
+            outline-offset: 2px;
+        }
+
+        .skip-link {
+            position: absolute;
+            top: -100px;
+            left: 16px;
+            z-index: 1000;
+            background: var(--ff-green-950);
+            color: #FFFFFF;
+            padding: 12px 16px;
+            border-radius: var(--ff-radius-sm);
+            font-weight: 600;
+        }
+
+        .skip-link:focus {
+            top: 16px;
+        }
+
+        .sr-only {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+        }
+
+        .tnum {
+            font-family: var(--ff-font-mono);
+            font-variant-numeric: tabular-nums;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
             }
-          },
-          {
-            "@type": "Question",
-            "name": "Por que preciso conectar minha conta gratuita do Pluggy para o Open Finance?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Porque usando sua conta gratuita do Pluggy você se conecta diretamente à infraestrutura oficial do Open Finance Brasil sem intermediários encarecendo a assinatura. Isso permite manter o FiFlow a partir de R$ 9,90/mês com controle total das suas permissões bancárias — e você configura em menos de 2 minutos com nosso guia passo a passo dentro do app."
+        }
+
+        /* ==========================================================================
+           3. LAYOUT E UTILITÁRIOS
+           ========================================================================== */
+        .container {
+            width: 100%;
+            max-width: var(--ff-container);
+            margin-inline: auto;
+            padding-inline: 16px;
+        }
+
+        @media (min-width: 640px) {
+            .container { padding-inline: 24px; }
+        }
+
+        .section {
+            padding-block: 64px;
+        }
+
+        @media (min-width: 1024px) {
+            .section { padding-block: 96px; }
+        }
+
+        .section-white {
+            background-color: var(--ff-surface);
+            border-top: 1px solid var(--ff-border);
+            border-bottom: 1px solid var(--ff-border);
+        }
+
+        .section-dark {
+            background-color: var(--ff-green-950);
+            color: #FFFFFF;
+        }
+
+        .eyebrow {
+            display: inline-block;
+            font-family: var(--ff-font-mono);
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--ff-green-800);
+            margin-bottom: 10px;
+        }
+
+        .section-dark .eyebrow {
+            color: #86EFAC;
+        }
+
+        .section-header {
+            max-width: 680px;
+            margin-bottom: 40px;
+        }
+
+        .section-header.centered {
+            margin-inline: auto;
+            text-align: center;
+        }
+
+        .h1 {
+            font-size: clamp(2rem, 4.5vw, 3.25rem);
+            font-weight: 800;
+            line-height: 1.08;
+            letter-spacing: -0.03em;
+            color: var(--ff-ink);
+        }
+
+        .h2 {
+            font-size: clamp(1.625rem, 3vw, 2.375rem);
+            font-weight: 800;
+            line-height: 1.15;
+            letter-spacing: -0.025em;
+            margin-bottom: 12px;
+        }
+
+        .h3 {
+            font-size: 1.125rem;
+            font-weight: 700;
+            line-height: 1.3;
+        }
+
+        .lead {
+            font-size: clamp(1rem, 1.5vw, 1.125rem);
+            color: var(--ff-muted);
+            line-height: 1.6;
+        }
+
+        .section-dark .lead {
+            color: rgba(255, 255, 255, 0.82);
+        }
+
+        .muted {
+            color: var(--ff-muted);
+        }
+
+        .small {
+            font-size: 0.875rem;
+        }
+
+        .xs {
+            font-size: 0.75rem;
+        }
+
+        /* ==========================================================================
+           4. COMPONENTES: BOTÕES, BADGES, CARDS
+           ========================================================================== */
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            min-height: 44px;
+            padding: 10px 20px;
+            border-radius: var(--ff-radius-md);
+            font-size: 0.9375rem;
+            font-weight: 600;
+            transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+            text-align: center;
+        }
+
+        .btn-primary {
+            background-color: var(--ff-green-800);
+            color: #FFFFFF;
+            border: 1px solid var(--ff-green-800);
+        }
+
+        .btn-primary:hover {
+            background-color: var(--ff-green-900);
+            border-color: var(--ff-green-900);
+        }
+
+        .btn-secondary {
+            background-color: var(--ff-surface);
+            color: var(--ff-ink);
+            border: 1px solid var(--ff-border);
+        }
+
+        .btn-secondary:hover {
+            background-color: var(--ff-surface-alt);
+        }
+
+        .btn-dark {
+            background-color: var(--ff-green-950);
+            color: #FFFFFF;
+            border: 1px solid var(--ff-green-950);
+        }
+
+        .btn-dark:hover {
+            background-color: var(--ff-green-800);
+            border-color: var(--ff-green-800);
+        }
+
+        .btn-ghost {
+            background-color: transparent;
+            color: var(--ff-ink);
+            border: 1px solid transparent;
+        }
+
+        .btn-ghost:hover {
+            background-color: var(--ff-surface-alt);
+        }
+
+        .btn-full {
+            width: 100%;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: var(--ff-radius-pill);
+            font-size: 0.75rem;
+            font-weight: 600;
+            line-height: 1.2;
+        }
+
+        .badge-green {
+            background-color: var(--ff-green-100);
+            color: var(--ff-green-800);
+            border: 1px solid var(--ff-green-200);
+        }
+
+        .badge-neutral {
+            background-color: var(--ff-surface-alt);
+            color: var(--ff-muted);
+            border: 1px solid var(--ff-border);
+        }
+
+        .badge-warn {
+            background-color: var(--ff-warn-bg);
+            color: var(--ff-warn);
+            border: 1px solid var(--ff-warn-border);
+        }
+
+        .badge-danger {
+            background-color: var(--ff-danger-bg);
+            color: var(--ff-danger);
+            border: 1px solid var(--ff-danger-border);
+        }
+
+        .badge-dark {
+            background-color: rgba(255, 255, 255, 0.12);
+            color: #E6F4EC;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .card {
+            background-color: var(--ff-surface);
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-lg);
+            padding: 24px;
+        }
+
+        .card-elevated {
+            background-color: var(--ff-surface);
+            border-radius: var(--ff-radius-xl);
+            box-shadow: var(--ff-shadow-md);
+        }
+
+        /* ==========================================================================
+           5. HEADER E NAVEGAÇÃO MOBILE
+           ========================================================================== */
+        .site-header {
+            position: sticky;
+            top: 0;
+            z-index: 40;
+            background-color: rgba(250, 250, 249, 0.94);
+            backdrop-filter: blur(8px);
+            border-bottom: 1px solid var(--ff-border);
+        }
+
+        .header-inner {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: var(--ff-header-h);
+            gap: 16px;
+        }
+
+        .brand {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 800;
+            font-size: 1.25rem;
+            letter-spacing: -0.03em;
+            color: var(--ff-ink);
+            min-height: 44px;
+        }
+
+        .nav-desktop {
+            display: none;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .nav-desktop a {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--ff-muted);
+            padding: 8px 4px;
+            transition: color 150ms ease;
+        }
+
+        .nav-desktop a:hover {
+            color: var(--ff-ink);
+        }
+
+        .header-actions {
+            display: none;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .mobile-menu-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 44px;
+            height: 44px;
+            border-radius: var(--ff-radius-sm);
+            border: 1px solid var(--ff-border);
+            background: var(--ff-surface);
+            color: var(--ff-ink);
+        }
+
+        @media (min-width: 1120px) {
+            .nav-desktop { display: flex; }
+            .header-actions { display: flex; }
+            .mobile-menu-btn { display: none; }
+        }
+
+        .mobile-drawer-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 60;
+            background: rgba(17, 22, 19, 0.52);
+            display: none;
+            justify-content: flex-end;
+        }
+
+        .mobile-drawer-backdrop.is-open {
+            display: flex;
+        }
+
+        .mobile-drawer {
+            width: min(340px, 90vw);
+            height: 100%;
+            background: var(--ff-surface);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            overflow-y: auto;
+            box-shadow: var(--ff-shadow-lg);
+        }
+
+        .mobile-drawer-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--ff-border);
+        }
+
+        .mobile-nav-list {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .mobile-nav-list a {
+            display: flex;
+            align-items: center;
+            min-height: 44px;
+            padding: 0 12px;
+            border-radius: var(--ff-radius-sm);
+            font-weight: 500;
+            color: var(--ff-ink);
+        }
+
+        .mobile-nav-list a:hover {
+            background: var(--ff-surface-alt);
+        }
+
+        /* ==========================================================================
+           6. SEÇÃO 1 — HERO
+           ========================================================================== */
+        .hero-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 40px;
+            align-items: center;
+        }
+
+        @media (min-width: 1024px) {
+            .hero-grid {
+                grid-template-columns: 1.05fr 0.95fr;
+                gap: 56px;
             }
-          },
-          {
-            "@type": "Question",
-            "name": "Onde ficam guardadas as minhas informações financeiras?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Seus lançamentos ficam salvos na nossa nuvem protegida com criptografia de nível bancário e acesso exclusivo da sua conta, sempre sincronizados entre celular e computador."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "O que acontece se minha assinatura terminar ou eu voltar para o plano gratuito?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Sua conta passa automaticamente para o plano Freemium gratuito com total segurança, mantendo 100% do seu histórico e dos seus lançamentos guardados sem apagar nada."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Quantos bancos e cartões posso conectar no automático?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "No plano Premium você pode conectar até 3 bancos ou cartões ativos ao mesmo tempo pelo Open Finance do Banco Central. No plano Pro esse limite sobe para até 6 bancos ou cartões conectados."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Como funciona o Assistente Financeiro com IA do Plano Pro?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "O Plano Pro já inclui até 100 perguntas por mês no Assistente Financeiro para tirar dúvidas sobre seus gastos, encontrar cobranças repetidas e simular cenários. Se preferir uso ilimitado, você pode conectar sua própria conta de IA diretamente nas configurações."
-            }
-          },
-          {
-            "@type": "Question",
-            "name": "Quando posso usar os créditos que ganhei no Indique e Ganhe?",
-            "acceptedAnswer": {
-              "@type": "Answer",
-              "text": "Assim que seu amigo confirma a primeira cobrança paga, os créditos ficam pendentes e são liberados 8 dias após o pagamento para respeitar o prazo legal de garantia de 7 dias. Você pode acumular até 6 meses grátis por ano ou migrar para o programa de parceiros ao atingir o limite."
-            }
-          }
-        ]
-      }
-    ]
-  }
-  </script>
+        }
+
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            margin-top: 28px;
+            margin-bottom: 24px;
+        }
+
+        .trust-strip {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            padding-top: 24px;
+            border-top: 1px solid var(--ff-border);
+        }
+
+        @media (min-width: 640px) {
+            .trust-strip { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        .trust-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--ff-ink);
+        }
+
+        .trust-icon {
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: var(--ff-green-100);
+            color: var(--ff-green-800);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .demo-panel {
+            padding: 24px;
+        }
+
+        .demo-panel-top {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .kpi-row {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        @media (min-width: 480px) {
+            .kpi-row { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        .kpi-box {
+            background: var(--ff-bg);
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-md);
+            padding: 14px;
+        }
+
+        .kpi-val {
+            font-size: 1.375rem;
+            font-weight: 700;
+            color: var(--ff-ink);
+            margin-top: 4px;
+        }
+
+        .account-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .account-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: var(--ff-radius-md);
+            background: var(--ff-bg);
+            border: 1px solid var(--ff-border);
+        }
+
+        /* ==========================================================================
+           7. SEÇÃO 2 — VISÃO CONSOLIDADA (ABAS)
+           ========================================================================== */
+        .tabs-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 24px;
+        }
+
+        .tab-btn {
+            min-height: 44px;
+            padding: 8px 16px;
+            border-radius: var(--ff-radius-md);
+            border: 1px solid var(--ff-border);
+            background: var(--ff-surface);
+            color: var(--ff-muted);
+            font-size: 0.875rem;
+            font-weight: 600;
+            transition: all 150ms ease;
+        }
+
+        .tab-btn[aria-selected="true"] {
+            background: var(--ff-green-800);
+            border-color: var(--ff-green-800);
+            color: #FFFFFF;
+        }
+
+        .app-window {
+            border-radius: var(--ff-radius-xl);
+            overflow: hidden;
+            border: 1px solid var(--ff-border);
+            background: var(--ff-surface);
+            box-shadow: var(--ff-shadow-md);
+        }
+
+        .app-window-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 20px;
+            background: var(--ff-surface-alt);
+            border-bottom: 1px solid var(--ff-border);
+            font-size: 0.8125rem;
+        }
+
+        .app-window-body {
+            padding: 24px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        @media (min-width: 768px) {
+            .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        @media (min-width: 768px) {
+            .grid-2 { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        .grid-4 {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+        }
+
+        @media (min-width: 640px) {
+            .grid-4 { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (min-width: 1024px) {
+            .grid-4 { grid-template-columns: repeat(4, 1fr); }
+        }
+
+        .progress-track {
+            width: 100%;
+            height: 8px;
+            background: var(--ff-border);
+            border-radius: var(--ff-radius-pill);
+            overflow: hidden;
+            margin-top: 6px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            border-radius: var(--ff-radius-pill);
+            background: var(--ff-green-800);
+        }
+
+        .progress-fill.warn { background: var(--ff-warn); }
+        .progress-fill.danger { background: var(--ff-danger); }
+
+        /* ==========================================================================
+           8. SEÇÃO 3 — INTELIGÊNCIA FINANCEIRA
+           ========================================================================== */
+        .intel-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 14px;
+        }
+
+        .methodology-box {
+            background: var(--ff-surface-alt);
+            border-radius: var(--ff-radius-sm);
+            padding: 10px 12px;
+            font-size: 0.75rem;
+            color: var(--ff-muted);
+            border-left: 3px solid var(--ff-green-800);
+        }
+
+        /* ==========================================================================
+           9. SEÇÃO 4 — ASSISTENTE COM IA (DEMONSTRAÇÃO HONESTA)
+           ========================================================================== */
+        .ai-layout {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 32px;
+            align-items: start;
+        }
+
+        @media (min-width: 1024px) {
+            .ai-layout { grid-template-columns: 5fr 7fr; }
+        }
+
+        .ai-card {
+            background: var(--ff-surface);
+            color: var(--ff-ink);
+            border-radius: var(--ff-radius-xl);
+            overflow: hidden;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+        }
+
+        .ai-questions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--ff-border);
+            background: var(--ff-bg);
+        }
+
+        .ai-q-btn {
+            min-height: 40px;
+            padding: 8px 12px;
+            border-radius: var(--ff-radius-pill);
+            border: 1px solid var(--ff-border);
+            background: var(--ff-surface);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            color: var(--ff-ink);
+            text-align: left;
+        }
+
+        .ai-q-btn[aria-pressed="true"] {
+            background: var(--ff-green-100);
+            border-color: var(--ff-green-800);
+            color: var(--ff-green-800);
+        }
+
+        .ai-stage {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            min-height: 240px;
+        }
+
+        .ai-bubble-user {
+            align-self: flex-end;
+            max-width: 85%;
+            background: var(--ff-green-800);
+            color: #FFFFFF;
+            padding: 12px 16px;
+            border-radius: 16px 16px 4px 16px;
+            font-size: 0.9375rem;
+            font-weight: 500;
+        }
+
+        .ai-bubble-bot {
+            background: var(--ff-surface-alt);
+            border: 1px solid var(--ff-border);
+            padding: 16px;
+            border-radius: 16px 16px 16px 4px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .ai-notice {
+            padding: 12px 20px;
+            background: var(--ff-warn-bg);
+            border-top: 1px solid var(--ff-warn-border);
+            color: var(--ff-warn);
+            font-size: 0.8125rem;
+        }
+
+        /* ==========================================================================
+           10. SEÇÃO 5 — EXPERIÊNCIA FAMILIAR
+           ========================================================================== */
+        .segmented {
+            display: inline-flex;
+            padding: 4px;
+            background: var(--ff-surface-alt);
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-md);
+            gap: 4px;
+        }
+
+        .segmented button {
+            min-height: 40px;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--ff-muted);
+        }
+
+        .segmented button[aria-pressed="true"] {
+            background: var(--ff-green-950);
+            color: #FFFFFF;
+        }
+
+        /* ==========================================================================
+           11. SEÇÃO 6 — OPEN FINANCE E PLUGGY
+           ========================================================================== */
+        .steps-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 16px;
+            margin-bottom: 28px;
+        }
+
+        @media (min-width: 640px) {
+            .steps-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        @media (min-width: 1024px) {
+            .steps-grid { grid-template-columns: repeat(5, 1fr); }
+        }
+
+        .step-num {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            background: var(--ff-green-100);
+            color: var(--ff-green-800);
+            font-family: var(--ff-font-mono);
+            font-weight: 700;
+            font-size: 0.875rem;
+            margin-bottom: 12px;
+        }
+
+        /* ==========================================================================
+           12. SEÇÃO 7 — PLANOS E PREÇOS
+           ========================================================================== */
+        .pricing-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+            align-items: stretch;
+        }
+
+        @media (min-width: 960px) {
+            .pricing-grid { grid-template-columns: repeat(3, 1fr); }
+        }
+
+        .plan-card {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 24px;
+        }
+
+        .plan-card.featured {
+            border: 2px solid var(--ff-green-800);
+            box-shadow: var(--ff-shadow-md);
+        }
+
+        .plan-price {
+            font-size: 2rem;
+            font-weight: 800;
+            color: var(--ff-ink);
+        }
+
+        .check-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .check-list li {
+            display: flex;
+            align-items: flex-start;
+            gap: 10px;
+            font-size: 0.875rem;
+            color: var(--ff-ink);
+        }
+
+        /* ==========================================================================
+           13. SEÇÃO 9 — SIMULADORES, TABELA E FAQ
+           ========================================================================== */
+        .sim-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 28px;
+            align-items: start;
+        }
+
+        @media (min-width: 900px) {
+            .sim-grid { grid-template-columns: 1fr 1fr; }
+        }
+
+        .field-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-bottom: 16px;
+        }
+
+        .field-label-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 8px;
+            font-size: 0.875rem;
+            font-weight: 600;
+        }
+
+        .input-control {
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 12px;
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-sm);
+            background: var(--ff-surface);
+            color: var(--ff-ink);
+        }
+
+        input[type="range"] {
+            width: 100%;
+            accent-color: var(--ff-green-800);
+            min-height: 28px;
+        }
+
+        .table-wrap {
+            width: 100%;
+            overflow-x: auto;
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-lg);
+            background: var(--ff-surface);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 620px;
+            text-align: left;
+            font-size: 0.875rem;
+        }
+
+        th, td {
+            padding: 14px 16px;
+            border-bottom: 1px solid var(--ff-border);
+        }
+
+        th {
+            background: var(--ff-surface-alt);
+            font-weight: 700;
+            color: var(--ff-ink);
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .faq-list {
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-lg);
+            background: var(--ff-surface);
+            overflow: hidden;
+        }
+
+        .faq-item + .faq-item {
+            border-top: 1px solid var(--ff-border);
+        }
+
+        .faq-btn {
+            width: 100%;
+            min-height: 56px;
+            padding: 16px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            text-align: left;
+            font-weight: 600;
+            font-size: 0.9375rem;
+        }
+
+        .faq-panel {
+            padding: 0 20px 18px;
+            color: var(--ff-muted);
+            font-size: 0.875rem;
+            line-height: 1.6;
+        }
+
+        .faq-panel[hidden] {
+            display: none;
+        }
+
+        /* ==========================================================================
+           14. MODAIS E BANNER DE CONSENTIMENTO
+           ========================================================================== */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 80;
+            background: rgba(17, 22, 19, 0.6);
+            display: none;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-backdrop.is-open {
+            display: flex;
+        }
+
+        .modal-box {
+            background: var(--ff-surface);
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-xl);
+            width: 100%;
+            max-width: 520px;
+            max-height: 90vh;
+            overflow-y: auto;
+            padding: 24px;
+            box-shadow: var(--ff-shadow-lg);
+        }
+
+        .modal-head {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .consent-banner {
+            position: fixed;
+            bottom: 16px;
+            right: 16px;
+            left: 16px;
+            z-index: 50;
+            max-width: 460px;
+            margin-left: auto;
+            background: var(--ff-surface);
+            border: 1px solid var(--ff-border);
+            border-radius: var(--ff-radius-lg);
+            padding: 16px;
+            box-shadow: var(--ff-shadow-lg);
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .consent-banner[hidden] {
+            display: none;
+        }
+
+        .site-footer {
+            background: var(--ff-green-950);
+            color: rgba(255, 255, 255, 0.8);
+            padding-block: 56px 32px;
+            font-size: 0.875rem;
+        }
+
+        .footer-grid {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 32px;
+            padding-bottom: 32px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        @media (min-width: 768px) {
+            .footer-grid { grid-template-columns: 2fr 1fr 1fr; }
+        }
+
+        .footer-links {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 12px;
+        }
+
+        .footer-links a:hover, .footer-links button:hover {
+            color: #FFFFFF;
+            text-decoration: underline;
+        }
+    </style>
 </head>
+<body>
+    <a href="#conteudo-principal" class="skip-link">Ir para o conteúdo principal</a>
 
-<body class="ff-home-root">
-  <a href="#main-content" class="ff-skip-link">Ir para o conteúdo principal</a>
+    <!-- HEADER FIXO -->
+    <header class="site-header">
+        <div class="container header-inner">
+            <a href="https://www.fiflow.com.br/" class="brand" aria-label="FiFlow - Página inicial">
+                <img src="./assets/images/logo/logo-short-new.png" alt="" width="32" height="32" style="border-radius:8px;">
+                <span>FiFlow</span>
+            </a>
 
-  <!-- Header Mobile + Desktop -->
-  <header class="ff-header">
-    <div class="ff-header-mobile">
-      <div class="overlay"></div>
-      <div class="ff-header-mobile-bar">
-        <a href="#hero" class="ff-brand ff-touch">
-          <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow Logo" width="32" height="32" />
-          <span class="ff-brand-text">Fi<span class="ff-brand-text--accent">Flow</span></span>
-        </a>
-        <button type="button" aria-label="Alternar menu de navegação" class="m-menu-btn ff-touch">
-          <img src="./assets/images/icon/bars-solid.svg" alt="" class="bars block" width="22" height="22" />
-          <img src="./assets/images/icon/xmark-solid.svg" alt="" class="xmark hidden" width="22" height="22" />
-        </button>
-      </div>
+            <nav class="nav-desktop" aria-label="Navegação principal">
+                <a href="#visao-consolidada">Visão Geral</a>
+                <a href="#inteligencia">Inteligência</a>
+                <a href="#assistente-ia">Copiloto IA</a>
+                                <a href="#open-finance">Open Finance</a>
+                <a href="#planos">Planos</a>
+                <a href="#simuladores">Simuladores</a>
+                <a href="#seguranca">Segurança</a>
+            </nav>
 
-      <nav aria-label="Menu Mobile" class="m-menu -left-[100%]">
-        <a href="#diferenciais">Benefícios</a>
-        <a href="#funcionalidades">Como Funciona</a>
-        <a href="#planos">Planos</a>
-        <a href="#indique">Indique e Ganhe</a>
-        <a href="#faq">Dúvidas</a>
-        <div class="ff-mobile-menu-ctas">
-          <a href="https://app.fiflow.com.br/signin.html" class="ff-btn-outline ff-btn-full">Entrar</a>
-          <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" class="ff-btn-primary ff-btn-full">Começar Grátis</a>
+            <div class="header-actions">
+                <a class="btn btn-ghost" href="https://app.fiflow.com.br/signin.html">Entrar</a>
+                <a class="btn btn-primary" href="https://app.fiflow.com.br/signup.html">Começar gratuitamente</a>
+            </div>
+
+            <button type="button" id="mobile-menu-open" class="mobile-menu-btn" aria-label="Abrir menu de navegação" aria-expanded="false" aria-controls="mobile-drawer-backdrop">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                    <line x1="3" y1="6" x2="21" y2="6"/>
+                    <line x1="3" y1="12" x2="21" y2="12"/>
+                    <line x1="3" y1="18" x2="21" y2="18"/>
+                </svg>
+            </button>
         </div>
-      </nav>
+    </header>
+
+    <!-- DRAWER MOBILE ACESSÍVEL -->
+    <div id="mobile-drawer-backdrop" class="mobile-drawer-backdrop" role="dialog" aria-modal="true" aria-label="Menu de navegação" hidden>
+        <div class="mobile-drawer" id="mobile-drawer">
+            <div class="mobile-drawer-head">
+                <span class="brand">FiFlow</span>
+                <button type="button" id="mobile-menu-close" class="mobile-menu-btn" aria-label="Fechar menu">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18"/>
+                        <line x1="6" y1="6" x2="18" y2="18"/>
+                    </svg>
+                </button>
+            </div>
+            <nav class="mobile-nav-list" aria-label="Navegação mobile">
+                <a href="#visao-consolidada">Visão Geral</a>
+                <a href="#inteligencia">Inteligência Financeira</a>
+                <a href="#assistente-ia">Copiloto IA</a>
+                                <a href="#open-finance">Open Finance e Pluggy</a>
+                <a href="#organizacao">Organização</a>
+                <a href="#planos">Planos e Preços</a>
+                <a href="#simuladores">Simuladores</a>
+                <a href="#seguranca">Segurança e Privacidade</a>
+            </nav>
+            <div style="margin-top:auto; display:flex; flex-direction:column; gap:10px; padding-top:16px; border-top:1px solid var(--ff-border);">
+                <a class="btn btn-secondary btn-full" href="https://app.fiflow.com.br/signin.html">Entrar</a>
+                <a class="btn btn-primary btn-full" href="https://app.fiflow.com.br/signup.html">Começar gratuitamente</a>
+            </div>
+        </div>
     </div>
 
-    <div class="ff-header-desktop">
-      <div class="ff-header-desktop-inner">
-        <a href="#hero" class="ff-brand">
-          <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow Logo" width="38" height="38" />
-          <span class="ff-brand-text">Fi<span class="ff-brand-text--accent">Flow</span></span>
-        </a>
-        <nav aria-label="Navegação Principal" class="ff-nav">
-          <a href="#diferenciais">Benefícios</a>
-          <a href="#funcionalidades">Como Funciona</a>
-          <a href="#planos">Planos</a>
-          <a href="#indique">Indique e Ganhe</a>
-          <a href="#faq">Dúvidas</a>
-        </nav>
-        <div class="ff-header-actions">
-          <a href="https://app.fiflow.com.br/signin.html" class="ff-btn-outline">Entrar</a>
-          <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" data-magnetic class="ff-btn-primary">Começar Grátis</a>
-        </div>
-      </div>
-    </div>
-  </header>
-
-  <main id="main-content">
-    <!-- Hero Section com todas as 21 formas animadas originais + Framer Motion -->
-    <section id="hero" class="ff-hero" data-aos="fade-up">
-      <div class="ff-hero-inner">
-        <div class="overFlowHidden moving-element" aria-hidden="true">
-          <img class="absolute right-[2%] top-[6%] z-10" src="./assets/images/shape/path.svg" alt=""  width="26" height="26"  loading="lazy" />
-          <img class="absolute left-[3%] top-[6%] z-10" src="./assets/images/shape/path0.svg" alt=""  width="21" height="13"  loading="lazy" />
-          <img class="absolute left-[1%] top-[16%] z-10" src="./assets/images/shape/path1.svg" alt=""  width="21" height="21"  loading="lazy" />
-          <img class="absolute left-[7%] top-[16.5%] z-10" src="./assets/images/shape/group5.svg" alt=""  width="29" height="29"  loading="lazy" />
-          <img class="absolute right-[5%] top-[17.5%] z-10" src="./assets/images/shape/path38.svg" alt=""  width="13" height="16"  loading="lazy" />
-          <img class="absolute right-[1%] top-[18.5%] z-10" src="./assets/images/shape/path2.svg" alt=""  width="26" height="10"  loading="lazy" />
-          <img class="absolute left-[4%] top-[26.5%] z-10" src="./assets/images/shape/path3.svg" alt=""  width="23" height="23"  loading="lazy" />
-          <img class="absolute right-[14%] top-[31.5%] z-10" src="./assets/images/shape/path4.svg" alt=""  width="13" height="13"  loading="lazy" />
-          <img class="absolute right-[2%] top-[43.5%] z-10" src="./assets/images/shape/path5.svg" alt=""  width="24" height="24"  loading="lazy" />
-          <img class="absolute right-[4%] top-[49.7%] z-10" src="./assets/images/shape/path7.svg" alt=""  width="15" height="15"  loading="lazy" />
-          <img class="absolute right-[6%] top-[50.5%] z-10" src="./assets/images/shape/path40.svg" alt=""  width="50" height="67"  loading="lazy" />
-          <img class="absolute right-[9%] top-[55.2%] z-10" src="./assets/images/shape/path3.svg" alt=""  width="23" height="23"  loading="lazy" />
-          <img class="absolute right-[12%] top-[51.5%] z-10" src="./assets/images/shape/path9.svg" alt=""  width="18" height="18"  loading="lazy" />
-          <img class="absolute right-[2%] top-[58%] z-10" src="./assets/images/shape/group5.svg" alt=""  width="29" height="29"  loading="lazy" />
-          <img class="absolute right-[3%] top-[64%] z-10" src="./assets/images/shape/path8.svg" alt=""  width="16" height="16"  loading="lazy" />
-          <img class="absolute bottom-[13.5%] left-[5%] z-10" src="./assets/images/shape/path11.svg" alt=""  width="28" height="27"  loading="lazy" />
-          <img class="absolute bottom-[23.2%] left-[3%] z-10" src="./assets/images/shape/path7.svg" alt=""  width="15" height="15"  loading="lazy" />
-          <img class="absolute bottom-[20.2%] left-[1%] z-10" src="./assets/images/shape/group5.svg" alt=""  width="29" height="29"  loading="lazy" />
-          <img class="absolute bottom-[23.6%] left-[2%] z-10 -rotate-[80deg]" src="./assets/images/shape/path40.svg" alt=""  width="50" height="67"  loading="lazy" />
-          <img class="absolute bottom-[27%] left-[1%] z-10" src="./assets/images/shape/path10.svg" alt=""  width="20" height="20"  loading="lazy" />
-          <img class="absolute bottom-[33.5%] left-[4%] z-10" src="./assets/images/shape/path10.svg" alt=""  width="20" height="20"  loading="lazy" />
-        </div>
-
-        <div class="ff-hero-content">
-          <div data-motion-hero class="ff-badge">
-            <span class="ff-badge-dot" aria-hidden="true"></span>
-            <span>Open Finance Brasil • Nuvem Segura • Assistente com IA</span>
-          </div>
-
-          <h1 data-motion-hero class="ff-hero-title">
-            <span class="ff-hero-underline-word">
-              <img class="ff-hero-underline-img" src="./assets/images/shape/fill3.svg" alt=""  width="235" height="23"  loading="lazy" />Clareza
-            </span>
-            Financeira
-            <span class="ff-hero-highlight">Inteligente</span>
-            para o seu dinheiro
-          </h1>
-
-          <p data-motion-hero class="ff-hero-subtitle">
-            Junte suas contas, cartões e faturas em um só lugar. Conecte seus bancos no automático e tome decisões melhores com ajuda de IA.
-          </p>
-
-          <div data-motion-hero class="ff-hero-ctas">
-            <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" data-magnetic class="ff-btn-primary">Começar Grátis (R$ 0)</a>
-            <a href="#planos" data-magnetic class="ff-btn-outline">Ver Planos e Preços</a>
-          </div>
-        </div>
-
-        <!-- Vitrine Interativa no Hero (3 visões essenciais) -->
-        <div class="ff-showcase-wrap">
-          <div class="ff-showcase-card">
-            <div class="ff-showcase-toolbar">
-              <div class="ff-screen-tabs" role="tablist" aria-label="Telas principais do FiFlow">
-                <button type="button" data-screen-tab="dashboard" class="ff-screen-tab ff-screen-tab-active">Visão Geral</button>
-                <button type="button" data-screen-tab="openfinance" class="ff-screen-tab">Open Finance</button>
-                <button type="button" data-screen-tab="ai" class="ff-screen-tab">Assistente com IA</button>
-              </div>
-              <span class="ff-badge">Prévia do sistema</span>
-            </div>
-
-            <img id="heroRealSystemImg" width="1440" height="900" fetchpriority="high" decoding="async" class="ff-showcase-img" src="./assets/images/dashboard/fiflow-dashboard-real.webp?v=2.81" alt="Painel principal do FiFlow exibindo receitas, despesas, economia e Assistente com IA" />
-
-            <div class="ff-showcase-caption">
-              <div>
-                <div id="heroRealCaptionTitle" class="ff-showcase-caption-title">Painel Principal FiFlow</div>
-                <div id="heroRealCaptionDesc" class="ff-showcase-caption-desc">Veja saldo, receitas, despesas e alertas importantes em uma única tela.</div>
-              </div>
-              <a href="#planos" class="ff-btn-primary">Escolher Plano</a>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Resumo Executivo -->
-    <section class="ff-section ff-section--soft" aria-labelledby="geo-summary-heading">
-      <div class="ff-container">
-        <div class="ff-summary-card" style="background-color:#FFFFFF;">
-          <div class="ff-summary-head">
-            <h2 id="geo-summary-heading">O que é o FiFlow e como funciona?</h2>
-            <time datetime="2026-12-20" class="ff-summary-date">Atualizado em 20/12/2026</time>
-          </div>
-          <p class="ff-summary-text">
-            O <strong>FiFlow</strong> é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro. Comece grátis no <strong>Freemium (R$ 0,00)</strong>, conecte até 3 bancos via <a href="https://openfinancebrasil.org.br/" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-700 font-semibold text-emerald-800">Open Finance Brasil</a> (Pluggy) com dados do <a href="https://www.ibge.gov.br/" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-700 font-semibold text-emerald-800">IBGE</a> e <a href="https://www.bcb.gov.br/" target="_blank" rel="noopener noreferrer" class="underline decoration-emerald-700 font-semibold text-emerald-800">Banco Central</a> no <strong>Premium (R$ 9,90/mês no anual)</strong>, ou tenha 6 bancos, <strong>Assistente com IA</strong> e <strong>4 Simuladores</strong> no <strong>Pro (R$ 16,58/mês no anual)</strong>.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- 6 Benefícios (grid 3x2 limpo) -->
-    <section id="diferenciais" class="ff-section ff-section--white" data-aos="fade-up" data-aos-anchor-placement="top-bottom">
-      <div class="ff-container">
-        <div class="ff-section-head">
-          <h2>Sua vida financeira simples, segura e no controle</h2>
-          <p>Enxergue para onde vai cada centavo sem planilhas complicadas.</p>
-        </div>
-
-        <div data-motion-stagger class="ff-features-grid">
-          <article class="ff-feature-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
-            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
-            <div class="ff-feature-icon">
-              <img class="ff-icon-hover" src="./assets/images/features/friendlyW.svg" alt="" width="84" height="84"  loading="lazy" />
-              <img class="ff-icon-default" src="./assets/images/features/friendly.svg" alt="" width="84" height="84"  loading="lazy" />
-            </div>
-            <h3>Dados Protegidos na Nuvem</h3>
-            <p>Criptografia de nível bancário e acesso exclusivo seu no celular ou computador.</p>
-          </article>
-
-          <article class="ff-feature-card" data-aos="flip-right" data-aos-easing="ease-out-cubic">
-            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
-            <div class="ff-feature-icon">
-              <img class="ff-icon-hover" src="./assets/images/features/reactW.svg" alt="" width="84" height="84"  loading="lazy" />
-              <img class="ff-icon-default" src="./assets/images/features/react.svg" alt="" width="84" height="84"  loading="lazy" />
-            </div>
-            <h3>Bancos no Automático</h3>
-            <p>Conexão oficial pelo Open Finance do Banco Central, apenas leitura, sem movimentar seu dinheiro.</p>
-          </article>
-
-          <article class="ff-feature-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
-            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
-            <div class="ff-feature-icon">
-              <img class="ff-icon-hover" src="./assets/images/features/scienceW.svg" alt="" width="84" height="84"  loading="lazy" />
-              <img class="ff-icon-default" src="./assets/images/features/science.svg" alt="" width="84" height="84"  loading="lazy" />
-            </div>
-            <h3>Assistente com IA</h3>
-            <p>Tire dúvidas sobre gastos e ache cobranças repetidas (100 perguntas/mês ou ilimitado com sua IA).</p>
-          </article>
-
-          <article class="ff-feature-card" data-aos="flip-right" data-aos-easing="ease-out-cubic">
-            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
-            <div class="ff-feature-icon">
-              <img class="ff-icon-hover" src="./assets/images/features/appsRectangleW.svg" alt="" width="84" height="84"  loading="lazy" />
-              <img class="ff-icon-default" src="./assets/images/features/appsRectangle.svg" alt="" width="84" height="84"  loading="lazy" />
-            </div>
-            <h3>Inflação e Juros Reais</h3>
-            <p>IPCA, Selic e CDI em tempo real para você saber quanto seu dinheiro rende de verdade.</p>
-          </article>
-
-          <article class="ff-feature-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
-            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
-            <div class="ff-feature-icon">
-              <img class="ff-icon-hover" src="./assets/images/features/fontW.svg" alt="" width="84" height="84"  loading="lazy" />
-              <img class="ff-icon-default" src="./assets/images/features/font.svg" alt="" width="84" height="84"  loading="lazy" />
-            </div>
-            <h3>4 Simuladores Inteligentes</h3>
-            <p>Mapa de gastos, peso das dívidas, poder de compra e ganho real em um clique.</p>
-          </article>
-
-          <article class="ff-feature-card" data-aos="flip-right" data-aos-easing="ease-out-cubic">
-            <img src="./assets/images/cards/cardBg.png" alt="" class="ff-feature-card-bg" aria-hidden="true"  width="251" height="195"  loading="lazy" />
-            <div class="ff-feature-icon">
-              <img class="ff-icon-hover" src="./assets/images/features/friendly2W.svg" alt="" width="84" height="84"  loading="lazy" />
-              <img class="ff-icon-default" src="./assets/images/features/friendly2.svg" alt="" width="84" height="84"  loading="lazy" />
-            </div>
-            <h3>Importação Rápida de Extratos</h3>
-            <p>Envie OFX ou CSV em segundos: até 200 lançamentos/mês grátis ou ilimitado nos planos pagos.</p>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- Banner Escuro -->
-    <section class="ff-section ff-section--soft" data-aos="fade-up" data-aos-easing="fade-down">
-      <div class="ff-container">
-        <div class="ff-dark-banner">
-          <img src="./assets/images/shape/rectangle.svg" alt="" class="ff-dark-banner-decor" aria-hidden="true"  width="701" height="586"  loading="lazy" />
-          <div class="ff-dark-banner-copy">
-            <h2>Seus bancos atualizados sozinhos, sem digitar nada</h2>
-            <p>
-              Contas, cartões, faturas e alertas de cobranças repetidas chegam automaticamente na sua conta protegida.
-            </p>
-            <div class="ff-dark-banner-actions">
-              <a href="./checkout.html?plan=premium" data-choose-plan="premium" data-magnetic class="ff-btn-primary">Conectar meus bancos</a>
-              <a href="./checkout.html?plan=pro" data-choose-plan="pro" class="ff-btn-outline-light">Conhecer Plano Pro</a>
-            </div>
-          </div>
-          <div class="ff-dark-banner-media">
-            <div class="ff-dark-banner-frame">
-              <img src="./assets/images/dashboard/fiflow-openfinance-real.webp?v=2.81" alt="Tela de conexões bancárias automáticas no FiFlow" width="1440" height="900" loading="lazy" decoding="async" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Transparência Open Finance via Pluggy (3 passos) -->
-    <section id="open-finance-pluggy" class="ff-section ff-section--soft" data-aos="fade-up">
-      <div class="ff-container">
-        <div class="ff-section-head">
-          <span class="ff-badge">Transparência FiFlow • Open Finance via Pluggy</span>
-          <h2>Por que o FiFlow custa a partir de R$ 9,90/mês?</h2>
-          <p>
-            Porque você conecta seus bancos usando sua conta gratuita do Pluggy (infraestrutura oficial do Open Finance Brasil). Sem intermediários encarecendo sua mensalidade, você paga só pela inteligência do FiFlow — e mantém controle total das suas conexões.
-          </p>
-        </div>
-
-        <div data-motion-stagger class="ff-ref-grid">
-          <div class="ff-ref-card">
-            <span class="ff-step-num" aria-hidden="true">1</span>
-            <h3>Crie sua conta grátis no Pluggy</h3>
-            <p>Leva menos de 1 minuto e é 100% gratuito. O Pluggy é o conector oficial de Open Finance usado pelos maiores apps financeiros do Brasil.</p>
-          </div>
-          <div class="ff-ref-card ff-ref-card--highlight">
-            <span class="ff-step-num" aria-hidden="true">2</span>
-            <h3>Autorize seus bancos (só leitura)</h3>
-            <p>Escolha seus bancos e cartões e aprove no app do próprio banco. O FiFlow nunca vê sua senha nem movimenta seu dinheiro.</p>
-          </div>
-          <div class="ff-ref-card">
-            <span class="ff-step-num" aria-hidden="true">3</span>
-            <h3>O FiFlow organiza tudo no automático</h3>
-            <p>Contas, faturas, parcelamentos e transferências entre bancos são consolidados sozinhos — com um guia passo a passo dentro do app.</p>
-          </div>
-        </div>
-
-        <p class="ff-pluggy-note">
-          Prefere começar sem conectar banco agora? No plano <strong>Freemium (R$ 0)</strong> você importa extratos OFX/CSV em segundos — e ativa o Pluggy em 2 minutos quando quiser.
-        </p>
-      </div>
-    </section>
-
-    <!-- Vitrine de Funcionalidades (2 blocos diretos) -->
-    <section id="funcionalidades" class="ff-section ff-section--white">
-      <div class="ff-container">
-        <div class="ff-section-head" data-aos="fade-up">
-          <h2>Como o FiFlow ajuda no seu dia a dia</h2>
-          <p>Do controle mensal das contas às decisões de longo prazo com inteligência artificial.</p>
-        </div>
-
-        <div class="ff-modules-stack">
-          <div class="ff-module-row">
-            <div class="ff-module-media" data-aos="fade-right">
-              <img src="./assets/images/dashboard/fiflow-budgets-real.webp?v=2.81" alt="Tela de Orçamentos por Categoria do FiFlow" width="1440" height="900" loading="lazy" decoding="async" />
-            </div>
-            <div class="ff-module-body" data-aos="fade-left">
-              <span class="ff-badge">Orçamentos, Faturas e Extratos</span>
-              <h3>Limites por categoria e contas sempre em dia</h3>
-              <p>
-                Defina tetos de gasto, veja suas faturas antes do vencimento e acompanhe tudo no computador ou celular.
-              </p>
-              <ul class="ff-check-list">
-                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span>Gráficos claros do que entrou, saiu e sobrou no mês</span></li>
-                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span>Cartões, limites e parcelamentos organizados em uma única tela</span></li>
-                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span>Importe extratos OFX/CSV em segundos (até 200 lançamentos/mês grátis)</span></li>
-              </ul>
-            </div>
-          </div>
-
-          <div class="ff-module-row ff-module-row--reverse">
-            <div class="ff-module-body" data-aos="fade-right">
-              <span class="ff-badge">Plano Pro • Assistente com IA e Simuladores</span>
-              <h3>Um assistente que explica seus números de verdade</h3>
-              <p>
-                Use 100 perguntas/mês no Assistente incluído ou conecte sua própria conta de IA para conversar sem limites.
-              </p>
-              <ul class="ff-check-list">
-                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span><strong>Mapa de Gastos:</strong> veja o peso real de cada categoria na sua renda</span></li>
-                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span><strong>Termômetro de Dívidas:</strong> compare faturas e parcelas com seu saldo livre</span></li>
-                <li><img src="./assets/images/icon/check.svg" alt="" width="20" height="20"  loading="lazy" /><span><strong>Poder de Compra e Ganho Real:</strong> acompanhe se seus investimentos vencem a inflação</span></li>
-              </ul>
-            </div>
-            <div class="ff-module-media" data-aos="fade-left">
-              <img src="./assets/images/dashboard/fiflow-ai-prolabore-real.webp?v=2.81" alt="Gráfico interativo de fluxo e Assistente com IA do FiFlow" width="1440" height="900" loading="lazy" decoding="async" />
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Cenários Reais de Uso (substitui depoimentos ilustrativos com foco factual) -->
-    <section class="ff-section ff-section--soft">
-      <div class="ff-container">
-        <div class="ff-section-head">
-          <h2>O que você resolve logo na primeira semana</h2>
-          <p>Aplicação prática para a rotina de pessoas e famílias que querem sair do improviso.</p>
-        </div>
-
-        <div class="swiper trustSlider">
-          <div class="swiper-wrapper">
-            <div class="swiper-slide">
-              <div class="ff-testimonial-card">
+    <main id="conteudo-principal">
+        <!-- SEÇÃO 1 — HERO -->
+        <section class="section">
+            <div class="container hero-grid">
                 <div>
-                  <span class="ff-badge">Contas e Casal</span>
-                  <p class="ff-testimonial-text" style="margin-top:14px;">Reúna contas correntes e cartões de bancos diferentes em um único painel, separando transferências entre contas próprias para não inflar gastos.</p>
-                </div>
-                <div class="ff-testimonial-author-row">
-                  <span class="ff-testimonial-author">Visão consolidada pessoal e familiar</span>
-                </div>
-              </div>
-            </div>
+                    <span class="badge badge-green" style="margin-bottom:18px;">Plataforma de inteligência financeira pessoal</span>
+                    <h1 class="h1" style="margin-bottom:18px;">Entenda seu dinheiro. Descubra o que fazer com ele.</h1>
+                    <p class="lead">
+                        O FiFlow consolida suas contas, cartões e faturas em um único painel, categoriza seus lançamentos automaticamente, identifica desperdícios e cobranças recorrentes e ajuda você a decidir melhor com o Copiloto com IA.
+                    </p>
 
-            <div class="swiper-slide">
-              <div class="ff-testimonial-card">
+                    <div class="hero-actions">
+                        <a class="btn btn-primary" href="https://app.fiflow.com.br/signup.html">Começar gratuitamente</a>
+                        <a href="#visao-consolidada" class="btn btn-secondary" data-track-cta="hero_secondary">Conhecer a plataforma</a>
+                    </div>
+
+                    <div class="trust-strip" aria-label="Garantias técnicas">
+                        <div class="trust-item">
+                            <span class="trust-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                            </span>
+                            <span>Acesso somente leitura via Open Finance</span>
+                        </div>
+                        <div class="trust-item">
+                            <span class="trust-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                            </span>
+                            <span>Dados isolados por conta e permissão</span>
+                        </div>
+                        <div class="trust-item">
+                            <span class="trust-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                            </span>
+                            <span>Sem venda de dados financeiros</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Painel Demonstrativo de Interface SaaS -->
+                <div class="card-elevated demo-panel" aria-label="Demonstração da interface do FiFlow">
+                    <div class="demo-panel-top">
+                        <div>
+                            <span class="xs muted" style="display:block; font-weight:600;">RESUMO DO MÊS (EXEMPLO)</span>
+                            <strong class="h3">Painel Consolidado</strong>
+                        </div>
+                        <span class="badge badge-warn">Dados demonstrativos</span>
+                    </div>
+
+                    <div class="kpi-row">
+                        <div class="kpi-box">
+                            <span class="xs muted">Saldo em contas</span>
+                            <div class="kpi-val tnum">R$ 24.850,40</div>
+                        </div>
+                        <div class="kpi-box">
+                            <span class="xs muted">Sobra projetada no mês</span>
+                            <div class="kpi-val tnum" style="color: var(--ff-green-800);">+R$ 3.420,00</div>
+                        </div>
+                    </div>
+
+                    <div class="account-list">
+                        <div class="account-row">
+                            <div>
+                                <strong class="small">Conta Corrente Principal</strong>
+                                <div class="xs muted">Atualização automática diária · sincronize quando quiser</div>
+                            </div>
+                            <span class="tnum small" style="font-weight:700;">R$ 11.230,25</span>
+                        </div>
+                        <div class="account-row">
+                            <div>
+                                <strong class="small">Conta Digital &amp; Reserva</strong>
+                                <div class="xs muted">Liquidez diária consolidada</div>
+                            </div>
+                            <span class="tnum small" style="font-weight:700;">R$ 13.620,15</span>
+                        </div>
+                        <div class="account-row">
+                            <div>
+                                <strong class="small">Faturas abertas (2 cartões)</strong>
+                                <div class="xs muted">Inclui R$ 1.480,00 em parcelas futuras</div>
+                            </div>
+                            <span class="tnum small" style="font-weight:700; color: var(--ff-warn);">-R$ 4.190,80</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 2 — VISÃO FINANCEIRA CONSOLIDADA -->
+        <section id="visao-consolidada" class="section section-white">
+            <div class="container">
+                <div class="section-header">
+                    <span class="eyebrow">Visão Financeira Consolidada</span>
+                    <h2 class="h2">Todas as suas contas, faturas e metas em uma única estrutura</h2>
+                    <p class="lead">
+                        Navegue pelas visões abaixo para ver como o FiFlow organiza receitas, despesas, parcelamentos e patrimônio usando um cenário demonstrativo.
+                    </p>
+                </div>
+
+                <div class="tabs-bar" role="tablist" aria-label="Visões do painel demonstrativo">
+                    <button type="button" class="tab-btn" role="tab" aria-selected="true" data-view-tab="geral">Visão Geral</button>
+                    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-view-tab="contas">Contas e Cartões</button>
+                    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-view-tab="fluxo">Fluxo e Parcelamentos</button>
+                    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-view-tab="patrimonio">Patrimônio e Evolução</button>
+                </div>
+
+                <div class="app-window">
+                    <div class="app-window-bar">
+                        <strong id="view-tab-title">Visão Geral — Cenário de Exemplo</strong>
+                        <span class="badge badge-neutral">Dados demonstrativos (não representam clientes reais)</span>
+                    </div>
+                    <div id="view-tab-panel" class="app-window-body" role="tabpanel" aria-live="polite"></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 3 — INTELIGÊNCIA FINANCEIRA -->
+        <section id="inteligencia" class="section">
+            <div class="container">
+                <div class="section-header">
+                    <span class="eyebrow">Inteligência Financeira</span>
+                    <h2 class="h2">Transforme transações brutas em decisões práticas</h2>
+                    <p class="lead">
+                        Em vez de apenas listar extratos, o FiFlow aplica regras analíticas transparentes para destacar padrões, riscos e oportunidades no seu orçamento.
+                    </p>
+                </div>
+
+                <div class="grid-4">
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-green">Recorrência</span>
+                            <h3 class="h3" style="margin-top:10px;">Cobranças recorrentes</h3>
+                            <p class="small muted" style="margin-top:6px;">Identifica automaticamente pagamentos que se repetem para você saber seu piso de gastos do mês.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: o motor de categorização agrupa cobranças pelo estabelecimento e pela repetição nos seus lançamentos.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-warn">Alerta</span>
+                            <h3 class="h3" style="margin-top:10px;">Possíveis duplicidades</h3>
+                            <p class="small muted" style="margin-top:6px;">Sinaliza cobranças idênticas no mesmo ciclo e separa transferências entre contas próprias.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: o Radar Financeiro cruza valor e estabelecimento em janela curta e separa transferências entre contas próprias das despesas.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-neutral">Tendência</span>
+                            <h3 class="h3" style="margin-top:10px;">Evolução por categoria</h3>
+                            <p class="small muted" style="margin-top:6px;">Mostra quais categorias cresceram acima da sua média dos meses anteriores — incluindo aumentos silenciosos de serviços recorrentes.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: variação percentual sobre a média histórica da categoria, calculada pelo motor determinístico do FiFlow.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-danger">Risco</span>
+                            <h3 class="h3" style="margin-top:10px;">Comprometimento de renda</h3>
+                            <p class="small muted" style="margin-top:6px;">Calcula quanto da sua renda líquida já está comprometida por faturas, parcelas e contratos fixos.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: (parcelas + obrigações fixas) / renda líquida registrada no período.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-neutral">Assinaturas</span>
+                            <h3 class="h3" style="margin-top:10px;">Assinaturas e recorrências</h3>
+                            <p class="small muted" style="margin-top:6px;">Consolida streamings, softwares e clubes em uma lista única com impacto anualizado.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: soma das recorrências detectadas nos seus lançamentos, com custo mensal e projeção anual.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-green">Planejamento</span>
+                            <h3 class="h3" style="margin-top:10px;">Projeção de despesas futuras</h3>
+                            <p class="small muted" style="margin-top:6px;">Mapeia parcelas, contas a pagar e vencimentos conhecidos — e o Radar calcula seu risco de fluxo de caixa dos próximos 7 dias.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: parcelas das faturas, contas a pagar cadastradas e recorrências conhecidas, sem misturar transferências internas.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-neutral">Comparativo</span>
+                            <h3 class="h3" style="margin-top:10px;">Comparação entre períodos</h3>
+                            <p class="small muted" style="margin-top:6px;">Compara mês atual vs. mês anterior e trimestre atual vs. trimestre anterior lado a lado.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: mesma base de contas ativas, excluindo transferências internas.</div>
+                    </article>
+
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-green">Radar</span>
+                            <h3 class="h3" style="margin-top:10px;">Saldo parado sem render</h3>
+                            <p class="small muted" style="margin-top:6px;">O Radar aponta saldo ocioso em conta e estima quanto ele perde em relação ao rendimento de referência do CDI.</p>
+                        </div>
+                        <div class="methodology-box">Premissa: saldo médio parado comparado ao CDI de referência exibido no painel.</div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 4 — ASSISTENTE COM IA -->
+        <section id="assistente-ia" class="section section-dark">
+            <div class="container ai-layout">
                 <div>
-                  <span class="ff-badge">Cartões e Parcelas</span>
-                  <p class="ff-testimonial-text" style="margin-top:14px;">Acompanhe faturas abertas, parcelas futuras e cobranças repetidas no cartão com alertas automáticos antes do fechamento do mês.</p>
+                    <span class="eyebrow">Copiloto FiFlow</span>
+                    <h2 class="h2">Pergunte sobre suas finanças em linguagem natural</h2>
+                    <p class="lead" style="margin-bottom:20px;">
+                        No ambiente autenticado do Plano Pro, o Copiloto consulta apenas os dados da sua conta para responder sobre gastos, faturas e economia — e pode executar por você: recategorizar, criar regras, metas e contas a pagar, sempre com prévia, sua confirmação e botão de desfazer.
+                    </p>
+                    <ul class="check-list" style="margin-bottom:20px;">
+                        <li style="color:#E6F4EC;"><span>&bull;</span><span>100 interações com IA por mês no Pro; as consultas ao motor determinístico não consomem cota.</span></li>
+                        <li style="color:#E6F4EC;"><span>&bull;</span><span>Até 3 sugestões contextuais por vez — sem menus de skills: o resto acontece na conversa.</span></li>
+                        <li style="color:#E6F4EC;"><span>&bull;</span><span>Com sua própria chave (BYOK: OpenAI, Anthropic, Gemini, Groq, DeepSeek ou Ollama), o uso é ilimitado.</span></li>
+                    </ul>
                 </div>
-                <div class="ff-testimonial-author-row">
-                  <span class="ff-testimonial-author">Radar Financeiro e Assistente com IA</span>
-                </div>
-              </div>
-            </div>
 
-            <div class="swiper-slide">
-              <div class="ff-testimonial-card">
+                <div class="ai-card">
+                    <div class="app-window-bar">
+                        <strong>Demonstração do Copiloto</strong>
+                        <span class="badge badge-warn">Demonstração ilustrativa</span>
+                    </div>
+
+                    <div id="ai-questions" class="ai-questions" role="group" aria-label="Perguntas de exemplo"></div>
+
+                    <div id="ai-stage" class="ai-stage" aria-live="polite"></div>
+
+                    <div class="ai-notice">
+                        <strong>Transparência:</strong> As respostas acima são pré-calculadas sobre o cenário demonstrativo para fins de visualização. O Copiloto real opera exclusivamente no ambiente autenticado, com os seus dados, e os números das respostas vêm do motor determinístico do FiFlow — a IA interpreta e redige, não inventa valores.
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 5 — ORGANIZAÇÃO DO DIA A DIA -->
+        <section id="organizacao" class="section section-white">
+            <div class="container">
+                <div class="section-header">
+                    <span class="eyebrow">Organização do Dia a Dia</span>
+                    <h2 class="h2">Orçamentos, metas e contas a pagar sob controle</h2>
+                    <p class="lead">
+                        Além de consolidar e categorizar, o FiFlow organiza o que você precisa acompanhar todo mês — em uma conta individual, feita para a sua vida financeira pessoal.
+                    </p>
+                </div>
+
+                <div class="grid-4">
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-green">Orçamentos</span>
+                            <h3 class="h3" style="margin-top:10px;">Limites por categoria</h3>
+                            <p class="small muted" style="margin-top:6px;">Defina quanto pretende gastar em cada categoria e acompanhe orçado, gasto e disponível no seu painel.</p>
+                        </div>
+                    </article>
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-green">Metas</span>
+                            <h3 class="h3" style="margin-top:10px;">Metas de economia</h3>
+                            <p class="small muted" style="margin-top:6px;">Crie metas de economia e acompanhe o progresso mês a mês, junto das suas contas e do seu fluxo.</p>
+                        </div>
+                    </article>
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-neutral">Contas a pagar</span>
+                            <h3 class="h3" style="margin-top:10px;">Vencimentos sem surpresa</h3>
+                            <p class="small muted" style="margin-top:6px;">Cadastre contas a pagar únicas ou recorrentes e veja o que vence nos próximos dias antes de faltar saldo.</p>
+                        </div>
+                    </article>
+                    <article class="card intel-card">
+                        <div>
+                            <span class="badge badge-neutral">Seus dados</span>
+                            <h3 class="h3" style="margin-top:10px;">Exportação completa (LGPD)</h3>
+                            <p class="small muted" style="margin-top:6px;">Exporte todos os seus dados em arquivo estruturado quando quiser — e apague sua conta definitivamente, se decidir sair.</p>
+                        </div>
+                    </article>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 6 — OPEN FINANCE E PLUGGY -->
+        <section id="open-finance" class="section">
+            <div class="container">
+                <div class="section-header">
+                    <span class="eyebrow">Infraestrutura de Conexão</span>
+                    <h2 class="h2">Como o Open Finance e a Pluggy trabalham nos bastidores</h2>
+                    <p class="lead">
+                        A conexão bancária é a infraestrutura que alimenta suas análises. Você autoriza suas instituições no fluxo oficial do provedor; o FiFlow consolida e processa os dados autorizados.
+                    </p>
+                </div>
+
+                <div class="steps-grid">
+                    <div class="card">
+                        <span class="step-num">1</span>
+                        <h3 class="h3">Escolha das instituições</h3>
+                        <p class="small muted" style="margin-top:6px;">Você seleciona no catálogo atualizado do provedor quais bancos deseja conectar.</p>
+                    </div>
+                    <div class="card">
+                        <span class="step-num">2</span>
+                        <h3 class="h3">Autorização oficial</h3>
+                        <p class="small muted" style="margin-top:6px;">O consentimento somente leitura é concedido diretamente no fluxo oficial da Pluggy e do seu banco.</p>
+                    </div>
+                    <div class="card">
+                        <span class="step-num">3</span>
+                        <h3 class="h3">Recebimento seguro</h3>
+                        <p class="small muted" style="margin-top:6px;">O FiFlow recebe apenas os dados autorizados, sem nunca ter acesso à sua senha bancária.</p>
+                    </div>
+                    <div class="card">
+                        <span class="step-num">4</span>
+                        <h3 class="h3">Consolidação incremental</h3>
+                        <p class="small muted" style="margin-top:6px;">Processamos somente dados novos, evitando duplicidades de lançamentos e transferências.</p>
+                    </div>
+                    <div class="card">
+                        <span class="step-num">5</span>
+                        <h3 class="h3">Análises no painel</h3>
+                        <p class="small muted" style="margin-top:6px;">Os indicadores, categorias e projeções ficam disponíveis no seu painel consolidado.</p>
+                    </div>
+                </div>
+
+                <div class="card" style="background: var(--ff-surface-alt);">
+                    <h3 class="h3" style="margin-bottom:10px;">Regras operacionais de sincronização</h3>
+                    <div class="grid-3">
+                        <p class="small muted"><strong>Atualização automática diária:</strong> uma vez ao dia, o FiFlow busca os dados novos de todas as instituições conectadas, de forma incremental — só o que mudou, sem duplicar lançamentos.</p>
+                        <p class="small muted"><strong>Sincronize quando quiser:</strong> além do ciclo automático diário, você pode pedir uma atualização manual a qualquer momento, direto no painel. Sem promessa de tempo real: quem define o ritmo final é o seu banco.</p>
+                        <p class="small muted"><strong>Disponibilidade do catálogo:</strong> A disponibilidade de cada instituição depende do catálogo atualizado do provedor Open Finance no momento da conexão.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 7 — PLANOS E PREÇOS -->
+        <section id="planos" class="section section-white">
+            <div class="container">
+                <div class="section-header centered">
+                    <span class="eyebrow">Planos e Preços</span>
+                    <h2 class="h2">Escolha o nível de inteligência ideal para o seu momento</h2>
+                    <p class="lead" style="margin-bottom:24px;">
+                        A assinatura entrega consolidação contínua, análises de gastos, Radar Financeiro e — no Pro — o Copiloto com IA. O pagamento é feito no checkout do FiFlow, com cobrança do Asaas em Pix, boleto ou cartão.
+                    </p>
+                    <div class="segmented" role="group" aria-label="Ciclo de cobrança">
+                        <button type="button" id="bill-monthly" aria-pressed="true">Mensal</button>
+                        <button type="button" id="bill-annual" aria-pressed="false">Anual (33% de economia)</button>
+                    </div>
+                </div>
+
+                <div id="pricing-cards" class="pricing-grid" aria-live="polite"></div>
+
+                <div class="card" style="margin-top:24px; background: var(--ff-bg);">
+                    <div class="grid-3">
+                        <div>
+                            <strong class="small">Cancelamento transparente</strong>
+                            <p class="xs muted" style="margin-top:4px;">Cancele a qualquer momento sem multa. O acesso permanece ativo até o fim do período já pago.</p>
+                        </div>
+                        <div>
+                            <strong class="small">Garantia legal de 7 dias</strong>
+                            <p class="xs muted" style="margin-top:4px;">Reembolso integral para solicitações feitas em até 7 dias corridos após a primeira contratação.</p>
+                        </div>
+                        <div>
+                            <strong class="small">Indique e Ganhe (carência D+8)</strong>
+                            <p class="xs muted" style="margin-top:4px;">Quem você indica ganha 15 dias para testar e 50% de desconto na primeira fatura. Seus créditos são liberados em D+8, respeitando o prazo legal de garantia.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 8 — SEGURANÇA E PRIVACIDADE -->
+        <section id="seguranca" class="section">
+            <div class="container">
+                <div class="section-header">
+                    <span class="eyebrow">Segurança e Privacidade</span>
+                    <h2 class="h2">Arquitetura pensada para proteger seus dados financeiros</h2>
+                    <p class="lead">
+                        Nossa receita vem das assinaturas da plataforma. Não vendemos dados de usuários nem exibimos publicidade de terceiros baseada no seu extrato.
+                    </p>
+                </div>
+
+                <div class="grid-2">
+                    <div class="card">
+                        <h3 class="h3" style="margin-bottom:8px;">Autorização bancária e papel da Pluggy</h3>
+                        <p class="small muted">A Pluggy atua como provedora de infraestrutura de conexão financeira. A autorização é concedida pelo usuário no ambiente oficial da instituição, em modo somente leitura, sem possibilidade de movimentação de recursos pelo FiFlow.</p>
+                    </div>
+                    <div class="card">
+                        <h3 class="h3" style="margin-bottom:8px;">Dados processados e proteção</h3>
+                        <p class="small muted">Processamos saldos, lançamentos, faturas e categorias estritamente necessários para gerar suas análises. O tráfego ocorre sob HTTPS/TLS e os dados sensíveis são armazenados com criptografia e isolamento lógico por conta.</p>
+                    </div>
+                    <div class="card">
+                        <h3 class="h3" style="margin-bottom:8px;">Permissões, revogação e exclusão</h3>
+                        <p class="small muted">Você pode revogar o consentimento de qualquer instituição quando quiser. Ao revogar, a conta some na hora do painel e de todas as análises; o histórico fica guardado por 30 dias, caso você reconecte — depois disso, é apagado definitivamente. Você também pode exportar todos os seus dados ou apagar sua conta, conforme a LGPD.</p>
+                    </div>
+                    <div class="card">
+                        <h3 class="h3" style="margin-bottom:8px;">Chaves de IA (BYOK)</h3>
+                        <p class="small muted">No Plano Pro, chaves de API fornecidas pelo usuário (BYOK) são cifradas no servidor com AES-256-GCM, nunca expostas no navegador e nunca armazenadas em localStorage.</p>
+                    </div>
+                </div>
+
+                <p class="small muted" style="margin-top:20px;">Sua conta ainda conta com verificação em duas etapas (2FA), controle de sessões e histórico de acessos.</p>
+                <div style="margin-top:20px; display:flex; flex-wrap:wrap; gap:12px;">
+                    <a class="btn btn-secondary" href="https://www.fiflow.com.br/termos">Ler Termos de Uso</a>
+                    <a class="btn btn-secondary" href="https://www.fiflow.com.br/privacidade">Ler Política de Privacidade</a>
+                </div>
+            </div>
+        </section>
+
+        <!-- SEÇÃO 9 — SIMULADORES + COMPARATIVO + FAQ + CTA FINAL -->
+        <section id="simuladores" class="section section-white">
+            <div class="container">
+                <div class="section-header">
+                    <span class="eyebrow">Simuladores Financeiros</span>
+                    <h2 class="h2">Teste cenários reais com matemática financeira transparente</h2>
+                    <p class="lead">
+                        No app, os 4 simuladores avançados são do Plano Pro e usam os indicadores de referência do FiFlow (Selic 14,25% a.a., CDI 14,15% a.a. e IPCA de 4,87% em 12 meses — referência BCB/IBGE). Abaixo, uma versão pública e simplificada para você testar agora, com parâmetros editáveis.
+                    </p>
+                </div>
+
+                <div class="tabs-bar" role="tablist" aria-label="Simuladores financeiros">
+                    <button type="button" class="tab-btn" role="tab" aria-selected="true" data-sim-tab="0">1. Mapa de Gastos</button>
+                    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-sim-tab="1">2. Termômetro de Dívidas</button>
+                    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-sim-tab="2">3. Poder de Compra</button>
+                    <button type="button" class="tab-btn" role="tab" aria-selected="false" data-sim-tab="3">4. Ganho Real</button>
+                </div>
+
+                <div class="card" style="margin-bottom:64px;">
+                    <!-- Simulador 1: Gastos -->
+                    <div id="sim-pane-0" class="sim-grid">
+                        <div>
+                            <h3 class="h3" style="margin-bottom:16px;">Mapa de Gastos — para onde vai o seu mês</h3>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s0-renda">Renda mensal líquida (R$)</label><span id="s0-renda-lbl" class="tnum">R$ 8.000,00</span></div>
+                                <input id="s0-renda" type="number" min="1" step="100" value="8000" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s0-ess">Gastos fixos — moradia, contas, assinaturas (R$)</label><span id="s0-ess-lbl" class="tnum">R$ 4.500,00</span></div>
+                                <input id="s0-ess" type="number" min="0" step="100" value="4500" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s0-est">Gastos variáveis — lazer, delivery, compras (R$)</label><span id="s0-est-lbl" class="tnum">R$ 2.500,00</span></div>
+                                <input id="s0-est" type="number" min="0" step="100" value="2500" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s0-div">Dívidas e parcelas do mês (R$)</label><span id="s0-div-lbl" class="tnum">R$ 1.200,00</span></div>
+                                <input id="s0-div" type="number" min="0" step="100" value="1200" class="input-control tnum">
+                            </div>
+                        </div>
+                        <div class="card" style="background: var(--ff-bg);" id="s0-result" aria-live="polite"></div>
+                    </div>
+
+                    <!-- Simulador 2: Dívidas -->
+                    <div id="sim-pane-1" class="sim-grid" hidden>
+                        <div>
+                            <h3 class="h3" style="margin-bottom:16px;">Termômetro de Dívidas (permite comprometimento &gt; 100%)</h3>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s1-renda">Renda mensal líquida (R$)</label><span id="s1-renda-lbl" class="tnum">R$ 8.000,00</span></div>
+                                <input id="s1-renda" type="number" min="1" step="100" value="8000" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s1-div">Total mensal de dívidas, faturas e parcelas (R$)</label><span id="s1-div-lbl" class="tnum">R$ 2.800,00</span></div>
+                                <input id="s1-div" type="number" min="0" step="100" value="2800" class="input-control tnum">
+                            </div>
+                        </div>
+                        <div class="card" style="background: var(--ff-bg);" id="s1-result" aria-live="polite"></div>
+                    </div>
+
+                    <!-- Simulador 3: Poder de Compra -->
+                    <div id="sim-pane-2" class="sim-grid" hidden>
+                        <div>
+                            <h3 class="h3" style="margin-bottom:16px;">Poder de Compra — o efeito da inflação no dinheiro parado</h3>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s2-val">Valor nominal guardado sem rendimento (R$)</label><span id="s2-val-lbl" class="tnum">R$ 25.000,00</span></div>
+                                <input id="s2-val" type="number" min="100" step="500" value="25000" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s2-inf">Inflação anual estimada — IPCA (% a.a.)</label><span id="s2-inf-lbl" class="tnum">4,87%</span></div>
+                                <input id="s2-inf" type="number" min="0" max="50" step="0.1" value="4.87" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s2-anos">Prazo (anos)</label><span id="s2-anos-lbl" class="tnum">5 anos</span></div>
+                                <input id="s2-anos" type="range" min="1" max="30" step="1" value="5">
+                            </div>
+                        </div>
+                        <div class="card" style="background: var(--ff-bg);" id="s2-result" aria-live="polite"></div>
+                    </div>
+
+                    <!-- Simulador 4: Ganho Real -->
+                    <div id="sim-pane-3" class="sim-grid" hidden>
+                        <div>
+                            <h3 class="h3" style="margin-bottom:16px;">Ganho Real — rendimento acima da inflação (IR regressivo + Fisher)</h3>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s3-val">Valor investido (R$)</label><span id="s3-val-lbl" class="tnum">R$ 50.000,00</span></div>
+                                <input id="s3-val" type="number" min="100" step="500" value="50000" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s3-taxa">Taxa nominal bruta (% a.a.)</label><span id="s3-taxa-lbl" class="tnum">14,15%</span></div>
+                                <input id="s3-taxa" type="number" min="0" max="40" step="0.05" value="14.15" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s3-inf">Inflação estimada no período (% a.a.)</label><span id="s3-inf-lbl" class="tnum">4,87%</span></div>
+                                <input id="s3-inf" type="number" min="0" max="30" step="0.1" value="4.87" class="input-control tnum">
+                            </div>
+                            <div class="field-group">
+                                <div class="field-label-row"><label for="s3-meses">Prazo da aplicação (meses)</label><span id="s3-meses-lbl" class="tnum">24 meses</span></div>
+                                <input id="s3-meses" type="range" min="1" max="120" step="1" value="24">
+                            </div>
+                        </div>
+                        <div class="card" style="background: var(--ff-bg);" id="s3-result" aria-live="polite"></div>
+                    </div>
+                </div>
+
+                <!-- Comparativo de Planos (Gerado de PLAN_CONFIG) -->
+                <div style="margin-bottom:64px;">
+                    <div class="section-header" style="margin-bottom:24px;">
+                        <span class="eyebrow">Comparativo Detalhado</span>
+                        <h2 class="h2">Compare limites e recursos lado a lado</h2>
+                    </div>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th scope="col">Recurso / Limite</th>
+                                    <th scope="col">Freemium</th>
+                                    <th scope="col">Premium</th>
+                                    <th scope="col">Pro</th>
+                                </tr>
+                            </thead>
+                            <tbody id="compare-tbody"></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- FAQ Acessível -->
+                <div style="max-width:780px; margin-inline:auto; margin-bottom:64px;">
+                    <div class="section-header centered" style="margin-bottom:28px;">
+                        <span class="eyebrow">Perguntas Frequentes</span>
+                        <h2 class="h2">Dúvidas comerciais e técnicas</h2>
+                    </div>
+                    <div id="faq-list" class="faq-list"></div>
+                </div>
+
+                <!-- CTA Final Limpo -->
+                <div class="card" style="background: var(--ff-green-950); color:#FFFFFF; text-align:center; padding:48px 24px;">
+                    <h2 class="h2" style="color:#FFFFFF; max-width:640px; margin-inline:auto;">Comece a entender o seu dinheiro com clareza</h2>
+                    <p class="lead" style="max-width:560px; margin:12px auto 28px; color:rgba(255,255,255,0.82);">
+                        Crie sua conta gratuita no plano Freemium e evolua para o Premium ou Pro quando precisar de automação bancária, Radar Financeiro e o Copiloto com IA.
+                    </p>
+                    <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:12px;">
+                        <a class="btn btn-primary" style="background:#FFFFFF; color:var(--ff-green-950); border-color:#FFFFFF;" href="https://app.fiflow.com.br/signup.html">Começar gratuitamente</a>
+                        <a href="#planos" class="btn btn-secondary" style="background:transparent; color:#FFFFFF; border-color:rgba(255,255,255,0.3);">Revisar planos</a>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- FOOTER -->
+    <footer class="site-footer">
+        <div class="container">
+            <div class="footer-grid">
                 <div>
-                  <span class="ff-badge">Inflação e Metas</span>
-                  <p class="ff-testimonial-text" style="margin-top:14px;">Compare seu patrimônio e suas reservas com IPCA (IBGE), Selic e CDI usando os 4 simuladores de dinheiro e poder de compra.</p>
+                    <strong style="color:#FFFFFF; font-size:1.125rem;">FiFlow</strong>
+                    <p style="margin-top:10px; max-width:360px; line-height:1.6;">
+                        Plataforma de inteligência financeira pessoal. Entenda seu dinheiro e descubra o que fazer com ele.
+                    </p>
                 </div>
-                <div class="ff-testimonial-author-row">
-                  <span class="ff-testimonial-author">4 Simuladores de Planejamento</span>
+                <div>
+                    <strong style="color:#FFFFFF;">Plataforma</strong>
+                    <ul class="footer-links">
+                        <li><a href="#visao-consolidada">Visão Geral</a></li>
+                        <li><a href="#inteligencia">Inteligência</a></li>
+                        <li><a href="#assistente-ia">Copiloto IA</a></li>
+                        <li><a href="#organizacao">Organização</a></li>
+                        <li><a href="#planos">Planos e Preços</a></li>
+                        <li><a href="#simuladores">Simuladores</a></li>
+                        <li><a href="https://www.fiflow.com.br/sobre">Sobre o FiFlow</a></li>
+                        <li><a href="https://www.fiflow.com.br/guias">Guias</a></li>
+                    </ul>
                 </div>
-              </div>
+                <div>
+                    <strong style="color:#FFFFFF;">Institucional e Legal</strong>
+                    <ul class="footer-links">
+                        <li><a href="#seguranca">Segurança e Privacidade</a></li>
+                        <li><a href="https://www.fiflow.com.br/termos">Termos de Uso</a></li>
+                        <li><a href="https://www.fiflow.com.br/privacidade">Política de Privacidade</a></li>
+                        <li><a href="mailto:suporte@fiflow.com.br" class="tnum">suporte@fiflow.com.br</a></li>
+                    </ul>
+                </div>
             </div>
-          </div>
-          <div class="trust-pagination swiper-pagination"></div>
+            <div style="padding-top:24px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; font-size:0.75rem; color:rgba(255,255,255,0.6);">
+                <span>&copy; 2026 FiFlow. Todos os direitos reservados.</span>
+                <span class="tnum">https://www.fiflow.com.br</span>
+            </div>
         </div>
-      </div>
-    </section>
+    </footer>
 
-    <!-- Planos e Preços -->
-    <section id="planos" class="ff-section ff-section--white">
-      <div class="ff-container">
-        <div class="ff-section-head">
-          <h2>Sem taxas escondidas. Escolha seu plano.</h2>
-          <p>
-            Preços de Lote Fundador porque você conecta sua conta gratuita do Pluggy — sem taxas escondidas e com 7 dias de garantia.
-          </p>
-          <div class="ff-cycle-toggle" role="group" aria-label="Alternar ciclo de cobrança">
-            <button type="button" data-home-cycle="monthly" aria-pressed="false" class="ff-cycle-btn">Mensal</button>
-            <button type="button" data-home-cycle="annual" aria-pressed="true" class="ff-cycle-btn ff-cycle-active">Anual (Economize 33%)</button>
-          </div>
-        </div>
+    <script>
+        (function () {
+            'use strict';
 
-        <div data-motion-stagger class="ff-plans-grid">
-          <div class="ff-plan-card" data-aos="flip-left" data-aos-easing="ease-out-cubic">
-            <div>
-              <h3>Freemium</h3>
-              <p class="ff-plan-tagline">Gratuito para começar</p>
-              <hr class="ff-plan-divider" />
-              <div class="ff-tabular ff-plan-price">R$ 0,00</div>
-              <p class="ff-plan-sub">Grátis para sempre • Sem cartão de crédito</p>
-              <hr class="ff-plan-divider" />
-              <ul class="ff-plan-list">
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Lançamentos manuais ilimitados</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Importação de extratos do banco (até 200 lançamentos/mês)</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Painel principal com gráficos essenciais</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Seus dados protegidos na nuvem para acessar de qualquer lugar</span></li>
-                <li class="ff-plan-excluded"><img src="./assets/images/icon/remove-circle.svg" alt="" width="18" height="18"  loading="lazy" /><span>Conexão automática com bancos, inflação/juros e Assistente com IA</span></li>
-              </ul>
-            </div>
-            <div class="ff-plan-cta-wrap">
-              <a href="./checkout.html?plan=freemium" data-choose-plan="freemium" class="ff-btn-outline">Ativar Freemium Grátis</a>
-            </div>
-          </div>
+            /* =====================================================================
+               UTILITÁRIOS SEGUROS DE DOM (ZERO innerHTML)
+               ===================================================================== */
+            function el(tag, attrs, children) {
+                var node = document.createElement(tag);
+                if (attrs) {
+                    Object.keys(attrs).forEach(function (k) {
+                        if (k === 'className') {
+                            node.className = attrs[k];
+                        } else if (k === 'textContent') {
+                            node.textContent = attrs[k];
+                        } else if (k === 'style') {
+                            node.setAttribute('style', attrs[k]);
+                        } else {
+                            node.setAttribute(k, attrs[k]);
+                        }
+                    });
+                }
+                if (children) {
+                    children.forEach(function (child) {
+                        if (child === null || child === undefined) return;
+                        node.appendChild(typeof child === 'string' ? document.createTextNode(child) : child);
+                    });
+                }
+                return node;
+            }
 
-          <div class="ff-plan-card" data-aos="fade-up">
-            <div>
-              <h3>Premium</h3>
-              <p class="ff-plan-tagline ff-plan-tagline--accent">Lote Fundador • Bancos no automático</p>
-              <hr class="ff-plan-divider" />
-              <div class="ff-tabular ff-plan-price"><span id="homePremiumPrice">R$ 9,90</span><span class="ff-plan-unit">/mês</span></div>
-              <p id="homePremiumSub" class="ff-plan-sub">Cobrança anual de R$ 118,80 (economize 33%)</p>
-              <hr class="ff-plan-divider" />
-              <ul class="ff-plan-list">
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Tudo do plano gratuito Freemium</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Importação ilimitada de extratos do banco</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Conexão automática com até 3 bancos ou cartões (Open Finance via Pluggy grátis)</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Inflação (IPCA) e juros (Selic e CDI) atualizados em tempo real</span></li>
-                <li class="ff-plan-excluded"><img src="./assets/images/icon/remove-circle.svg" alt="" width="18" height="18"  loading="lazy" /><span>Assistente com IA e 4 Simuladores (exclusivo Pro)</span></li>
-              </ul>
-            </div>
-            <div class="ff-plan-cta-wrap">
-              <a href="./checkout.html?plan=premium" data-choose-plan="premium" class="ff-btn-outline">Assinar Premium</a>
-            </div>
-          </div>
+            function fmtBRL(val) {
+                return val.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+            }
 
-          <div class="ff-plan-card ff-plan-card--pro" data-aos="flip-right" data-aos-easing="ease-out-cubic">
-            <div>
-              <span class="ff-plan-pill">Mais Completo</span>
-              <h3>Pro</h3>
-              <p class="ff-plan-tagline">Lote Fundador • IA + 4 Simuladores</p>
-              <hr class="ff-plan-divider" />
-              <div class="ff-tabular ff-plan-price"><span id="homeProPrice">R$ 16,58</span><span class="ff-plan-unit">/mês</span></div>
-              <p id="homeProSub" class="ff-plan-sub">Cobrança anual de R$ 199,00 (economize 33%)</p>
-              <hr class="ff-plan-divider" />
-              <ul class="ff-plan-list">
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Tudo do plano Premium + até 6 bancos ou cartões (Open Finance via Pluggy grátis)</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Assistente Financeiro com IA (100 perguntas/mês ou ilimitado com sua própria conta de IA)</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>Alertas inteligentes de gastos e cobranças repetidas</span></li>
-                <li><img src="./assets/images/icon/greenCheck.png" alt="" width="18" height="18"  loading="lazy" /><span>4 Simuladores: Mapa de Gastos, Termômetro de Dívidas, Poder de Compra e Ganho Real</span></li>
-              </ul>
-            </div>
-            <div class="ff-plan-cta-wrap">
-              <a href="./checkout.html?plan=pro" data-choose-plan="pro" data-magnetic class="ff-btn-primary">Assinar Plano Pro</a>
-            </div>
-          </div>
-        </div>
+            function fmtPct(val) {
+                return val.toFixed(2).replace('.', ',') + '%';
+            }
 
-        <!-- Tabela Comparativa -->
-        <div id="comparativo" class="ff-compare-box">
-          <h3>Compare os planos lado a lado</h3>
-          <table class="ff-compare-table">
-            <thead>
-              <tr>
-                <th>O que está incluído</th>
-                <th>Freemium (R$ 0)</th>
-                <th class="ff-col-premium">Premium (R$ 9,90/mês anual)</th>
-                <th>Pro (R$ 16,58/mês anual)</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td>Conta protegida na nuvem (celular e computador)</td><td>Incluso</td><td>Incluso</td><td>Incluso</td></tr>
-              <tr><td>Lançamentos manuais</td><td>Ilimitados</td><td>Ilimitados</td><td>Ilimitados</td></tr>
-              <tr><td>Importação de extratos do banco</td><td class="ff-tabular">Até 200 por mês</td><td>Ilimitada</td><td>Ilimitada</td></tr>
-              <tr><td>Conexão automática com bancos (Open Finance via Pluggy grátis)</td><td>—</td><td class="ff-tabular">Até 3 bancos/cartões</td><td class="ff-tabular">Até 6 bancos/cartões</td></tr>
-              <tr><td>Inflação e juros em tempo real (IPCA, Selic e CDI)</td><td>—</td><td>Inclusos</td><td>Inclusos</td></tr>
-              <tr><td>Assistente Financeiro com IA</td><td>—</td><td>—</td><td class="ff-tabular">100 perguntas/mês ou ilimitado com sua IA</td></tr>
-              <tr><td>Simuladores de Dinheiro e Patrimônio (4 módulos)</td><td>—</td><td>—</td><td>Mapa de Gastos, Dívidas, Poder de Compra e Ganho Real</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </section>
+            /* =====================================================================
+               ÚNICA FONTE DE VERDADE DE PLANOS (PLAN_CONFIG)
+               ===================================================================== */
+            var PLAN_CONFIG = {
+                annualDiscountPct: 33,
+                plans: [
+                    {
+                        id: 'freemium',
+                        name: 'Freemium',
+                        tagline: 'Para começar a organizar sua rotina sem custo.',
+                        monthly: 0,
+                        annualMonthly: 0,
+                        annualTotal: 0,
+                        banks: 'Sem Open Finance',
+                        imports: 'Até 200 lançamentos/mês (OFX/CSV)',
+                        sync: '—',
+                        ai: 'Não incluso',
+                        simulators: 'Não incluso',
+                        indicators: 'Não incluso',
+                        cta: 'Começar gratuitamente',
+                        featured: false,
+                        features: [
+                            'Lançamentos manuais ilimitados, sincronizados na nuvem',
+                            'Importação de extratos OFX/CSV (até 200 lançamentos/mês)',
+                            'Painel com receitas, despesas e categorias',
+                            'Categorização automática por regras, dicionário e seu histórico'
+                        ]
+                    },
+                    {
+                        id: 'premium',
+                        name: 'Premium',
+                        tagline: 'Automação bancária e inteligência financeira no dia a dia.',
+                        monthly: 14.90,
+                        annualMonthly: 9.90,
+                        annualTotal: 118.80,
+                        banks: 'Até 3 instituições via Open Finance',
+                        imports: 'Ilimitada (OFX/CSV)',
+                        sync: 'Automática diária + manual quando quiser',
+                        ai: 'Não incluso',
+                        simulators: 'Não incluso',
+                        indicators: 'IPCA, Selic e CDI (referência BCB/IBGE)',
+                        cta: 'Escolher Premium',
+                        featured: true,
+                        features: [
+                            'Tudo do Freemium',
+                            'Até 3 bancos e cartões conectados via Open Finance (Pluggy)',
+                            'Importação de extratos ilimitada',
+                            'Radar Financeiro: duplicidades, aumentos silenciosos e saldo parado',
+                            'Indicadores econômicos de referência no painel'
+                        ]
+                    },
+                    {
+                        id: 'pro',
+                        name: 'Pro',
+                        tagline: 'O FiFlow completo, com o Copiloto executando por você.',
+                        monthly: 24.90,
+                        annualMonthly: 16.58,
+                        annualTotal: 199.00,
+                        banks: 'Até 6 instituições via Open Finance',
+                        imports: 'Ilimitada (OFX/CSV)',
+                        sync: 'Automática diária + manual quando quiser',
+                        ai: '100 interações/mês ou ilimitado com BYOK',
+                        simulators: '4 simuladores avançados',
+                        indicators: 'IPCA, Selic e CDI (referência BCB/IBGE)',
+                        cta: 'Escolher Pro',
+                        featured: false,
+                        features: [
+                            'Tudo do Premium, com até 6 instituições conectadas',
+                            'Copiloto com IA: 100 interações/mês ou ilimitado com sua própria chave (BYOK)',
+                            'Copiloto executa por você — com prévia, confirmação e desfazer',
+                            '4 simuladores avançados: Mapa de Gastos, Termômetro de Dívidas, Poder de Compra e Ganho Real'
+                        ]
+                    }
+                ]
+            };
 
-    <!-- Indique e Ganhe -->
-    <section id="indique" class="ff-section ff-section--soft" data-aos="fade-up">
-      <div class="ff-container">
-        <div class="ff-section-head">
-          <h2>Indique e Ganhe até 6 meses grátis por ano</h2>
-          <p>Seus amigos ganham 15 dias grátis (ou 50% de desconto na 1ª mensalidade) e você recebe créditos em reais direto na sua conta FiFlow.</p>
-        </div>
-        <div data-motion-stagger class="ff-ref-grid">
-          <div class="ff-ref-card">
-            <h3>Indicação no Plano Mensal</h3>
-            <p>Seu amigo assina o <strong>Premium Mensal</strong>: você ganha <strong>R$ 14,90</strong>. Ele assina o <strong>Pro Mensal</strong>: você ganha <strong>R$ 24,90</strong>.</p>
-          </div>
-          <div class="ff-ref-card ff-ref-card--highlight">
-            <h3>Recompensa em Dobro no Anual</h3>
-            <p>Seu amigo escolheu o plano anual? Você ganha o dobro: <strong>R$ 29,80</strong> no Premium Anual ou <strong>R$ 49,80</strong> no Pro Anual.</p>
-          </div>
-          <div class="ff-ref-card">
-            <h3>Uso Automático e Sem Burocracia</h3>
-            <p>Os créditos são liberados 8 dias após o pagamento (garantia de 7 dias). Quem está no gratuito ganha 30 dias grátis sem cartão; assinantes abatem na fatura (até 6 meses/ano).</p>
-          </div>
-        </div>
-      </div>
-    </section>
+            var currentBilling = 'monthly';
 
-    <!-- FAQ Interativo (5 perguntas sincronizadas com JSON-LD FAQPage) -->
-    <section id="faq" class="ff-section ff-section--white">
-      <div class="ff-container ff-container--narrow">
-        <div class="ff-section-head">
-          <h2>Perguntas Frequentes</h2>
-          <p>Respostas diretas para as dúvidas mais comuns antes de começar.</p>
-        </div>
-        <div class="ff-faq-list">
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="true" class="accordion-header">
-              <span class="ff-faq-question">1. O FiFlow é seguro para conectar meus bancos?</span>
-              <span class="accordion-icon rotate-180 transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body">
-              <p>Sim. A conexão usa exclusivamente o Open Finance Brasil regulado pelo Banco Central, apenas para leitura dos dados — o FiFlow nunca movimenta seu dinheiro e todo o tráfego é protegido por criptografia HTTPS/TLS e regras da LGPD.</p>
-            </div>
-          </div>
+            /* =====================================================================
+               MENU MOBILE ACESSÍVEL (ESCAPE + FOCO)
+               ===================================================================== */
+            var mobileBackdrop = document.getElementById('mobile-drawer-backdrop');
+            var mobileOpenBtn = document.getElementById('mobile-menu-open');
+            var mobileCloseBtn = document.getElementById('mobile-menu-close');
 
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="false" class="accordion-header">
-              <span class="ff-faq-question">2. Por que preciso conectar minha conta gratuita do Pluggy para o Open Finance?</span>
-              <span class="accordion-icon transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body hidden">
-              <p>Porque usando sua conta gratuita do Pluggy você se conecta diretamente à infraestrutura oficial do Open Finance Brasil sem intermediários encarecendo a assinatura. Isso permite manter o FiFlow a partir de R$ 9,90/mês com controle total das suas permissões bancárias — e você configura em menos de 2 minutos com nosso guia passo a passo dentro do app.</p>
-            </div>
-          </div>
+            function openMobileMenu() {
+                mobileBackdrop.hidden = false;
+                mobileBackdrop.classList.add('is-open');
+                mobileOpenBtn.setAttribute('aria-expanded', 'true');
+                mobileCloseBtn.focus();
+            }
 
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="false" class="accordion-header">
-              <span class="ff-faq-question">3. Onde ficam guardadas as minhas informações financeiras?</span>
-              <span class="accordion-icon transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body hidden">
-              <p>Seus lançamentos ficam salvos na nossa nuvem protegida com criptografia de nível bancário e acesso exclusivo da sua conta, sempre sincronizados entre celular e computador.</p>
-            </div>
-          </div>
+            function closeMobileMenu() {
+                mobileBackdrop.classList.remove('is-open');
+                mobileBackdrop.hidden = true;
+                mobileOpenBtn.setAttribute('aria-expanded', 'false');
+                mobileOpenBtn.focus();
+            }
 
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="false" class="accordion-header">
-              <span class="ff-faq-question">4. O que acontece se minha assinatura terminar ou eu voltar para o plano gratuito?</span>
-              <span class="accordion-icon transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body hidden">
-              <p>Sua conta passa automaticamente para o plano Freemium gratuito com total segurança, mantendo 100% do seu histórico e dos seus lançamentos guardados sem apagar nada.</p>
-            </div>
-          </div>
+            mobileOpenBtn.addEventListener('click', openMobileMenu);
+            mobileCloseBtn.addEventListener('click', closeMobileMenu);
+            mobileBackdrop.addEventListener('click', function (e) {
+                if (e.target === mobileBackdrop) closeMobileMenu();
+            });
+            mobileBackdrop.querySelectorAll('a, [data-auth-trigger]').forEach(function (item) {
+                item.addEventListener('click', closeMobileMenu);
+            });
 
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="false" class="accordion-header">
-              <span class="ff-faq-question">5. Quantos bancos e cartões posso conectar no automático?</span>
-              <span class="accordion-icon transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body hidden">
-              <p>No plano Premium você pode conectar até 3 bancos ou cartões ativos ao mesmo tempo pelo Open Finance do Banco Central. No plano Pro esse limite sobe para até 6 bancos ou cartões conectados.</p>
-            </div>
-          </div>
+            /* =====================================================================
+               SEÇÃO 2 — VISÃO FINANCEIRA CONSOLIDADA (4 ABAS VIA DOM SEGURO)
+               ===================================================================== */
+            var viewData = {
+                geral: {
+                    title: 'Visão Geral — Cenário de Exemplo',
+                    kpis: [
+                        ['Saldo Consolidado', 'R$ 24.850,40'],
+                        ['Receitas no Mês', 'R$ 12.600,00'],
+                        ['Despesas Reais', 'R$ 9.180,00']
+                    ],
+                    rows: [
+                        ['Supermercado Central', 'Alimentação • Conta Principal', '-R$ 642,30'],
+                        ['Salário Mensal', 'Receita • Conta Principal', '+R$ 12.600,00'],
+                        ['Transferência entre contas próprias', 'Ignorada no cálculo de despesas', 'R$ 2.000,00']
+                    ]
+                },
+                contas: {
+                    title: 'Contas e Cartões — Cenário de Exemplo',
+                    kpis: [
+                        ['Contas Bancárias (2)', 'R$ 24.850,40'],
+                        ['Faturas Abertas (2)', 'R$ 4.190,80'],
+                        ['Limite Disponível Total', 'R$ 18.809,20']
+                    ],
+                    rows: [
+                        ['Cartão Principal (Fecha dia 05)', 'Uso de 24% do limite', 'R$ 2.680,40'],
+                        ['Cartão Secundário (Fecha dia 15)', 'Uso de 18% do limite', 'R$ 1.510,40'],
+                        ['Conta Reserva', 'Liquidez diária', 'R$ 13.620,15']
+                    ]
+                },
+                fluxo: {
+                    title: 'Fluxo de Caixa e Parcelamentos — Cenário de Exemplo',
+                    kpis: [
+                        ['Saldo Livre Projetado', '+R$ 3.420,00'],
+                        ['Parcelas Próximo Mês', 'R$ 1.480,00'],
+                        ['Parcelas em 3 Meses', 'R$ 3.920,00']
+                    ],
+                    rows: [
+                        ['Passagem Aérea (Parcela 3/6)', 'Comprometido até Mar/2027', '-R$ 490,00/mês'],
+                        ['Seguro Residencial (Parcela 2/4)', 'Comprometido até Fev/2027', '-R$ 310,00/mês'],
+                        ['Assinaturas Recorrentes (5)', 'Revisão sugerida pelo painel', '-R$ 284,50/mês']
+                    ]
+                },
+                patrimonio: {
+                    title: 'Patrimônio e Evolução — Cenário de Exemplo',
+                    kpis: [
+                        ['Ativos Totais', 'R$ 86.450,40'],
+                        ['Passivos / Faturas', 'R$ 4.190,80'],
+                        ['Patrimônio Líquido', 'R$ 82.259,60']
+                    ],
+                    rows: [
+                        ['Evolução em 6 meses', 'Crescimento líquido acumulado', '+R$ 14.800,00'],
+                        ['Reserva de Emergência', 'Equivalente a 6,7 meses de gastos', 'R$ 61.600,00'],
+                        ['Saldo em Conta Corrente', 'Disponível para o mês', 'R$ 24.850,40']
+                    ]
+                }
+            };
 
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="false" class="accordion-header">
-              <span class="ff-faq-question">6. Como funciona o Assistente Financeiro com IA do Plano Pro?</span>
-              <span class="accordion-icon transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body hidden">
-              <p>O Plano Pro já inclui até 100 perguntas por mês no Assistente Financeiro para tirar dúvidas sobre seus gastos, encontrar cobranças repetidas e simular cenários. Se preferir uso ilimitado, você pode conectar sua própria conta de IA diretamente nas configurações.</p>
-            </div>
-          </div>
+            function renderViewTab(key) {
+                var data = viewData[key];
+                document.getElementById('view-tab-title').textContent = data.title;
+                var panel = document.getElementById('view-tab-panel');
 
-          <div class="ff-faq-item">
-            <button type="button" aria-expanded="false" class="accordion-header">
-              <span class="ff-faq-question">7. Quando posso usar os créditos que ganhei no Indique e Ganhe?</span>
-              <span class="accordion-icon transition-all" aria-hidden="true">
-                <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none"><path fill-rule="evenodd" clip-rule="evenodd" d="M2.468 17.03a.75.75 0 0 0 1.06 0L12 8.56l8.468 8.47a.75.75 0 0 0 1.06-1.06l-9-9a.75.75 0 0 0-1.06 0l-9 9a.75.75 0 0 0 0 1.06Z" fill="#0F172A" /></svg>
-              </span>
-            </button>
-            <div class="accordion-body hidden">
-              <p>Assim que seu amigo confirma a primeira cobrança paga, os créditos ficam pendentes e são liberados 8 dias após o pagamento para respeitar o prazo legal de garantia de 7 dias. Você pode acumular até 6 meses grátis por ano ou migrar para o programa de parceiros ao atingir o limite.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  </main>
+                var kpiGrid = el('div', { className: 'grid-3', style: 'margin-bottom:20px;' }, data.kpis.map(function (item) {
+                    return el('div', { className: 'kpi-box' }, [
+                        el('span', { className: 'xs muted', textContent: item[0] }),
+                        el('div', { className: 'kpi-val tnum', textContent: item[1] })
+                    ]);
+                }));
 
-  <!-- Footer -->
-  <footer class="ff-footer">
-    <img src="./assets/images/footer/bg.png" alt="" class="ff-footer-bg" aria-hidden="true"  width="1776" height="502"  loading="lazy" />
-    <div class="ff-footer-grid">
-      <div class="ff-footer-brand">
-        <a href="#hero" class="ff-brand">
-          <img src="./assets/images/logo/logo-short-new.png" alt="FiFlow" width="38" height="38"  loading="lazy" />
-          <span class="ff-brand-text">Fi<span class="ff-brand-text--footer-accent">Flow</span></span>
-        </a>
-        <p>
-          Controle financeiro pessoal simples e seguro na nuvem, com conexão automática aos seus bancos, Assistente com IA e simuladores para suas metas.
-        </p>
-      </div>
+                var list = el('div', { className: 'account-list' }, data.rows.map(function (r) {
+                    return el('div', { className: 'account-row' }, [
+                        el('div', null, [
+                            el('strong', { className: 'small', textContent: r[0] }),
+                            el('div', { className: 'xs muted', textContent: r[1] })
+                        ]),
+                        el('span', { className: 'tnum small', style: 'font-weight:700;', textContent: r[2] })
+                    ]);
+                }));
 
-      <div class="ff-footer-col">
-        <h3>Navegação</h3>
-        <div class="ff-footer-links">
-          <a href="https://www.fiflow.com.br/#diferenciais">Benefícios</a>
-          <a href="https://www.fiflow.com.br/#funcionalidades">Como Funciona</a>
-          <a href="https://www.fiflow.com.br/#planos">Planos e Preços</a>
-          <a href="https://www.fiflow.com.br/#comparativo">Comparar Planos</a>
-          <a href="https://www.fiflow.com.br/#indique">Indique e Ganhe</a>
-          <a href="https://www.fiflow.com.br/#faq">Dúvidas Frequentes</a>
-        </div>
-      </div>
+                panel.replaceChildren(kpiGrid, list);
+            }
 
-      <div class="ff-footer-col">
-        <h3>Institucional e Suporte</h3>
-        <div class="ff-footer-links">
-          <a href="https://www.fiflow.com.br/sobre">Sobre o FiFlow</a>
-          <a href="https://www.fiflow.com.br/guias">Guias e Comparativos</a>
-          <a href="https://www.fiflow.com.br/termos">Termos de Uso</a>
-          <a href="https://www.fiflow.com.br/privacidade">Política de Privacidade</a>
-          <a href="https://app.fiflow.com.br/signin.html">Entrar na Plataforma</a>
-          <a href="https://app.fiflow.com.br/signup.html">Criar Conta Grátis</a>
-          <a href="mailto:suporte@fiflow.com.br">suporte@fiflow.com.br</a>
-        </div>
-      </div>
-    </div>
-    <div class="ff-footer-bottom">
-      Copyright © 2026 FiFlow — Controle Financeiro Pessoal. Todos os direitos reservados.
-    </div>
-  </footer>
+            document.querySelectorAll('[data-view-tab]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    document.querySelectorAll('[data-view-tab]').forEach(function (b) {
+                        b.setAttribute('aria-selected', String(b === btn));
+                    });
+                    renderViewTab(btn.getAttribute('data-view-tab'));
+                });
+            });
+            renderViewTab('geral');
 
-  <script defer src="./assets/js/swiper-bundle.min.js"></script>
-  <script defer src="./assets/js/aos.js"></script>
-  <script defer src="./assets/js/vendor/motion.min.js"></script>
-  <script defer src="./assets/js/app.js"></script>
-  <script defer src="./assets/js/fiflow-home-checkout.js?v=2.81"></script>
-  <script defer src="./assets/js/fiflow-home-motion.js"></script>
+            /* =====================================================================
+               SEÇÃO 4 — ASSISTENTE COM IA (6 PERGUNTAS REAIS, DEMONSTRAÇÃO HONESTA)
+               ===================================================================== */
+            var aiExamples = [
+                {
+                    q: 'Onde estou gastando mais?',
+                    a: 'No cenário de exemplo, as três maiores categorias do mês são Moradia (R$ 3.400,00 — 37%), Alimentação (R$ 2.150,00 — 23%) e Transporte (R$ 980,00 — 11%).',
+                    metrics: [['Maior categoria', 'Moradia (37%)'], ['Top 3 somadas', 'R$ 6.530,00']]
+                },
+                {
+                    q: 'Quanto posso economizar?',
+                    a: 'Reduzindo 20% dos gastos variáveis de delivery e lazer (R$ 390,00) e cancelando 2 assinaturas sem uso (R$ 94,80), o potencial estimado é de R$ 484,80/mês.',
+                    metrics: [['Economia estimada/mês', 'R$ 484,80'], ['Impacto em 12 meses', 'R$ 5.817,60']]
+                },
+                {
+                    q: 'Quais despesas aumentaram?',
+                    a: 'Em comparação com a média dos últimos 3 meses, Alimentação fora de casa subiu +18,4% e Energia Elétrica subiu +12,1%.',
+                    metrics: [['Alimentação fora', '+18,4% vs média'], ['Energia Elétrica', '+12,1% vs média']]
+                },
+                {
+                    q: 'Quais assinaturas posso revisar?',
+                    a: 'Foram identificadas 5 cobranças recorrentes somando R$ 284,50/mês, incluindo dois serviços de streaming de vídeo cobrados na mesma fatura.',
+                    metrics: [['Assinaturas ativas', '5 serviços'], ['Custo anualizado', 'R$ 3.414,00']]
+                },
+                {
+                    q: 'Como estão minhas finanças nos últimos seis meses?',
+                    a: 'Nos últimos 6 meses houve superávit em 5 períodos, com taxa média de poupança de 21,5% da renda líquida e crescimento patrimonial de R$ 14.800,00.',
+                    metrics: [['Taxa média de poupança', '21,5%'], ['Meses no azul', '5 de 6 meses']]
+                },
+                {
+                    q: 'Quanto tenho comprometido nos próximos meses?',
+                    a: 'Os parcelamentos já lançados comprometem R$ 1.480,00 no próximo mês, caindo para R$ 1.240,00 em 60 dias e R$ 790,00 em 90 dias.',
+                    metrics: [['Próximo mês', 'R$ 1.480,00'], ['Total em 90 dias', 'R$ 3.510,00']]
+                }
+            ];
+
+            var aiQuestionsEl = document.getElementById('ai-questions');
+            var aiStageEl = document.getElementById('ai-stage');
+
+            function renderAiExample(index) {
+                var item = aiExamples[index];
+                Array.from(aiQuestionsEl.children).forEach(function (b, idx) {
+                    b.setAttribute('aria-pressed', String(idx === index));
+                });
+
+                var userBubble = el('div', { className: 'ai-bubble-user', textContent: item.q });
+                var metricsGrid = el('div', { className: 'grid-2' }, item.metrics.map(function (m) {
+                    return el('div', { className: 'kpi-box' }, [
+                        el('span', { className: 'xs muted', textContent: m[0] }),
+                        el('div', { className: 'tnum small', style: 'font-weight:700; margin-top:4px;', textContent: m[1] })
+                    ]);
+                }));
+
+                var botBubble = el('div', { className: 'ai-bubble-bot' }, [
+                    el('span', { className: 'badge badge-neutral', style: 'align-self:flex-start;', textContent: 'Resposta ilustrativa (cenário de exemplo)' }),
+                    el('p', { className: 'small', textContent: item.a }),
+                    metricsGrid
+                ]);
+
+                aiStageEl.replaceChildren(userBubble, botBubble);
+            }
+
+            aiExamples.forEach(function (ex, idx) {
+                var btn = el('button', { type: 'button', className: 'ai-q-btn', 'aria-pressed': String(idx === 0), textContent: ex.q });
+                btn.addEventListener('click', function () { renderAiExample(idx); });
+                aiQuestionsEl.appendChild(btn);
+            });
+            renderAiExample(0);
+
+            /* =====================================================================
+               SEÇÃO 7 E 9 — PLANOS E TABELA COMPARATIVA (DE PLAN_CONFIG)
+               ===================================================================== */
+            var pricingCardsEl = document.getElementById('pricing-cards');
+            var billMonthlyBtn = document.getElementById('bill-monthly');
+            var billAnnualBtn = document.getElementById('bill-annual');
+
+            function renderPricing() {
+                billMonthlyBtn.setAttribute('aria-pressed', String(currentBilling === 'monthly'));
+                billAnnualBtn.setAttribute('aria-pressed', String(currentBilling === 'annual'));
+
+                var cards = PLAN_CONFIG.plans.map(function (p) {
+                    var price = currentBilling === 'annual' ? p.annualMonthly : p.monthly;
+                    var annualTotal = p.annualTotal;
+                    var annualSavings = (p.monthly * 12) - p.annualTotal;
+
+                    var subText = p.monthly === 0
+                        ? 'Sem cartão de crédito'
+                        : (currentBilling === 'annual'
+                            ? 'Cobrança anual de ' + fmtBRL(annualTotal) + ' (economia de ' + fmtBRL(annualSavings) + '/ano)'
+                            : 'Ou ' + fmtBRL(p.annualMonthly) + '/mês no plano anual');
+
+                    var headChildren = [
+                        el('div', { style: 'display:flex; justify-content:space-between; align-items:center; gap:8px;' }, [
+                            el('h3', { className: 'h3', textContent: p.name }),
+                            p.featured ? el('span', { className: 'badge badge-green', textContent: 'Automação bancária' }) : null
+                        ]),
+                        el('p', { className: 'xs muted', style: 'margin-top:6px;', textContent: p.tagline }),
+                        el('div', { style: 'margin-top:18px; display:flex; align-items:baseline; gap:4px;' }, [
+                            el('span', { className: 'plan-price tnum', textContent: fmtBRL(price) }),
+                            el('span', { className: 'xs muted', textContent: '/mês' })
+                        ]),
+                        el('p', { className: 'xs muted', style: 'margin-top:6px; min-height:32px;', textContent: subText })
+                    ];
+
+                    var list = el('ul', { className: 'check-list' }, p.features.map(function (f) {
+                        return el('li', null, [
+                            el('span', { style: 'color:var(--ff-green-800); font-weight:700;', textContent: '✓' }),
+                            el('span', { textContent: f })
+                        ]);
+                    }));
+
+                    var ctaHref = p.id === 'freemium'
+                        ? 'https://app.fiflow.com.br/signup.html'
+                        : './checkout.html?plan=' + p.id + '&billing=' + currentBilling;
+                    var ctaBtn = el('a', {
+                        href: ctaHref,
+                        className: 'btn btn-full ' + (p.featured ? 'btn-primary' : (p.id === 'pro' ? 'btn-dark' : 'btn-secondary')),
+                        textContent: p.cta,
+                        style: 'text-align:center; text-decoration:none;'
+                    });
+
+                    return el('article', { className: 'card plan-card' + (p.featured ? ' featured' : '') }, [
+                        el('div', null, headChildren),
+                        list,
+                        ctaBtn
+                    ]);
+                });
+
+                pricingCardsEl.replaceChildren.apply(pricingCardsEl, cards);
+            }
+
+            billMonthlyBtn.addEventListener('click', function () { currentBilling = 'monthly'; renderPricing(); });
+            billAnnualBtn.addEventListener('click', function () { currentBilling = 'annual'; renderPricing(); });
+            renderPricing();
+
+            // Tabela Comparativa
+            var compareRows = [
+                ['Preço mensal', function (p) { return fmtBRL(p.monthly); }],
+                ['Preço anual (total do ciclo)', function (p) { return p.monthly === 0 ? 'Grátis' : fmtBRL(p.annualTotal) + ' (' + fmtBRL(p.annualMonthly) + '/mês)'; }],
+                ['Conexões Open Finance', function (p) { return p.banks; }],
+                ['Importação de extratos OFX/CSV', function (p) { return p.imports; }],
+                ['Sincronização Open Finance', function (p) { return p.sync; }],
+                ['Copiloto com IA', function (p) { return p.ai; }],
+                ['Simuladores avançados', function (p) { return p.simulators; }],
+                ['Indicadores econômicos', function (p) { return p.indicators; }]
+            ];
+            var compareTbody = document.getElementById('compare-tbody');
+            compareRows.forEach(function (row) {
+                var tr = el('tr', null, [
+                    el('td', { style: 'font-weight:600;', textContent: row[0] })
+                ].concat(PLAN_CONFIG.plans.map(function (p) {
+                    return el('td', { className: 'muted', textContent: row[1](p) });
+                })));
+                compareTbody.appendChild(tr);
+            });
+
+            /* =====================================================================
+               SEÇÃO 9 — 4 SIMULADORES FINANCEIROS (MATEMÁTICA RIGOROSA)
+               ===================================================================== */
+            document.querySelectorAll('[data-sim-tab]').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var target = btn.getAttribute('data-sim-tab');
+                    document.querySelectorAll('[data-sim-tab]').forEach(function (b) {
+                        b.setAttribute('aria-selected', String(b === btn));
+                    });
+                    for (var i = 0; i < 4; i++) {
+                        document.getElementById('sim-pane-' + i).hidden = String(i) !== target;
+                    }
+                });
+            });
+
+            // Simulador 1: Gastos (permite despesas > renda e mostra déficit real)
+            function updateSim0() {
+                var renda = Math.max(1, Number(document.getElementById('s0-renda').value) || 0);
+                var ess = Math.max(0, Number(document.getElementById('s0-ess').value) || 0);
+                var est = Math.max(0, Number(document.getElementById('s0-est').value) || 0);
+                var div = Math.max(0, Number(document.getElementById('s0-div').value) || 0);
+                var totalGastos = ess + est + div;
+                var saldo = renda - totalGastos;
+                var pctEss = (ess / renda) * 100;
+                var pctEst = (est / renda) * 100;
+                var pctTotal = (totalGastos / renda) * 100;
+
+                document.getElementById('s0-renda-lbl').textContent = fmtBRL(renda);
+                document.getElementById('s0-ess-lbl').textContent = fmtBRL(ess);
+                document.getElementById('s0-est-lbl').textContent = fmtBRL(est);
+                document.getElementById('s0-div-lbl').textContent = fmtBRL(div);
+
+                var statusBadge = saldo < 0
+                    ? el('span', { className: 'badge badge-danger', textContent: 'Déficit mensal' })
+                    : (saldo / renda >= 0.2
+                        ? el('span', { className: 'badge badge-green', textContent: 'Superávit saudável' })
+                        : el('span', { className: 'badge badge-warn', textContent: 'Margem estreita' }));
+
+                var res = document.getElementById('s0-result');
+                res.replaceChildren(
+                    el('div', { style: 'display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;' }, [
+                        el('strong', { className: 'small', textContent: 'Resultado do orçamento' }),
+                        statusBadge
+                    ]),
+                    el('div', { className: 'kpi-val tnum', style: 'margin-bottom:12px; color:' + (saldo < 0 ? 'var(--ff-danger)' : 'var(--ff-green-800)') + ';', textContent: (saldo >= 0 ? '+' : '') + fmtBRL(saldo) }),
+                    el('p', { className: 'small muted', style: 'margin-bottom:10px;', textContent: 'Total de despesas: ' + fmtBRL(totalGastos) + ' (' + fmtPct(pctTotal) + ' da renda).' }),
+                    el('p', { className: 'xs muted', textContent: 'Fixos: ' + fmtPct(pctEss) + ' | Variáveis: ' + fmtPct(pctEst) + ' | Dívidas: ' + fmtPct((div / renda) * 100) + '. Quando as despesas superam a renda, o déficit real é exibido integralmente sem truncamento.' })
+                );
+            }
+            ['s0-renda', 's0-ess', 's0-est', 's0-div'].forEach(function (id) {
+                document.getElementById(id).addEventListener('input', updateSim0);
+            });
+            updateSim0();
+
+            // Simulador 2: Dívidas (permite comprometimento > 100% e saldo negativo)
+            function updateSim1() {
+                var renda = Math.max(1, Number(document.getElementById('s1-renda').value) || 0);
+                var div = Math.max(0, Number(document.getElementById('s1-div').value) || 0);
+                var pct = (div / renda) * 100;
+                var saldoLivre = renda - div;
+
+                document.getElementById('s1-renda-lbl').textContent = fmtBRL(renda);
+                document.getElementById('s1-div-lbl').textContent = fmtBRL(div);
+
+                var risco, badgeClass, fillClass;
+                if (pct > 100) {
+                    risco = 'Risco crítico (>100% da renda)';
+                    badgeClass = 'badge badge-danger';
+                    fillClass = 'progress-fill danger';
+                } else if (pct >= 50) {
+                    risco = 'Risco elevado (50% a 100%)';
+                    badgeClass = 'badge badge-danger';
+                    fillClass = 'progress-fill danger';
+                } else if (pct >= 30) {
+                    risco = 'Atenção (30% a 49,9%)';
+                    badgeClass = 'badge badge-warn';
+                    fillClass = 'progress-fill warn';
+                } else {
+                    risco = 'Faixa controlada (<30%)';
+                    badgeClass = 'badge badge-green';
+                    fillClass = 'progress-fill';
+                }
+
+                var res = document.getElementById('s1-result');
+                res.replaceChildren(
+                    el('div', { style: 'display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;' }, [
+                        el('strong', { className: 'small', textContent: 'Comprometimento da renda' }),
+                        el('span', { className: badgeClass, textContent: risco })
+                    ]),
+                    el('div', { className: 'kpi-val tnum', textContent: fmtPct(pct) }),
+                    el('div', { className: 'progress-track', style: 'margin-bottom:14px;' }, [
+                        el('div', { className: fillClass, style: 'width:' + Math.min(100, pct) + '%;' })
+                    ]),
+                    el('p', { className: 'small', style: 'font-weight:600; color:' + (saldoLivre < 0 ? 'var(--ff-danger)' : 'var(--ff-ink)') + ';', textContent: 'Saldo livre após dívidas: ' + fmtBRL(saldoLivre) }),
+                    el('p', { className: 'xs muted', style: 'margin-top:8px;', textContent: 'A barra visual limita-se a 100%, mas o percentual e o saldo negativo refletem o comprometimento real.' })
+                );
+            }
+            ['s1-renda', 's1-div'].forEach(function (id) {
+                document.getElementById(id).addEventListener('input', updateSim1);
+            });
+            updateSim1();
+
+            // Simulador 3: Poder de Compra (capitalização composta real)
+            function updateSim2() {
+                var nominal = Math.max(0, Number(document.getElementById('s2-val').value) || 0);
+                var inf = Math.max(0, Number(document.getElementById('s2-inf').value) || 0) / 100;
+                var anos = Math.max(1, Number(document.getElementById('s2-anos').value) || 1);
+
+                var real = nominal / Math.pow(1 + inf, anos);
+                var perda = nominal - real;
+                var perdaPct = nominal > 0 ? (perda / nominal) * 100 : 0;
+
+                document.getElementById('s2-val-lbl').textContent = fmtBRL(nominal);
+                document.getElementById('s2-inf-lbl').textContent = fmtPct(inf * 100);
+                document.getElementById('s2-anos-lbl').textContent = anos + (anos === 1 ? ' ano' : ' anos');
+
+                var res = document.getElementById('s2-result');
+                res.replaceChildren(
+                    el('strong', { className: 'small', textContent: 'Erosão do poder de compra em ' + anos + (anos === 1 ? ' ano' : ' anos') }),
+                    el('div', { className: 'grid-2', style: 'margin-top:12px; margin-bottom:12px;' }, [
+                        el('div', { className: 'kpi-box' }, [
+                            el('span', { className: 'xs muted', textContent: 'Valor nominal' }),
+                            el('div', { className: 'tnum', style: 'font-weight:700; margin-top:4px;', textContent: fmtBRL(nominal) })
+                        ]),
+                        el('div', { className: 'kpi-box' }, [
+                            el('span', { className: 'xs muted', textContent: 'Poder de compra real' }),
+                            el('div', { className: 'tnum', style: 'font-weight:700; margin-top:4px; color:var(--ff-danger);', textContent: fmtBRL(real) })
+                        ])
+                    ]),
+                    el('p', { className: 'small', style: 'font-weight:600; color:var(--ff-danger);', textContent: 'Perda acumulada: -' + fmtBRL(perda) + ' (-' + fmtPct(perdaPct) + ')' }),
+                    el('p', { className: 'xs muted', style: 'margin-top:8px;', textContent: 'Fórmula: V_real = V_nominal / (1 + i)^n. Premissa de inflação constante no período; não constitui previsão oficial.' })
+                );
+            }
+            ['s2-val', 's2-inf', 's2-anos'].forEach(function (id) {
+                document.getElementById(id).addEventListener('input', updateSim2);
+            });
+            updateSim2();
+
+            // Simulador 4: Ganho Real (capitalização composta + tabela regressiva IR + Equação de Fisher)
+            function updateSim3() {
+                var principal = Math.max(0, Number(document.getElementById('s3-val').value) || 0);
+                var taxaAnual = Math.max(0, Number(document.getElementById('s3-taxa').value) || 0) / 100;
+                var infAnual = Math.max(0, Number(document.getElementById('s3-inf').value) || 0) / 100;
+                var meses = Math.max(1, Number(document.getElementById('s3-meses').value) || 1);
+                var anos = meses / 12;
+                var dias = meses * 30;
+
+                // Tabela regressiva de IR (Renda Fixa Brasil)
+                var aliqIR = dias <= 180 ? 0.225 : (dias <= 360 ? 0.20 : (dias <= 720 ? 0.175 : 0.15));
+
+                var montanteBruto = principal * Math.pow(1 + taxaAnual, anos);
+                var lucroBruto = montanteBruto - principal;
+                var ir = lucroBruto * aliqIR;
+                var montanteLiquido = montanteBruto - ir;
+                var fatorInflacao = Math.pow(1 + infAnual, anos);
+                var montanteReal = montanteLiquido / fatorInflacao;
+                var ganhoRealValor = montanteReal - principal;
+
+                var taxaLiqPeriodo = principal > 0 ? (montanteLiquido / principal) - 1 : 0;
+                var taxaRealPeriodo = ((1 + taxaLiqPeriodo) / fatorInflacao) - 1;
+
+                document.getElementById('s3-val-lbl').textContent = fmtBRL(principal);
+                document.getElementById('s3-taxa-lbl').textContent = fmtPct(taxaAnual * 100);
+                document.getElementById('s3-inf-lbl').textContent = fmtPct(infAnual * 100);
+                document.getElementById('s3-meses-lbl').textContent = meses + (meses === 1 ? ' mês' : ' meses');
+
+                var res = document.getElementById('s3-result');
+                res.replaceChildren(
+                    el('strong', { className: 'small', textContent: 'Estimativa de ganho real líquido (' + meses + ' meses)' }),
+                    el('div', { className: 'kpi-val tnum', style: 'margin-block:10px; color:' + (ganhoRealValor >= 0 ? 'var(--ff-green-800)' : 'var(--ff-danger)') + ';', textContent: (ganhoRealValor >= 0 ? '+' : '') + fmtBRL(ganhoRealValor) }),
+                    el('p', { className: 'small', textContent: 'Montante líquido de IR (' + fmtPct(aliqIR * 100) + '): ' + fmtBRL(montanteLiquido) }),
+                    el('p', { className: 'small muted', style: 'margin-top:4px;', textContent: 'Rendimento real líquido no período (Fisher): ' + fmtPct(taxaRealPeriodo * 100) }),
+                    el('p', { className: 'xs muted', style: 'margin-top:10px;', textContent: 'Premissa: IR regressivo sobre rendimento no resgate (22,5% até 180d; 20% até 360d; 17,5% até 720d; 15% acima de 720d). Simulação educativa — não representa rentabilidade garantida.' })
+                );
+            }
+            ['s3-val', 's3-taxa', 's3-inf', 's3-meses'].forEach(function (id) {
+                document.getElementById(id).addEventListener('input', updateSim3);
+            });
+            updateSim3();
+
+            /* =====================================================================
+               FAQ ACCORDION ACESSÍVEL
+               ===================================================================== */
+            var faqs = [
+                ['O FiFlow é um banco ou instituição financeira?', 'Não. O FiFlow é uma plataforma de inteligência financeira pessoal. A conexão bancária ocorre por meio da infraestrutura do provedor Open Finance (Pluggy), sempre mediante sua autorização explícita e em modo somente leitura — o FiFlow nunca movimenta o seu dinheiro.'],
+                ['Como funciona a sincronização das minhas contas?', 'A atualização automática acontece uma vez ao dia, de forma incremental (só dados novos, sem duplicar lançamentos). E você pode sincronizar manualmente a qualquer momento, direto no painel.'],
+                ['Como pago os planos Premium e Pro?', 'Pelo checkout do FiFlow, com cobrança do Asaas: você escolhe Pix, boleto ou cartão na fatura. O plano é ativado assim que o pagamento é confirmado — e, se cancelar, o acesso continua até o fim do período já pago.'],
+                ['A IA categoriza meus lançamentos sozinha?', 'A categorização automática é feita por um motor determinístico — suas regras, seu histórico e um dicionário de estabelecimentos. A IA atua como apoio: sugere classificações para o que o motor não reconhece, sempre de forma revisável, e o Copiloto só executa ações com a sua confirmação.'],
+                ['Quais formatos de extrato posso importar?', 'OFX e CSV, gerados pelo seu banco. No Freemium, o limite é de 200 lançamentos importados por mês; nos planos pagos, a importação é ilimitada.'],
+                ['Como funciona a chave de IA própria (BYOK)?', 'No Plano Pro, além das 100 interações mensais com IA gerenciada, você pode conectar sua própria chave (OpenAI, Anthropic, Gemini, Groq, DeepSeek ou Ollama) e usar o Copiloto sem limite de cota. A chave é cifrada no servidor com AES-256-GCM e nunca aparece no navegador.'],
+                ['O FiFlow tem plano família ou módulo para empresa/MEI?', 'Não. Hoje o FiFlow é uma conta individual, feita para finanças pessoais — sem compartilhamento familiar e sem módulo PJ/MEI. Se você é autônomo ou MEI, pode organizar suas finanças pessoais e categorizar recebimentos, como pró-labore, normalmente.'],
+                ['Posso cancelar quando quiser?', 'Sim. O cancelamento pode ser feito a qualquer momento, sem multa, e o acesso permanece até o fim do período já pago. Há ainda a garantia legal de 7 dias corridos após a primeira contratação dos planos pagos.']
+            ];
+
+            var faqListEl = document.getElementById('faq-list');
+            faqs.forEach(function (item, idx) {
+                var panelId = 'faq-panel-' + idx;
+                var icon = el('span', { 'aria-hidden': 'true', className: 'tnum', textContent: '+' });
+                var btn = el('button', { type: 'button', className: 'faq-btn', 'aria-expanded': 'false', 'aria-controls': panelId }, [
+                    el('span', { textContent: item[0] }),
+                    icon
+                ]);
+                var panel = el('div', { id: panelId, className: 'faq-panel', hidden: '' }, [
+                    el('p', { textContent: item[1] })
+                ]);
+
+                btn.addEventListener('click', function () {
+                    var isOpen = btn.getAttribute('aria-expanded') === 'true';
+                    btn.setAttribute('aria-expanded', String(!isOpen));
+                    panel.hidden = isOpen;
+                    icon.textContent = isOpen ? '+' : '−';
+                });
+
+                faqListEl.appendChild(el('div', { className: 'faq-item' }, [btn, panel]));
+            });
+
+            // Fechar o drawer com a tecla Escape
+            document.addEventListener('keydown', function (e) {
+                if (e.key !== 'Escape') return;
+                if (!mobileBackdrop.hidden) closeMobileMenu();
+            });
+        })();
+    </script>
 </body>
-
 </html>
