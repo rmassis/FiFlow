@@ -681,6 +681,12 @@
         nome,
         origem: 'open_finance',
         status,
+        // Status nativo do item na Pluggy (metadata.pluggyStatus, gravado
+        // pelo sync a partir de item.status) e o status mapeado da conexão:
+        // base real para o selo por item na tela de Integrações — sem eles,
+        // nenhum status é exibido (nunca inventado).
+        pluggyStatus: conn.metadata?.pluggyStatus || conn.pluggyStatus || null,
+        connectionStatus: rawStatus || null,
         // Frescor real (27/12/2026): vale a última atualização dos DADOS
         // no banco (lastUpdatedAt do item), não a última tentativa de
         // sincronização (last_sync_at é carimbado a cada sync e fazia
@@ -731,6 +737,8 @@
         ),
         consentimentoExpiraEm: acc.expiresAt || acc.metadata?.consentExpiresAt || null,
         ultimoErro: acc.lastError || acc.errorMessage || null,
+        pluggyStatus: acc.metadata?.pluggyStatus || null,
+        connectionStatus: null,
         primaryColor: acc.color || '#22C55E',
         logoUrl: ''
       };
@@ -1499,19 +1507,40 @@
   function selectOpenFinanceInstitutions(state, referenceDate) {
     const model = state?.instituicoes ? state : buildNormalizedModel(state, referenceDate);
     return model.instituicoes.map((inst) => {
-      const linkedAccounts = model.contas.filter((c) => c.instituicaoId === inst.id);
+      const rawLinkedAccounts = model.contas.filter((c) => c.instituicaoId === inst.id);
       const isManual = inst.origem === 'manual';
       const hasError = inst.status === 'erro';
       const totalBalance = round2(
-        linkedAccounts.filter((a) => a.tipo !== 'cartao').reduce((s, a) => s + (Number(a.saldo) || 0), 0)
+        rawLinkedAccounts.filter((a) => a.tipo !== 'cartao').reduce((s, a) => s + (Number(a.saldo) || 0), 0)
       );
       const openBillsTotal = round2(
-        linkedAccounts.filter((a) => a.tipo === 'cartao').reduce((s, a) => s + (Number(a.faturaAberta) || 0), 0)
+        rawLinkedAccounts.filter((a) => a.tipo === 'cartao').reduce((s, a) => s + (Number(a.faturaAberta) || 0), 0)
       );
       const dataUpdatedAt = sanitizeSyncTimestamp(inst.ultimaSync, referenceDate);
       const refMs = (referenceDate instanceof Date ? referenceDate : new Date()).getTime();
       const dataAgeHours = dataUpdatedAt ? (refMs - new Date(dataUpdatedAt).getTime()) / 3600000 : null;
       const isStale = !isManual && (hasError || dataAgeHours === null || dataAgeHours > 48);
+      // Status por item (conta/cartão): mesmo item Pluggy da instituição,
+      // com o recorte real de cada conta. semDatas NÃO usa dueInfo: o motor
+      // deriva vencimento com dia padrão (10) quando o banco não informa
+      // datas, então o sinal honesto de "cartão sem datas" é a ausência
+      // das datas reais da Pluggy (creditData balanceDueDate/
+      // balanceCloseDate) e de dia de fechamento/vencimento na conta.
+      const itemStatus = isManual ? null : resolvePluggyItemStatus({
+        pluggyStatus: inst.pluggyStatus,
+        connectionStatus: inst.connectionStatus,
+        status: inst.status,
+        hasError,
+        lastError: inst.ultimoErro,
+        isStale
+      });
+      const linkedAccounts = rawLinkedAccounts.map((a) => ({
+        ...a,
+        itemStatus,
+        semDatas: a.tipo === 'cartao'
+          && !a.balanceDueDate && !a.balanceCloseDate
+          && !(a.dueDay ?? a.diaVencimento) && !(a.closingDay ?? a.diaFechamento)
+      }));
       return {
         id: inst.id,
         itemId: inst.itemId,
@@ -1521,6 +1550,9 @@
         originLabel: isManual ? 'Manual' : 'Open Finance',
         status: inst.status,
         statusLabel: isManual ? 'Manual' : (isStale ? 'Desatualizado' : (inst.status === 'pendente' ? 'Sincronizando' : 'Conectado')),
+        pluggyStatus: inst.pluggyStatus || null,
+        connectionStatus: inst.connectionStatus || null,
+        itemStatus,
         hasError,
         lastSyncAt: dataUpdatedAt,
         dataUpdatedAt,
@@ -3714,6 +3746,48 @@
     return stats;
   }
 
+  // Status por item (conta/cartão) de uma conexão Open Finance, derivado
+  // SOMENTE de dados reais já persistidos do item Pluggy:
+  // - pluggyStatus: status nativo do item (metadata.pluggyStatus, gravado
+  //   pelo sync a partir de item.status: UPDATED, UPDATING,
+  //   WAITING_USER_INPUT, LOGIN_ERROR, OUTDATED, ERROR, CREATED...);
+  // - connectionStatus: status mapeado em bank_connections
+  //   (connected | pending | error | disconnected);
+  // - status interno da instituição + hasError/isStale do seletor.
+  // Sem nenhum desses dados, retorna 'sem_dados' — a UI mostra "Status não
+  // informado" e nenhuma ação, em vez de inventar um estado saudável.
+  // action: 'reconnect' (widget Pluggy em modo update), 'sync'
+  // (POST /api/pluggy/sync com itemId) ou null.
+  function resolvePluggyItemStatus(opts = {}) {
+    const pluggy = String(opts.pluggyStatus || '').trim().toUpperCase();
+    const conn = String(opts.connectionStatus || '').trim().toLowerCase();
+    const internal = String(opts.status || '').trim().toLowerCase();
+    const hasError = Boolean(opts.hasError || opts.lastError);
+    const isStale = Boolean(opts.isStale);
+
+    const erro = { key: 'erro', label: 'Erro', badgeClass: 'bg-error-50 text-error-300 dark:bg-error-500/10', action: 'reconnect' };
+    const acao = { key: 'acao_necessaria', label: 'Ação necessária', badgeClass: 'bg-amber-50 text-amber-700 dark:bg-amber-400/10 dark:text-amber-300', action: 'reconnect' };
+    const sincronizando = { key: 'sincronizando', label: 'Sincronizando', badgeClass: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50', action: null };
+    const atualizado = isStale
+      ? { key: 'desatualizado', label: 'Desatualizado', badgeClass: 'bg-error-50 text-error-300 dark:bg-error-500/10', action: 'sync' }
+      : { key: 'atualizado', label: 'Atualizado', badgeClass: 'bg-success-50 text-success-300 dark:bg-success-300/10', action: 'sync' };
+
+    if (pluggy) {
+      if (pluggy === 'LOGIN_ERROR' || pluggy === 'ERROR') return erro;
+      if (pluggy === 'OUTDATED' || pluggy === 'WAITING_USER_INPUT') return acao;
+      if (pluggy === 'UPDATING' || pluggy === 'CREATED' || pluggy === 'UPDATING_LOGIN' || pluggy === 'UPDATING_ACCOUNTS') return sincronizando;
+      if (pluggy === 'UPDATED') return hasError ? erro : atualizado;
+      // Status nativo desconhecido: cai para os demais sinais reais.
+    }
+    if (hasError || conn === 'error' || internal === 'erro') return erro;
+    if (conn === 'disconnected' || internal === 'inativo') {
+      return { key: 'desconectado', label: 'Desconectado', badgeClass: 'bg-error-50 text-error-300 dark:bg-error-500/10', action: 'reconnect' };
+    }
+    if (conn === 'pending' || internal === 'pendente') return sincronizando;
+    if (conn === 'connected' || internal === 'ativo') return atualizado;
+    return { key: 'sem_dados', label: 'Status não informado', badgeClass: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50', action: null };
+  }
+
   function resolveDataTrustState(opts = {}, referenceDate) {
     const {
       isOpenFinance = false,
@@ -4750,6 +4824,7 @@
     resolveCategorySourceMeta,
     selectCategorySourceStats,
     resolveDataTrustState,
+    resolvePluggyItemStatus,
     formatCountBR,
     buildLancamentosCountLabel,
     percentOfTotal,

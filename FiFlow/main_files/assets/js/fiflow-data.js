@@ -2128,15 +2128,30 @@
       (state.periodFilter && state.periodFilter !== 'all' && state.periodFilter !== 'multiple');
     const allTxs = Array.isArray(analytics?.transactions) ? analytics.transactions : [];
 
+    // Drill-down P0 (Organizze→FiFlow): os lançamentos por categoria são
+    // coletados na MESMA passada e com os MESMOS predicados da agregação
+    // exibida (efetivados — nunca 'previsto' —, flowType expense, sem
+    // transferência interna e sem excludedFromAnalytics). Clicar numa
+    // categoria só expande essa lista; nenhum número novo é calculado.
+    const effTxsByCat = new Map();
+    const pushEffTx = (t) => {
+      const catName = t.cat || 'Outros';
+      if (!effTxsByCat.has(catName)) effTxsByCat.set(catName, []);
+      effTxsByCat.get(catName).push(t);
+    };
+    let effTargetPeriod = null;
+
     if (effScope === 'mensal' && !hasCustomPeriod && allTxs.length > 0) {
       const targetPeriod = analytics?.latestPeriod ||
         (global.FiFlowSelectors?.getTodayParts ? global.FiFlowSelectors.getTodayParts().period : new Date().toISOString().slice(0, 7));
+      effTargetPeriod = targetPeriod;
       const byCat = new Map();
       for (const t of allTxs) {
         if (!t || t.status === 'previsto' || t.flowType !== 'expense' || t.isTransfer || t.excludedFromAnalytics) continue;
         if (targetPeriod && t.period !== targetPeriod) continue;
         const catName = t.cat || 'Outros';
         byCat.set(catName, (byCat.get(catName) || 0) + Math.abs(Number(t.flowValue ?? t.valor ?? t.amount) || 0));
+        pushEffTx(t);
       }
       cats = Array.from(byCat.entries())
         .map(([name, value]) => ({ name, value: Math.round(value * 100) / 100 }))
@@ -2147,6 +2162,22 @@
       cats = (analytics?.categoriesSorted && analytics.categoriesSorted.length > 0)
         ? analytics.categoriesSorted
         : [];
+      // Fallback (período customizado/acumulado): mesma base de predicados
+      // do motor (efetivado, despesa, sem transferência interna), restrita
+      // aos períodos selecionados quando houver seleção.
+      if (effTxsByCat.size === 0 && allTxs.length > 0) {
+        const selPeriods = hasCustomPeriod
+          ? new Set([
+            ...(state.selectedPeriods ? Array.from(state.selectedPeriods) : []),
+            ...(state.periodFilter && state.periodFilter !== 'all' && state.periodFilter !== 'multiple' ? [state.periodFilter] : [])
+          ])
+          : null;
+        for (const t of allTxs) {
+          if (!t || t.status === 'previsto' || t.flowType !== 'expense' || t.isTransfer || t.excludedFromAnalytics) continue;
+          if (selPeriods && selPeriods.size > 0 && !selPeriods.has(t.period)) continue;
+          pushEffTx(t);
+        }
+      }
     }
 
     const CAT_COLORS = ['#10B981', '#3B82F6', '#8B5CF6', '#F59E0B', '#64748B'];
@@ -2171,6 +2202,43 @@
 
     const incomeProps = getMetricSemanticProps(incomeDelta, false);
     const expenseProps = getMetricSemanticProps(expenseDelta, true);
+
+    // Lista expandida da categoria fixada (drill-down): lançamentos da
+    // mesma base da agregação acima, mais recentes primeiro.
+    let drillHtml = '';
+    if (_effPinnedId) {
+      const pinned = displayCats.find((c) => c.name === _effPinnedId);
+      if (pinned) {
+        let drillTxs = [];
+        if (pinned.isRest) {
+          const topNames = new Set(displayCats.filter((c) => !c.isRest).map((c) => c.name));
+          for (const [catName, txs] of effTxsByCat.entries()) {
+            if (!topNames.has(catName)) drillTxs.push(...txs.map((t) => ({ ...t, __catName: catName })));
+          }
+        } else {
+          drillTxs = (effTxsByCat.get(pinned.name) || []).slice();
+        }
+        drillTxs.sort((a, b) => String(b.dateStr || b.data || '').localeCompare(String(a.dateStr || a.data || '')));
+        const DRILL_LIMIT = 50;
+        const shown = drillTxs.slice(0, DRILL_LIMIT);
+        const rowsHtml = shown.map((t) => `
+          <div class="fiflow-eff-drill-row">
+            <div class="min-w-0 flex-1">
+              <p class="fiflow-eff-drill-desc" title="${escapeHtml(t.description || t.descricao || t.cat || 'Movimentação')}">${escapeHtml(t.description || t.descricao || t.cat || 'Movimentação')}</p>
+              <p class="fiflow-eff-drill-meta">${formatDateBR(t.dateStr || t.data)} • ${escapeHtml(t.bankName || t.accountName || 'Conta')}${pinned.isRest ? ` • ${escapeHtml(t.__catName || t.cat || 'Outros')}` : ''}</p>
+            </div>
+            <span data-money="true" class="fiflow-eff-drill-amt">${formatBRL(Math.abs(Number(t.flowValue ?? t.valor ?? t.amount) || 0))}</span>
+          </div>`).join('');
+        drillHtml = `
+          <div class="fiflow-eff-drill" data-eff-drill="${escapeHtml(pinned.name)}">
+            <p class="fiflow-eff-drill-title">Lançamentos de ${escapeHtml(pinned.name)}${effTargetPeriod ? ` • ${escapeHtml(effTargetPeriod)}` : ''} (${formatCount(drillTxs.length)})</p>
+            ${drillTxs.length === 0
+              ? '<p class="fiflow-eff-drill-empty">Nenhum lançamento nesta categoria no período.</p>'
+              : rowsHtml}
+            ${drillTxs.length > DRILL_LIMIT ? `<p class="fiflow-eff-drill-empty">Mostrando ${DRILL_LIMIT} de ${formatCount(drillTxs.length)} lançamentos (mais recentes primeiro).</p>` : ''}
+          </div>`;
+      }
+    }
 
     container.innerHTML = `
       <div class="fiflow-eff-card">
@@ -2242,7 +2310,7 @@
                   const sharePct = Math.round((c.value / sumCats) * 100);
                   const isActive = _effPinnedId === c.name;
                   return `
-                    <button type="button" data-eff-cat="${escapeHtml(c.name)}" class="fiflow-cat-row ${isActive ? 'active' : ''}">
+                    <button type="button" data-eff-cat="${escapeHtml(c.name)}" aria-expanded="${isActive ? 'true' : 'false'}" title="Ver lançamentos de ${escapeHtml(c.name)}" class="fiflow-cat-row ${isActive ? 'active' : ''}">
                       <span class="flex flex-1 items-center gap-2 min-w-0 pr-2">
                         <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color:${color};"></span>
                         <span class="fiflow-cat-name">${escapeHtml(c.name)}</span>
@@ -2250,11 +2318,13 @@
                       <span class="flex items-center gap-2 shrink-0">
                         <span class="fiflow-cat-amt">${formatBRL(c.value)}</span>
                         <span class="fiflow-cat-pct">${sharePct}%</span>
+                        <span class="fiflow-cat-chevron" aria-hidden="true">${isActive ? '▴' : '▾'}</span>
                       </span>
                     </button>
                   `;
                 }).join('')}
               </div>
+              ${drillHtml}
             `}
           </div>
         </div>
@@ -2273,6 +2343,8 @@
         renderEfficiencyCard(analytics);
       });
     });
+
+    global.FiFlowPrivacy?.applyMoneyMasks?.(container);
   }
 
   // Atualiza todos os gráficos Chart.js v3.8.0 com dados reais
@@ -4583,6 +4655,9 @@
         <!-- Box de Encontro de Contas & Conciliação -->
         <div id="fiflowEditCatReconciledBox" class="hidden mb-4 rounded-xl bg-blue-50 p-3.5 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 text-xs text-blue-700 dark:text-blue-300"></div>
 
+        <!-- Ficha Open Finance: selo + campos automáticos travados (P0) -->
+        <div id="fiflowEditCatOpenFinanceBox" class="hidden mb-4 rounded-xl bg-success-50 p-3.5 dark:bg-success-300/10 border border-success-200 dark:border-success-300/30 text-xs text-bgray-700 dark:text-bgray-50"></div>
+
         <!-- Seleção da Categoria -->
         <div class="space-y-4">
           <div>
@@ -4677,6 +4752,38 @@
       } else {
         recBox.classList.add('hidden');
         recBox.innerHTML = '';
+      }
+    }
+
+    // Ficha do lançamento (P0 Organizze→FiFlow): lançamento de origem
+    // Open Finance/Pluggy ganha selo e cadeado nos campos automáticos.
+    // O que o código já trava: a rota /api/transactions/update só aceita
+    // categoria (+ regra p/ semelhantes) — descrição original, valor, data
+    // e conta são exibidos como texto e nunca viram input neste modal.
+    const ofBox = document.getElementById('fiflowEditCatOpenFinanceBox');
+    if (ofBox) {
+      const isOpenFinanceTx = Boolean(tx.openFinance || tx.origem === 'open_finance' || tx.itemId || tx.pluggyAccountId);
+      if (isOpenFinanceTx) {
+        const lockSvg = '<svg class="h-3.5 w-3.5 shrink-0 text-bgray-400 dark:text-bgray-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>';
+        const lockedRow = (label) => `
+          <span class="inline-flex items-center gap-1.5 rounded-lg bg-white px-2 py-1 font-semibold text-bgray-600 dark:bg-darkblack-500 dark:text-bgray-50">${lockSvg}${label}</span>`;
+        ofBox.classList.remove('hidden');
+        ofBox.innerHTML = `
+          <div class="mb-2 flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center rounded-full bg-success-300 px-2.5 py-0.5 text-[11px] font-bold text-white">Open Finance</span>
+            <span class="font-semibold text-bgray-900 dark:text-white">Lançamento automático do seu banco — dados originais protegidos</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            ${lockedRow('Descrição original')}
+            ${lockedRow('Valor')}
+            ${lockedRow('Data')}
+            ${lockedRow('Conta')}
+          </div>
+          <p class="mt-2">Esses campos vêm do banco via Open Finance e não podem ser alterados aqui. Você pode alterar a <strong>categoria</strong> abaixo (e aplicar a semelhantes, se quiser).</p>
+        `;
+      } else {
+        ofBox.classList.add('hidden');
+        ofBox.innerHTML = '';
       }
     }
 
@@ -11489,6 +11596,47 @@ ${userName}`;
     }
   }
 
+  // Ação direta por item (P0): sincroniza SOMENTE o item da conexão —
+  // /api/pluggy/sync aceita itemId e valida a posse antes de sincronizar.
+  async function syncConnectionItem(itemId, bankName) {
+    if (!itemId) return;
+    showToast(`Sincronizando ${bankName || 'instituição'}...`, 'info');
+    try {
+      const res = await fetch(apiUrl('/api/pluggy/sync'), {
+        method: 'POST',
+        headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ itemId, triggerPluggyRefresh: true, incremental: true, fastPersist: true })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Erro ao sincronizar');
+      try {
+        localStorage.setItem('fiflow_last_auto_of_sync_at', String(Date.now()));
+      } catch { }
+      if (data.store && typeof data.store === 'object') {
+        state.store = withPreservedConnections(data.store, state.store);
+        writeStoredCache(state.store);
+        state.analytics = computeAnalytics(state.store);
+        renderAllPageComponents(state.store, state.analytics);
+      } else {
+        clearStoredCache();
+        await bootHydration(true);
+      }
+      const newCount = Number(data.newTransactionsCount) || 0;
+      showToast(newCount > 0
+        ? `${bankName || 'Instituição'} atualizada (${newCount} ${newCount === 1 ? 'nova transação' : 'novas transações'})!`
+        : (data.message || `${bankName || 'Instituição'} atualizada!`));
+    } catch (err) {
+      showToast(err.message || 'Erro ao sincronizar', 'error');
+    }
+  }
+
+  // Ação direta por item (P0): reconecta o item no banco abrindo o widget
+  // Pluggy em modo de atualização (updateItem) — mesmo item, sem duplicar.
+  function reconnectConnectionItem(itemId, bankName) {
+    if (!itemId) return;
+    openPluggyConnectWidget({ updateItemId: itemId, connectorName: bankName || null });
+  }
+
   async function disconnectConnection(itemId, bankName) {
     if (!itemId) return;
     const okDisconnect = await confirmActionDialog({
@@ -12012,7 +12160,23 @@ ${userName}`;
                 <div class="flex items-center justify-between gap-2 text-xs py-1.5 border-b border-bgray-100 last:border-b-0 dark:border-darkblack-400">
                   <span class="text-bgray-600 dark:text-bgray-50 truncate max-w-[155px]">${escapeHtml(a.nome || a.name)}</span>
                   <div class="flex items-center gap-2 shrink-0">
+                    ${!inst.isManual && a.itemStatus ? `<span class="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${a.itemStatus.badgeClass}" title="Status do item na Pluggy${inst.pluggyStatus ? ` (${escapeHtml(inst.pluggyStatus)})` : ''}">${escapeHtml(a.itemStatus.label)}</span>` : ''}
+                    ${!inst.isManual && a.semDatas ? `<span class="inline-flex items-center rounded-full bg-bgray-100 px-2 py-0.5 text-[10px] font-semibold text-bgray-600 dark:bg-darkblack-400 dark:text-bgray-50" title="O banco não informou datas de fechamento/vencimento deste cartão">Cartão sem datas</span>` : ''}
                     <strong class="${a.tipo === 'cartao' && a.faturaAberta > 0 ? 'text-error-300' : 'text-bgray-900 dark:text-white'}">${a.tipo === 'cartao' ? 'Fatura: ' + formatBRL(a.faturaAberta || 0) : formatBRL(a.saldo || 0)}</strong>
+                    ${!inst.isManual && a.itemStatus && a.itemStatus.action === 'reconnect' && inst.itemId ? `
+                      <button type="button" data-item-reconnect="${escapeHtml(inst.itemId)}"
+                        class="fiflow-item-reconnect-btn inline-flex items-center gap-1 rounded-md border border-amber-300 px-2 py-0.5 text-[11px] font-semibold text-amber-700 transition hover:bg-amber-50 dark:border-amber-400/40 dark:text-amber-300 dark:hover:bg-amber-400/10"
+                        title="Reconectar este item no banco (Pluggy em modo de atualização)">
+                        Reconectar
+                      </button>
+                    ` : ''}
+                    ${!inst.isManual && a.itemStatus && a.itemStatus.action === 'sync' && inst.itemId ? `
+                      <button type="button" data-item-sync="${escapeHtml(inst.itemId)}"
+                        class="fiflow-item-sync-btn inline-flex items-center gap-1 rounded-md border border-success-300 px-2 py-0.5 text-[11px] font-semibold text-success-300 transition hover:bg-success-50 dark:hover:bg-success-300/10"
+                        title="Sincronizar somente este item agora">
+                        Sincronizar
+                      </button>
+                    ` : ''}
                     ${inst.isManual ? `
                       <button type="button" data-account-id="${escapeHtml(a.id)}"
                         class="fiflow-delete-manual-acc-btn inline-flex items-center gap-1 rounded-md border border-error-200 px-2 py-0.5 text-[11px] font-semibold text-error-300 transition hover:bg-error-50 dark:border-error-300/30 dark:hover:bg-error-500/10"
@@ -12117,6 +12281,12 @@ ${userName}`;
           const bankName = inst?.bankName || 'Banco';
 
           card.querySelector('.fiflow-sync-card-btn')?.addEventListener('click', syncAllConnections);
+          card.querySelectorAll('.fiflow-item-sync-btn').forEach((btn) => {
+            btn.addEventListener('click', () => syncConnectionItem(btn.getAttribute('data-item-sync'), bankName));
+          });
+          card.querySelectorAll('.fiflow-item-reconnect-btn').forEach((btn) => {
+            btn.addEventListener('click', () => reconnectConnectionItem(btn.getAttribute('data-item-reconnect'), bankName));
+          });
           card.querySelector('.fiflow-disc-card-btn')?.addEventListener('click', () => disconnectConnection(connId, bankName));
           card.querySelector('.fiflow-manual-ofx-btn')?.addEventListener('click', () => {
             openOfxImportModal({
@@ -14066,6 +14236,8 @@ ${userName}`;
     selectCalendarDate,
     syncCalendarSummary,
     syncAllConnections,
+    syncConnectionItem,
+    reconnectConnectionItem,
     disconnectConnection,
     getState: () => state,
     getAuthHeaders,
