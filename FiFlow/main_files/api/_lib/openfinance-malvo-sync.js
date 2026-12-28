@@ -47,7 +47,7 @@ import {
   normalizeProviderTransaction, reconcileInterAccountTransfers
 } from './categorizer.js';
 import { normalizeStoreShape } from './openfinance-sync.js';
-import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } from './db-persistence.js';
+import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase, persistOpenFinanceStoreWithRetry } from './db-persistence.js';
 import { restoreStandbyInStore } from './connection-standby.js';
 import { enqueueAiCategorization } from './ai-categorization.js';
 import {
@@ -68,11 +68,13 @@ export class MalvoSyncError extends Error {
   }
 }
 
-/** Tipo FiFlow da conta a partir do payload Malvo. */
+/** Tipo FiFlow da conta a partir do payload Malvo (SDK: type BANK|CREDIT
+ * + subtype CHECKING_ACCOUNT|SAVINGS_ACCOUNT|CREDIT_CARD). */
 export function mapMalvoAccountType(rawAccount = {}) {
   const t = String(rawAccount.type || rawAccount.accountType || '').trim().toUpperCase();
-  if (t === 'CREDIT' || t === 'CREDIT_CARD' || t === 'CREDITCARD') return 'credit';
-  if (t.includes('SAVING') || t.includes('POUPANCA') || t.includes('POUPANÇA')) return 'savings';
+  const st = String(rawAccount.subtype || rawAccount.subType || '').trim().toUpperCase();
+  if (t === 'CREDIT' || t === 'CREDIT_CARD' || t === 'CREDITCARD' || st === 'CREDIT_CARD') return 'credit';
+  if (t.includes('SAVING') || st.includes('SAVING') || t.includes('POUPANCA') || t.includes('POUPANÇA')) return 'savings';
   return 'checking';
 }
 
@@ -93,6 +95,7 @@ function defaultDeps() {
     supabaseRequest,
     persistFast: persistFastOpenFinanceDeltaToSupabase,
     persistFull: persistFullUserDataToSupabase,
+    persistWithRetry: persistOpenFinanceStoreWithRetry,
     persistRaw: persistRawTransactions,
     getConfig: () => getMalvoConfig()
   };
@@ -293,7 +296,15 @@ export function createMalvoSync(deps = {}) {
       const creditLimit = round2(Number(rawAcc.creditLimit ?? rawAcc.limit ?? rawAcc.creditData?.creditLimit) || 0);
 
       let prevAccIdx = currentStore.accounts.findIndex(
-        (a) => a && (a.id === accId || (a.provider === 'malvo' && String(a.providerAccountId || '') === String(rawAcc.id)))
+        (a) => a && (
+          a.id === accId ||
+          (a.provider === 'malvo' && String(a.providerAccountId || '') === String(rawAcc.id)) ||
+          // Contas criadas pela 1ª versão do sync Malvo (pré-SDK): id era o
+          // próprio UUID do provedor e não havia provider/providerAccountId;
+          // o vínculo legado é o pluggyAccountId. Sem este ramo, um re-sync
+          // criaria uma conta duplicada e órfã da original.
+          String(a.pluggyAccountId || '') === String(rawAcc.id)
+        )
       );
       const prevAcc = prevAccIdx > -1 ? currentStore.accounts[prevAccIdx] : null;
 
@@ -307,18 +318,18 @@ export function createMalvoSync(deps = {}) {
         pluggyBalance: liveBalance,
         color: normalizeHexColor(rawAcc.primaryColor || brand.color, '#0C4F41'),
         creditLimit,
-        availableCreditLimit: isCard ? (rawAcc.availableCreditLimit != null ? round2(Number(rawAcc.availableCreditLimit) || 0) : (prevAcc?.availableCreditLimit ?? null)) : null,
+        availableCreditLimit: isCard ? ((rawAcc.creditData?.availableCreditLimit ?? rawAcc.availableCreditLimit) != null ? round2(Number(rawAcc.creditData?.availableCreditLimit ?? rawAcc.availableCreditLimit) || 0) : (prevAcc?.availableCreditLimit ?? null)) : null,
         usedCreditLimit: isCard ? round2(Math.max(0, liveBalance)) : null,
         bills: isCard ? (prevAcc?.bills || []) : undefined,
-        balanceDueDate: isCard ? (rawAcc.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
-        balanceCloseDate: isCard ? (rawAcc.balanceCloseDate || prevAcc?.balanceCloseDate || null) : null,
+        balanceDueDate: isCard ? (rawAcc.creditData?.balanceDueDate || rawAcc.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
+        balanceCloseDate: isCard ? (rawAcc.creditData?.balanceCloseDate || rawAcc.balanceCloseDate || prevAcc?.balanceCloseDate || null) : null,
         lastDigits: rawAcc.number ? String(rawAcc.number).replace(/\D/g, '').slice(-4) : (prevAcc?.lastDigits || ''),
         itemId,
         pluggyAccountId: rawAcc.id,
         providerAccountId: rawAcc.id,
         provider: 'malvo',
         accountNumber: rawAcc.number || prevAcc?.accountNumber || '',
-        agency: rawAcc.branchNumber || rawAcc.agency || prevAcc?.agency || '',
+        agency: rawAcc.bankData?.transferNumber || rawAcc.branchNumber || rawAcc.agency || prevAcc?.agency || '',
         openFinance: true,
         isDemo: false
       };
@@ -451,12 +462,20 @@ export function createMalvoSync(deps = {}) {
       if (rawIngestion.failed > 0) console.warn(`[Malvo Sync] RAW append-only: ${rawIngestion.failed}/${rawIngestion.attempted} registros não gravados.`);
     } catch (e) { console.warn('[Malvo Sync] RAW append-only falhou (sync segue):', e?.message || e); }
 
-    // 7. Persistência (fast-path incremental ou completa).
-    if (fastPersist) {
-      await d.persistFast({ id: userId }, currentStore, { connIdByItemId, newTransactionsCount, touchedTransactions });
-    } else {
-      await d.persistFull({ id: userId }, currentStore, { connIdByItemId });
-    }
+    // 7. Persistência (fast-path incremental ou completa) com proteção
+    // contra corrida entre syncs simultâneos: save versionado e, em
+    // conflito, reload fresco + reaplicação do delta deste item.
+    const syncedAccountIds = [...new Set(
+      currentStore.accounts.filter((a) => a && a.itemId === itemId).map((a) => a.id)
+    )];
+    const persisted = await d.persistWithRetry({
+      user: { id: userId },
+      store: currentStore,
+      options: { connIdByItemId, newTransactionsCount, touchedTransactions, accountIds: syncedAccountIds },
+      persist: fastPersist ? d.persistFast : d.persistFull,
+      reloadStore: (uid) => d.getUserStore(uid, true)
+    });
+    if (persisted?.store) currentStore = persisted.store;
 
     return {
       provider: 'malvo',

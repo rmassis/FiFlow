@@ -7,15 +7,32 @@
 // Sem a flag, NENHUMA chamada sai daqui (ver malvo-connect-token e o
 // runbook docs/runbook-malvo.md).
 //
-// Contrato (docs.malvo.io):
-// - POST /auth {clientId, clientSecret} -> {apiKey} (Bearer, ~2h de TTL)
-// - POST /connect-tokens {customerId, redirectUrl, scopes} -> connect token
-//   de uso único (~30 min) para abrir o Malvo Connect no navegador.
-// - GET /items/{id}, /items/{id}/accounts, /items/{id}/transactions,
-//   /items/{id}/investments; DELETE /items/{id}.
-// - Erros: 401 renova a apiKey UMA vez e repete; 429 respeita o header
+// Contrato (SDK oficial @malvo/server 0.2.2 — malvo-io/malvo-node —
+// conferido em 2026-12-28; os docs em docs.malvo.io divergem do SDK
+// nos pontos abaixo e o SDK é a fonte que vale):
+// - POST /auth {clientId, clientSecret} -> {apiKey} (~2h de TTL).
+//   A apiKey vai no header **X-API-KEY** (NÃO é Authorization: Bearer —
+//   com Bearer a API responde 401 e a conexão nem inicia).
+// - POST /connect_token { itemId?, options: { clientUserId, webhookUrl } }
+//   -> { accessToken }. Token de uso único (~30 min) para abrir o
+//   Malvo Connect no navegador. O endpoint é /connect_token
+//   (underscore); '/connect-tokens' NÃO existe e retorna 404.
+// - GET /items/{id} e DELETE /items/{id}.
+// - Contas: GET /accounts?itemId={id} (envelope paginado
+//   { results, total, page, totalPages }) — NÃO existe
+//   /items/{id}/accounts.
+// - Transações são POR CONTA: GET /v2/transactions?accountId={id}
+//   com cursor (envelope { results, next }, `next` é um fragmento de
+//   query-string com o próximo `after`) — NÃO existe
+//   /items/{id}/transactions.
+// - Investimentos: GET /investments?itemId={id} paginado por
+//   page/pageSize — NÃO existe /items/{id}/investments.
+// - Erros: envelope { code, message, codeDescription, requestId };
+//   401 renova a apiKey UMA vez e repete; 429 respeita o header
 //   Retry-After (com teto) antes de repetir.
-// - Webhooks assinados com HMAC-SHA256 no header Malvo-Signature
+// - Webhooks: eventos com BARRA (item/created, transactions/created,
+//   ...) e assinatura HMAC-SHA256 no header Malvo-Signature no formato
+//   `t=<unix>,v1=<hex>` sobre `<unix>.<corpo bruto>`
 //   (ver verifyMalvoWebhookSignature).
 //
 // Segurança: clientId/clientSecret/apiKey NUNCA vão ao frontend nem a logs;
@@ -67,7 +84,8 @@ export function getMalvoConfig(env = process.env) {
     clientSecret,
     webhookSecret,
     baseUrl: resolveMalvoBaseUrl(env.MALVO_BASE_URL),
-    redirectUrl: String(env.MALVO_REDIRECT_URL || 'https://app.fiflow.com.br/').trim()
+    redirectUrl: String(env.MALVO_REDIRECT_URL || 'https://app.fiflow.com.br/').trim(),
+    webhookUrl: String(env.MALVO_WEBHOOK_URL || 'https://app.fiflow.com.br/api/webhooks/malvo').trim()
   };
 }
 
@@ -78,7 +96,21 @@ export function isMalvoEnabled(env = process.env) {
 // Status do Item Malvo -> status interno de conexão do FiFlow.
 // connectionStatus usa o mesmo vocabulário de bank_connections
 // (connected/pending/error/disconnected) gravado pelos webhooks Pluggy.
+// Os literais são os do SDK oficial (ItemStatus + ExecutionStatus):
+// CREATING/UPDATING/LOGIN_IN_PROGRESS/WAITING_USER_INPUT/UPDATED/
+// OUTDATED/LOGIN_ERROR. Os literais antigos dos docs (READY/CREATED/...)
+// ficam como alias defensivo.
 export const MALVO_STATUS_TO_CONNECTION = Object.freeze({
+  UPDATED: 'connected',
+  OUTDATED: 'connected',
+  SUCCESS: 'connected',
+  PARTIAL_SUCCESS: 'connected',
+  CREATING: 'pending',
+  UPDATING: 'pending',
+  LOGIN_IN_PROGRESS: 'pending',
+  WAITING_USER_INPUT: 'error',
+  LOGIN_ERROR: 'error',
+  // aliases legados (docs.malvo.io)
   CREATED: 'pending',
   CONNECTING: 'pending',
   SYNCING: 'pending',
@@ -96,15 +128,23 @@ export function mapMalvoItemStatus(status) {
   };
 }
 
-// Eventos de webhook da Malvo que carregam dados novos e pedem reprocesso.
+// Eventos de webhook da Malvo que carregam dados novos e pedem
+// reprocesso. Nomes OFICIAIS com barra (FiredWebhookEventType do SDK);
+// os nomes com ponto dos docs antigos nunca são emitidos.
 export const MALVO_DATA_SYNC_EVENTS = new Set([
-  'item.ready',
-  'item.completed',
-  'sync.completed',
-  'transactions.created',
-  'transactions.updated',
-  'account.updated'
+  'item/created',
+  'item/updated',
+  'item/login_succeeded',
+  'transactions/created',
+  'transactions/updated',
+  'transactions/deleted'
 ]);
+
+export function isMalvoDataSyncEvent(event) {
+  if (MALVO_DATA_SYNC_EVENTS.has(event)) return true;
+  // Tolerância: variantes com ponto ('transactions.created') normalizam.
+  return MALVO_DATA_SYNC_EVENTS.has(String(event || '').replace(/\./g, '/'));
+}
 
 /** Extrai {event, itemId, eventId, status} de um payload de webhook Malvo. */
 export function parseMalvoWebhookEvent(body = {}) {
@@ -119,9 +159,11 @@ export function parseMalvoWebhookEvent(body = {}) {
     event,
     itemId,
     eventId,
+    accountId: String(b.accountId || b.data?.accountId || '').trim() || null,
+    clientUserId: String(b.clientUserId || b.data?.clientUserId || '').trim() || null,
     status,
     mappedStatus: status ? mapMalvoItemStatus(status) : null,
-    isDataSync: MALVO_DATA_SYNC_EVENTS.has(event)
+    isDataSync: isMalvoDataSyncEvent(event)
   };
 }
 
@@ -156,16 +198,17 @@ export function verifyMalvoWebhookSignature(rawBody, signatureHeader, secret) {
   }
 
   const body = Buffer.isBuffer(rawBody) ? rawBody : Buffer.from(String(rawBody ?? ''), 'utf8');
-  const expected = crypto.createHmac('sha256', key).update(body).digest();
   const given = Buffer.from(candidate, 'hex');
-  if (crypto.timingSafeEqual(expected, given)) {
-    return { valid: true, configured: true };
-  }
+  // Esquema oficial do SDK: HMAC sobre '<unix>.<corpo>' quando há `t=`.
   if (timestamp) {
-    const alt = crypto.createHmac('sha256', key).update(`${timestamp}.`).update(body).digest();
-    if (crypto.timingSafeEqual(alt, given)) {
+    const sdkExpected = crypto.createHmac('sha256', key).update(`${timestamp}.`).update(body).digest();
+    if (crypto.timingSafeEqual(sdkExpected, given)) {
       return { valid: true, configured: true };
     }
+  }
+  const expected = crypto.createHmac('sha256', key).update(body).digest();
+  if (crypto.timingSafeEqual(expected, given)) {
+    return { valid: true, configured: true };
   }
   return { valid: false, configured: true, reason: 'mismatch' };
 }
@@ -261,7 +304,9 @@ export function createMalvoClient({
       const res = await rawFetch(path, {
         method,
         headers: {
-          Authorization: `Bearer ${apiKey}`,
+          // Contrato do SDK oficial: a apiKey vai em X-API-KEY.
+          // Authorization: Bearer NÃO é aceito pela API (401).
+          'X-API-KEY': apiKey,
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {})
@@ -281,7 +326,11 @@ export function createMalvoClient({
       if (!res.ok) {
         const text = await res.text().catch(() => '');
         let code = null;
-        try { code = JSON.parse(text)?.code || JSON.parse(text)?.error || null; } catch { }
+        try {
+          const parsed = JSON.parse(text);
+          // Envelope de erro do SDK: { code, message, codeDescription }.
+          code = parsed?.codeDescription || parsed?.code || parsed?.error || null;
+        } catch { }
         throw new MalvoApiError(`Malvo ${method} ${path} falhou (${res.status}).`, { status: res.status, code });
       }
       if (res.status === 204) return null;
@@ -291,15 +340,19 @@ export function createMalvoClient({
     }
   }
 
-  async function createConnectToken(userId, { redirectUrl, itemId, scopes } = {}) {
+  async function createConnectToken(userId, { itemId, webhookUrl } = {}) {
     const cfg = getMalvoConfig(env);
+    // Payload no formato do SDK oficial (@malvo/server createConnectToken):
+    // { itemId, options: { clientUserId, webhookUrl } } — as opções vão
+    // ANINHADAS em `options`; itemId só no modo update.
     const payload = {
-      customerId: String(userId),
-      redirectUrl: String(redirectUrl || cfg.redirectUrl),
-      scopes: Array.isArray(scopes) && scopes.length ? [...scopes] : [...MALVO_DEFAULT_SCOPES]
+      options: {
+        clientUserId: String(userId),
+        webhookUrl: String(webhookUrl || cfg.webhookUrl)
+      }
     };
     if (itemId) payload.itemId = String(itemId);
-    const data = await request('/connect-tokens', { method: 'POST', body: payload });
+    const data = await request('/connect_token', { method: 'POST', body: payload });
     const token = data?.accessToken || data?.connectToken || data?.token;
     if (!token) {
       throw new MalvoApiError('Resposta Malvo sem connect token.', { code: 'MALVO_CONNECT_TOKEN_EMPTY' });
@@ -310,21 +363,66 @@ export function createMalvoClient({
   async function getItem(itemId) {
     const data = await request(`/items/${encodeURIComponent(itemId)}`);
     if (data && typeof data === 'object') {
-      return { ...data, mappedStatus: mapMalvoItemStatus(data.status) };
+      return { ...data, mappedStatus: mapMalvoItemStatus(data.status || data.executionStatus) };
     }
     return data;
   }
 
+  // Envelope paginado por página (SDK PageResponse): caminha as páginas
+  // até totalPages. Sem totalPages válido, devolve a primeira página.
+  async function fetchAllPages(path) {
+    const out = [];
+    let page = 1;
+    for (let guard = 0; guard < 1000; guard++) {
+      const sep = path.includes('?') ? '&' : '?';
+      const data = await request(`${path}${sep}page=${page}&pageSize=500`);
+      const results = unwrapList(data);
+      out.push(...results);
+      const totalPages = Number(data?.totalPages);
+      if (!results.length || !Number.isFinite(totalPages) || page >= totalPages) break;
+      page += 1;
+    }
+    return out;
+  }
+
+  // Contas do item: GET /accounts?itemId= (NÃO /items/{id}/accounts).
   async function getAccounts(itemId) {
-    return unwrapList(await request(`/items/${encodeURIComponent(itemId)}/accounts`));
+    return fetchAllPages(`/accounts?itemId=${encodeURIComponent(itemId)}`);
   }
 
+  // `next` do envelope cursor é um fragmento de query-string
+  // (ex.: '?accountId=...&after=...'); extrai o cursor `after`.
+  function nextCursorAfter(next) {
+    if (!next) return null;
+    try {
+      const qs = String(next).startsWith('?') ? String(next).slice(1) : String(next);
+      return new URLSearchParams(qs).get('after') || null;
+    } catch { return null; }
+  }
+
+  // Transações são POR CONTA: GET /v2/transactions?accountId= com
+  // cursor, caminhando todas as páginas de cada conta do item.
   async function getTransactions(itemId) {
-    return unwrapList(await request(`/items/${encodeURIComponent(itemId)}/transactions`));
+    const accounts = await getAccounts(itemId);
+    const out = [];
+    for (const acc of accounts) {
+      if (!acc?.id) continue;
+      let after = null;
+      for (let guard = 0; guard < 500; guard++) {
+        const qs = new URLSearchParams({ accountId: String(acc.id) });
+        if (after) qs.set('after', after);
+        const data = await request(`/v2/transactions?${qs.toString()}`);
+        out.push(...unwrapList(data));
+        after = nextCursorAfter(data?.next);
+        if (!after) break;
+      }
+    }
+    return out;
   }
 
+  // Investimentos do item: GET /investments?itemId= paginado.
   async function getInvestments(itemId) {
-    return unwrapList(await request(`/items/${encodeURIComponent(itemId)}/investments`));
+    return fetchAllPages(`/investments?itemId=${encodeURIComponent(itemId)}`);
   }
 
   async function deleteItem(itemId) {

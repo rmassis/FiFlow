@@ -21,6 +21,7 @@
 // no banco nem na Pluggy; em produção os imports são preguiçosos.
 
 import { JOB_TYPES } from './background-jobs.js';
+import { MALVO_DATA_SYNC_EVENTS, isMalvoDataSyncEvent } from './malvo.js';
 
 const DATA_SYNC_EVENTS = new Set([
   'item/updated',
@@ -39,17 +40,12 @@ export function isDataSyncEvent(event) {
 
 // Eventos de dados do segundo provedor (Malvo). O reprocesso entra na
 // MESMA fila/tipo webhook_reprocess, com payload.provider = 'malvo'.
-export const MALVO_DATA_SYNC_EVENTS = new Set([
-  'item.ready',
-  'item.completed',
-  'sync.completed',
-  'transactions.created',
-  'transactions.updated',
-  'account.updated'
-]);
+// A fonte única dos nomes (com barra, SDK oficial) é malvo.js —
+// reexportado aqui para compatibilidade dos testes/consumidores.
+export { MALVO_DATA_SYNC_EVENTS };
 
 export function isProviderDataSyncEvent(event, provider) {
-  if (provider === 'malvo') return MALVO_DATA_SYNC_EVENTS.has(String(event || ''));
+  if (provider === 'malvo') return isMalvoDataSyncEvent(event);
   return isDataSyncEvent(event);
 }
 
