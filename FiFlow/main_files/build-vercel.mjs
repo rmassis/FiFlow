@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.28'; // 3.28: Fase B da performance de stack — fila persistente background_jobs no Postgres + worker fatiado /api/jobs; cron de /api/sync só enfileira (sync_user por usuário + purge_standby) e webhooks Pluggy de dados enfileiram webhook_reprocess pós-resposta
+const ASSET_VERSION = '3.29'; // 3.29: Fase B stack — fila persistente background_jobs no Postgres + worker fatiado /api/jobs; cron de /api/sync só enfileira (sync_user por usuário + purge_standby) e webhooks Pluggy de dados enfileiram webhook_reprocess pós-resposta (sobre a 3.28 da Fase A: funções sfo1 + contrato incremental padrão)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
