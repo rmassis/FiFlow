@@ -5,7 +5,7 @@
 // RAW da Pluggy. A primeira chamada também REGISTRA a conexão
 // (bank_connections) do item recém-conectado no Malvo Connect.
 
-import { getAuthenticatedUser } from '..//supabase.js';
+import { getAuthenticatedUser, supabaseRequest } from '..//supabase.js';
 import { getMalvoConfig } from '..//malvo.js';
 import { syncMalvoItemForUser, MalvoSyncError } from '..//openfinance-malvo-sync.js';
 import { sanitizeStoreForClient } from '..//security-gate0.js';
@@ -44,6 +44,24 @@ export default async function handler(req, res) {
     if (!itemId) {
       return res.status(400).json({ error: 'itemId é obrigatório para sincronizar a Malvo.', code: 'MALVO_ITEM_REQUIRED' });
     }
+
+    // Missão Malvo (28/12/2026): sem sincronização manual. Este endpoint
+    // só serve à PRIMEIRA sincronização de um item recém-conectado
+    // (registro da conexão + ingestão inicial). Item já registrado
+    // atualiza apenas nos ciclos automáticos 7h/13h/20h.
+    try {
+      const existingRes = await supabaseRequest(
+        `/bank_connections?user_id=eq.${encodeURIComponent(user.id)}&item_id=eq.${encodeURIComponent(itemId)}&select=id&limit=1`
+      );
+      const existing = existingRes.ok ? await existingRes.json().catch(() => []) : [];
+      if (Array.isArray(existing) && existing.length > 0) {
+        return res.status(403).json({
+          error: 'A sincronização é automática, 3x ao dia (7h, 13h e 20h). Não é possível sincronizar manualmente.',
+          code: 'MANUAL_SYNC_DISABLED',
+          provider: 'malvo'
+        });
+      }
+    } catch { /* leitura indisponível: segue o fluxo de registro */ }
 
     lockKey = `sync-malvo:${user.id}:${itemId}`;
     const lock = acquireSyncLock(lockKey, 3000);

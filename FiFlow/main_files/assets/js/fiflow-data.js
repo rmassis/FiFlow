@@ -12498,7 +12498,18 @@ ${userName}`;
         `;
         banksGrid.querySelector('.fiflow-empty-connect-btn')?.addEventListener('click', () => openAddBankModal(''));
       } else {
-        banksGrid.innerHTML = institutions.map((inst) => {
+        // Missão Malvo: contador de conexões do plano (X de N bancos).
+        const connectedCount = institutions.filter((i) => !i.isManual).length;
+        const planSnap = global.PlanGuard?.getSnapshot?.();
+        const rawBankLimit = planSnap?.planConfig?.maxBankConnections;
+        const bankLimit = rawBankLimit === null || rawBankLimit === undefined ? 'ilimitado' : rawBankLimit;
+        const counterHtml = connectedCount > 0
+          ? `<div class="col-span-full flex items-center justify-between rounded-2xl border border-bgray-200 bg-white px-5 py-3.5 shadow-sm dark:border-darkblack-400 dark:bg-darkblack-600">
+               <span class="text-sm font-semibold text-bgray-700 dark:text-bgray-50">${connectedCount} de ${bankLimit} ${bankLimit === 1 ? 'banco conectado' : 'bancos conectados'} <span class="font-normal text-bgray-500 dark:text-bgray-50">(limite do plano atual)</span></span>
+               <span class="text-xs font-semibold text-bgray-500 dark:text-bgray-50">Atualização automática 3x ao dia (7h, 13h e 20h)</span>
+             </div>`
+          : '';
+        banksGrid.innerHTML = counterHtml + institutions.map((inst) => {
           const bankName = inst.bankName || 'Instituição';
           const initials = bankName.slice(0, 2).toUpperCase();
           const linkedAccs = inst.linkedAccounts || [];
@@ -12524,13 +12535,7 @@ ${userName}`;
                         Reconectar
                       </button>
                     ` : ''}
-                    ${!inst.isManual && a.itemStatus && a.itemStatus.action === 'sync' && inst.itemId ? `
-                      <button type="button" data-item-sync="${escapeHtml(inst.itemId)}"
-                        class="fiflow-item-sync-btn inline-flex items-center gap-1 rounded-md border border-success-300 px-2 py-0.5 text-[11px] font-semibold text-success-300 transition hover:bg-success-50 dark:hover:bg-success-300/10"
-                        title="Sincronizar somente este item agora">
-                        Sincronizar
-                      </button>
-                    ` : ''}
+                    <!-- Missão Malvo: sem sincronização manual por item — atualização automática 3x ao dia (7h, 13h e 20h). -->
                     ${inst.isManual ? `
                       <button type="button" data-account-id="${escapeHtml(a.id)}"
                         class="fiflow-delete-manual-acc-btn inline-flex items-center gap-1 rounded-md border border-error-200 px-2 py-0.5 text-[11px] font-semibold text-error-300 transition hover:bg-error-50 dark:border-error-300/30 dark:hover:bg-error-500/10"
@@ -12559,7 +12564,9 @@ ${userName}`;
                  <p class="pt-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">Trava anti-duplicidade: Open Finance indisponível para contas manuais.</p>
                </div>`
             : `<div class="mt-2.5 space-y-1 text-xs text-bgray-500 dark:text-bgray-50">
-                 <p>Última sincronização: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.lastSyncFormatted)}</strong></p>
+                 <p>Status: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.missionStatus?.label || inst.statusLabel)}</strong></p>
+                 <p>Última atualização: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.lastSyncFormatted)}</strong></p>
+                 <p>Próxima atualização automática: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.missionStatus?.nextSyncLabel || global.FiFlowSelectors?.resolveNextOpenFinanceCycle?.()?.label || 'nos ciclos de 7h, 13h e 20h')}</strong></p>
                  <p>Validade do consentimento: <strong class="text-bgray-900 dark:text-white">${escapeHtml(inst.expiresFormatted)}</strong></p>
                  ${inst.lastError ? `<p class="text-error-300 font-semibold">Último erro: ${escapeHtml(inst.lastError)}</p>` : ''}
                </div>`;
@@ -12571,9 +12578,9 @@ ${userName}`;
                <button type="button" class="fiflow-delete-manual-inst-btn rounded-xl border border-error-200 px-3.5 py-2.5 text-xs font-semibold text-error-300 transition hover:bg-error-50 dark:border-error-300/30 dark:hover:bg-error-500/10">
                  ${linkedAccs.length > 1 ? 'Excluir conta...' : 'Excluir conta'}
                </button>`
-            : `<button type="button" class="fiflow-sync-card-btn flex-1 rounded-xl bg-success-300 py-2.5 text-xs font-bold text-white transition hover:bg-success-400 shadow-sm">
-                 Sincronizar
-               </button>
+            : `<span class="flex-1 rounded-xl border border-bgray-200 px-3 py-2.5 text-[11px] font-semibold leading-snug text-bgray-500 dark:border-darkblack-400 dark:text-bgray-50">
+                 Atualização automática 3x ao dia (7h, 13h e 20h) — refresh fora de ciclo está DESLIGADO.
+               </span>
                <button type="button" class="fiflow-disc-card-btn rounded-xl border border-error-200 px-3 py-2.5 text-xs font-semibold text-error-300 transition hover:bg-error-50 dark:border-error-300/30 dark:hover:bg-error-500/10">
                  Revogar consentimento
                </button>`;
@@ -12634,10 +12641,6 @@ ${userName}`;
           const inst = institutions.find((i) => i.id === instId);
           const bankName = inst?.bankName || 'Banco';
 
-          card.querySelector('.fiflow-sync-card-btn')?.addEventListener('click', syncAllConnections);
-          card.querySelectorAll('.fiflow-item-sync-btn').forEach((btn) => {
-            btn.addEventListener('click', () => syncConnectionItem(btn.getAttribute('data-item-sync'), bankName));
-          });
           card.querySelectorAll('.fiflow-item-reconnect-btn').forEach((btn) => {
             btn.addEventListener('click', () => reconnectConnectionItem(btn.getAttribute('data-item-reconnect'), bankName));
           });
