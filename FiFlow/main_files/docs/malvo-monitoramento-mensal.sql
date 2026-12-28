@@ -63,3 +63,5 @@ select user_id, institution_name, status, consecutive_failures,
 from public.open_finance_connections
 where status in ('error', 'expired') or consecutive_failures >= 3
 order by consecutive_failures desc, last_synced_at asc nulls first;
+
+-- (Fase 1: pins de asset alinhados em 3.36 nos testes p0/observabilidade.)
