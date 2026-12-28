@@ -64,6 +64,15 @@ export default async function handler(req, res) {
       holderDocs: Array.isArray(holderDocs) ? holderDocs : []
     });
 
+    if (result.planBlocked) {
+      return res.status(403).json({
+        error: result.syncAllowance?.reason || 'Sincronização Open Finance não incluída no plano atual.',
+        code: result.syncAllowance?.code || 'OPEN_FINANCE_SYNC_LOCKED',
+        plan: result.syncAllowance?.plan || null,
+        requiredPlan: result.syncAllowance?.requiredPlan || 'premium'
+      });
+    }
+
     return res.status(200).json({
       success: true,
       bankName: result.bankNames[0] || 'Instituição Financeira',
