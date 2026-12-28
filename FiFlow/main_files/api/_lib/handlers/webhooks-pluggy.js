@@ -3,6 +3,7 @@
 
 import { supabaseRequest, getSystemConfig } from '..//supabase.js';
 import { syncPluggyItemsForUser } from '..//openfinance-sync.js';
+import { defaultJobQueue, JOB_TYPES } from '..//background-jobs.js';
 import {
   validatePluggyWebhookAuth,
   checkAndRecordWebhookIdempotency,
@@ -96,12 +97,30 @@ export default async function handler(req, res) {
     ]);
 
     if (dataSyncEvents.has(event)) {
-      await syncPluggyItemsForUser(userId, {
-        itemIds: [itemId],
-        triggerPluggyRefresh: false,
-        incremental: true,
-        fastPersist: true
-      });
+      // Trabalho pesado pós-resposta: enfileira webhook_reprocess
+      // (idempotente pela eventKey já registrada acima) e o worker
+      // /api/jobs reprocessa o item de forma incremental. Se a fila
+      // estiver indisponível, mantém o comportamento inline anterior.
+      let queued = false;
+      try {
+        await defaultJobQueue.enqueue({
+          type: JOB_TYPES.WEBHOOK_REPROCESS,
+          userId,
+          payload: { itemId, event },
+          idempotencyKey: `webhook_reprocess:${eventKey}`
+        });
+        queued = true;
+      } catch (queueError) {
+        console.warn('[Pluggy Webhook] Fila indisponível, sync inline:', queueError?.message || queueError);
+      }
+      if (!queued) {
+        await syncPluggyItemsForUser(userId, {
+          itemIds: [itemId],
+          triggerPluggyRefresh: false,
+          incremental: true,
+          fastPersist: true
+        });
+      }
     } else if (event === 'item/waiting_user_input' && connectionId) {
       await supabaseRequest(`/bank_connections?id=eq.${connectionId}&user_id=eq.${encodeURIComponent(userId)}`, {
         method: 'PATCH',

@@ -1,0 +1,113 @@
+// api/_lib/job-handlers.js
+// Handlers registrados da fila background_jobs (ver background-jobs.js).
+//
+// - sync_user: reusa syncPluggyItemsForUser (mesmo motor do /api/sync
+//   autenticado por usuário) para UM usuário por job.
+// - purge_standby: reusa purgeExpiredStandbyConnections (purge auditado
+//   pós-30 dias). O job é global (user_id null); a função já é paginada e
+//   isolada por usuário internamente.
+// - webhook_reprocess: trabalho pesado pós-resposta dos webhooks Pluggy de
+//   dados (item/transactions/accounts) — reprocessa o item de forma
+//   incremental e idempotente via syncPluggyItemsForUser, igual ao que o
+//   webhook fazia inline. A resposta rápida do webhook NÃO muda: ele só
+//   enfileira (com fallback inline se a fila estiver indisponível).
+// - import_reprocess: reprocessamento de importação/import — delega ao
+//   mesmo caminho incremental idempotente (syncPluggyItemsForUser com
+//   fastPersist) para o usuário/item do payload; importações por arquivo
+//   continuam síncronas no endpoint próprio, pois dependem do conteúdo
+//   enviado na requisição (que nunca vai para o payload da fila).
+//
+// As dependências são injetáveis (deps) para teste por fixture sem tocar
+// no banco nem na Pluggy; em produção os imports são preguiçosos.
+
+import { JOB_TYPES } from './background-jobs.js';
+
+const DATA_SYNC_EVENTS = new Set([
+  'item/updated',
+  'item/created',
+  'item/login_succeeded',
+  'transactions/created',
+  'transactions/updated',
+  'transactions/deleted',
+  'accounts/updated',
+  'accounts/created'
+]);
+
+export function isDataSyncEvent(event) {
+  return DATA_SYNC_EVENTS.has(String(event || ''));
+}
+
+export function createJobHandlers(deps = {}) {
+  async function loadDefaults() {
+    if (!deps.syncPluggyItemsForUser || !deps.purgeExpiredStandbyConnections) {
+      const [syncMod, purgeMod] = await Promise.all([
+        import('./openfinance-sync.js'),
+        import('./standby-purge.js')
+      ]);
+      deps.syncPluggyItemsForUser = deps.syncPluggyItemsForUser || syncMod.syncPluggyItemsForUser;
+      deps.purgeExpiredStandbyConnections = deps.purgeExpiredStandbyConnections || purgeMod.purgeExpiredStandbyConnections;
+    }
+    return deps;
+  }
+
+  return {
+    [JOB_TYPES.SYNC_USER]: async (job) => {
+      const d = await loadDefaults();
+      const userId = job.user_id || job.payload?.userId;
+      if (!userId) throw new Error('sync_user job without user_id');
+      const result = await d.syncPluggyItemsForUser(userId, {
+        triggerPluggyRefresh: job.payload?.triggerPluggyRefresh !== false,
+        ...(job.payload?.itemId ? { itemIds: [job.payload.itemId] } : {})
+      });
+      return {
+        syncedItemsCount: result?.syncedItemsCount || 0,
+        newTransactionsCount: result?.newTransactionsCount || 0
+      };
+    },
+
+    [JOB_TYPES.PURGE_STANDBY]: async () => {
+      const d = await loadDefaults();
+      const result = await d.purgeExpiredStandbyConnections();
+      return { expiredCount: result?.expiredCount || 0 };
+    },
+
+    [JOB_TYPES.WEBHOOK_REPROCESS]: async (job) => {
+      const d = await loadDefaults();
+      const userId = job.user_id || job.payload?.userId;
+      const itemId = job.payload?.itemId;
+      const event = job.payload?.event;
+      if (!userId) throw new Error('webhook_reprocess job without user_id');
+      if (!isDataSyncEvent(event)) return { skipped: true, reason: 'not_data_sync_event' };
+      const result = await d.syncPluggyItemsForUser(userId, {
+        ...(itemId ? { itemIds: [itemId] } : {}),
+        triggerPluggyRefresh: false,
+        incremental: true,
+        fastPersist: true
+      });
+      return {
+        syncedItemsCount: result?.syncedItemsCount || 0,
+        newTransactionsCount: result?.newTransactionsCount || 0
+      };
+    },
+
+    [JOB_TYPES.IMPORT_REPROCESS]: async (job) => {
+      const d = await loadDefaults();
+      const userId = job.user_id || job.payload?.userId;
+      const itemId = job.payload?.itemId;
+      if (!userId) throw new Error('import_reprocess job without user_id');
+      const result = await d.syncPluggyItemsForUser(userId, {
+        ...(itemId ? { itemIds: [itemId] } : {}),
+        triggerPluggyRefresh: false,
+        incremental: true,
+        fastPersist: true
+      });
+      return {
+        reprocessed: true,
+        syncedItemsCount: result?.syncedItemsCount || 0,
+        newTransactionsCount: result?.newTransactionsCount || 0
+      };
+    }
+  };
+}
+
+export const defaultJobHandlers = createJobHandlers();

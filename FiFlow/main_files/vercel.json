@@ -4,6 +4,10 @@
     {
       "path": "/api/sync",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/jobs",
+      "schedule": "*/10 * * * *"
     }
   ],
   "buildCommand": "node build-vercel.mjs",
@@ -16,6 +20,9 @@
       "maxDuration": 60
     },
     "api/sync.js": {
+      "maxDuration": 60
+    },
+    "api/jobs.js": {
       "maxDuration": 60
     },
     "api/pluggy.js": {
