@@ -11,6 +11,40 @@ import {
   applyAsaasBillingEvent,
   ensureBillingState
 } from '../asaas-billing.js';
+import { resolveEffectiveSubscription, getPlanConfig } from '../plans-entitlements.js';
+import { revokeExcessForUser } from '../openfinance-revoke.js';
+
+const PLAN_RANK = { freemium: 0, premium: 1, pro: 2 };
+
+/**
+ * Missão Malvo: se o evento de billing REBAIXOU o plano efetivo
+ * (downgrade, cancelamento, estorno, fim de período), revoga na hora os
+ * consentimentos Open Finance além do limite do novo plano — cada
+ * consentimento ativo custa R$ 4,00/mês. Grant admin ilimitado nunca é
+ * revogado. Best-effort: falha aqui não derruba o webhook (o evento já
+ * foi aplicado e a resposta ao Asaas não pode virar erro por isso).
+ */
+async function revokeExcessAfterPlanChange(userId, store, prevPlan) {
+  try {
+    const sub = resolveEffectiveSubscription(store, userId);
+    const newPlan = sub.effectivePlan || 'freemium';
+    if (sub.isUnlimited) return { skipped: true, reason: 'admin_unlimited' };
+    const dropped = (PLAN_RANK[newPlan] ?? 0) < (PLAN_RANK[prevPlan] ?? 0);
+    if (!dropped) return { skipped: true, reason: 'no_downgrade' };
+    const newLimit = getPlanConfig(newPlan).limits.maxBankConnections;
+    const result = await revokeExcessForUser({ userId, newLimit, reason: `plan_${prevPlan}_to_${newPlan}` });
+    if (result.revoked?.length) {
+      console.log(`[Asaas Webhook] Missão Malvo: ${result.revoked.length} consentimento(s) excedente(s) revogado(s) para ${userId} (${prevPlan} → ${newPlan}).`);
+    }
+    if (result.errors?.length) {
+      console.warn('[Asaas Webhook] Missão Malvo: falhas ao revogar excedentes:', JSON.stringify(result.errors).slice(0, 400));
+    }
+    return result;
+  } catch (e) {
+    console.warn('[Asaas Webhook] Revogação de excedentes falhou (webhook segue):', e?.message || e);
+    return { skipped: true, reason: 'revoke_failed' };
+  }
+}
 
 async function recordWebhookEvent(eventKey, payload) {
   // Tabela aditiva (migração 20261227_billing_asaas). Best-effort: se ainda
@@ -120,13 +154,16 @@ export default async function handler(req, res) {
     const rawStore = await getUserStore(userId, true);
     if (!rawStore) return res.status(200).json({ received: true, ignored: 'store not found' });
     const store = normalizeStoreShape(rawStore, userId);
+    const prevPlan = resolveEffectiveSubscription(store, userId).effectivePlan || 'freemium';
     const result = applyAsaasBillingEvent(store, event);
+    let revokeResult = null;
     if (result.applied) {
       await saveUserStore(userId, store);
       invalidateUserStoreCache?.(userId);
       await syncBillingTables(userId, store);
+      revokeResult = await revokeExcessAfterPlanChange(userId, store, prevPlan);
     }
-    return res.status(200).json({ received: true, applied: result.applied, reason: result.reason });
+    return res.status(200).json({ received: true, applied: result.applied, reason: result.reason, revoke: revokeResult });
   } catch (error) {
     console.error('[Asaas Webhook Error]:', error?.message || error);
     return res.status(500).json({ error: 'Erro interno ao processar webhook Asaas.' });
