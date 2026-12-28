@@ -128,6 +128,17 @@
     return formatBRLRaw(val);
   }
 
+  // Utilitários puros extraídos para fiflow-utils.js (Fase 1 do
+  // fatiamento): o build carrega o módulo antes deste arquivo. Os aliases
+  // mantêm os mesmos nomes locais; os fallbacks de uma linha só existem
+  // para o caso patológico de o módulo não carregar.
+  const formatCount = global.FiFlowUtils?.formatCount || ((val) => (Number(val) || 0).toLocaleString('pt-BR'));
+  const formatPercent = global.FiFlowUtils?.formatPercent || ((val) => `${(Number(val) || 0).toFixed(1).replace('.', ',')}%`);
+  const formatDateBR = global.FiFlowUtils?.formatDateBR || ((dateStr) => (dateStr ? String(dateStr).slice(0, 10).split('-').reverse().join('/') : '--/--/----'));
+  const escapeHtml = global.FiFlowUtils?.escapeHtml || ((str) => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
+  const extractMerchantFingerprint = global.FiFlowUtils?.extractMerchantFingerprint || (() => ({ tokens: new Set(), collapsed: '', parcela: '' }));
+  const areDuplicateDescriptions = global.FiFlowUtils?.areDuplicateDescriptions || (() => false);
+
   function maskInitialPlaceholdersIfHidden() {
     global.FiFlowPrivacy?.applyMoneyMasks?.(document.body);
     if (!isPrivacyHidden()) return;
@@ -155,9 +166,6 @@
   }
 
   // Contagem com separador de milhar pt-BR (1.712, não 1712) em todas as telas.
-  function formatCount(val) {
-    return (Number(val) || 0).toLocaleString('pt-BR');
-  }
 
   // Rótulo único efetivados x total x previstos (mesma base em toda tela).
   function lancamentosCountLabel(counts) {
@@ -173,27 +181,8 @@
       : `${formatCount(ef)} lançamentos efetivados`;
   }
 
-  function formatPercent(val) {
-    const num = Number(val) || 0;
-    return `${num.toFixed(1).replace('.', ',')}%`;
-  }
 
-  function formatDateBR(dateStr) {
-    if (!dateStr) return '--/--/----';
-    const clean = String(dateStr).slice(0, 10);
-    const parts = clean.split('-');
-    if (parts.length !== 3) return clean;
-    return `${parts[2]}/${parts[1]}/${parts[0]}`;
-  }
 
-  function escapeHtml(str) {
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
 
   const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
   const API_BASE = isFileProtocol ? 'http://127.0.0.1:8080' : '';
@@ -432,61 +421,7 @@
   }
 
   // Deduplicação Bancária Inteligente Preventiva
-  function extractMerchantFingerprint(desc) {
-    if (!desc) return { tokens: new Set(), collapsed: '', parcela: '' };
-    let s = String(desc).toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-    let parcela = '';
-    const m = s.match(/PARCELA\s*(\d+)\s*(?:DE|\/)\s*(\d+)/i);
-    if (m) parcela = `PARC_${m[1]}_${m[2]}`;
-
-    s = s.replace(/\(?PARCELA.*?\)?/gi, '');
-    s = s.replace(/[^A-Z0-9\s]/g, ' ');
-
-    const noise = new Set([
-      'SAO', 'PAULO', 'BELO', 'HORIZONTE', 'HORIZONT', 'SAN', 'FRANCISCO',
-      'APARECIDA', 'DE', 'GOIANIA', 'BRASIL', 'BRA', 'BR', 'CA', 'EUA', 'USA',
-      'LTDA', 'ME', 'EPP', 'CIA', 'S', 'A', 'COMPRA', 'CARTAO', 'DEB', 'MC',
-      'PAGTO', 'PAGAMENTO', 'ON', 'LINE', 'ELETRON', 'COBRANCA'
-    ]);
-
-    const rawTokens = s.split(/\s+/).filter((w) => w.length > 1 && !noise.has(w));
-    const collapsed = rawTokens.join('');
-    return { tokens: new Set(rawTokens), collapsed, parcela };
-  }
-
-  function areDuplicateDescriptions(desc1, desc2) {
-    if (!desc1 || !desc2) return false;
-    if (desc1.trim().toUpperCase() === desc2.trim().toUpperCase()) return true;
-
-    const f1 = extractMerchantFingerprint(desc1);
-    const f2 = extractMerchantFingerprint(desc2);
-
-    if (f1.parcela && f2.parcela && f1.parcela !== f2.parcela) return false;
-
-    if (f1.collapsed && f2.collapsed && f1.collapsed === f2.collapsed && f1.collapsed.length >= 4) {
-      return true;
-    }
-
-    if (f1.collapsed.length >= 6 && f2.collapsed.length >= 6) {
-      if (f1.collapsed.includes(f2.collapsed) || f2.collapsed.includes(f1.collapsed)) {
-        return true;
-      }
-    }
-
-    if (f1.tokens.size > 0 && f2.tokens.size > 0) {
-      let interCount = 0;
-      for (const t of f1.tokens) {
-        if (f2.tokens.has(t)) interCount++;
-      }
-      const unionSize = new Set([...f1.tokens, ...f2.tokens]).size;
-      if (interCount >= 2 || (interCount === 1 && [...f1.tokens].some((t) => f2.tokens.has(t) && t.length >= 6))) {
-        if (interCount / unionSize >= 0.4) return true;
-      }
-    }
-
-    return false;
-  }
 
   function deduplicateTransactions(transactions) {
     if (!Array.isArray(transactions) || transactions.length === 0) {
