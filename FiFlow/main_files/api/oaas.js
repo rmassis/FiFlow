@@ -13,6 +13,7 @@ import { normalizeStoreShape } from './_lib/openfinance-sync.js';
 import { persistFullUserDataToSupabase, reconcileInternalTransfersRpc } from './_lib/db-persistence.js';
 import { computeProactiveInsights, detectFinancialLeaks, cleanBankDescription } from './_lib/oaas-engine.js';
 import { reconcileInterAccountTransfers } from './_lib/categorizer.js';
+import { withObservability } from './_lib/observability.js';
 
 function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
@@ -42,7 +43,7 @@ function confirmedVaultTotal(items) {
     .reduce((s, v) => s + vaultEntryAnnualized(v), 0));
 }
 
-export default async function handler(req, res) {
+async function routeHandler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
@@ -420,3 +421,6 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'Erro interno ao processar inteligência OaaS', details: err.message });
   }
 }
+
+// Fase C (2026-12-28): log estruturado por requisição (withObservability).
+export default withObservability('oaas', routeHandler);

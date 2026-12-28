@@ -13,6 +13,12 @@
   "buildCommand": "node build-vercel.mjs",
   "outputDirectory": "public",
   "functions": {
+    "api/health.js": {
+      "maxDuration": 10,
+      "regions": [
+        "sfo1"
+      ]
+    },
     "api/ai.js": {
       "maxDuration": 60,
       "regions": [
