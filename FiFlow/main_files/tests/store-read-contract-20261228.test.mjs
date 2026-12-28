@@ -69,14 +69,18 @@ test('paginação: fatias completas, sem buracos nem repetições', () => {
 });
 
 test('servidor aplica o contrato antes do ETag/stringify', () => {
-  const applyIdx = storeSrc.indexOf('applyStoreReadContract(payload, parseStoreReadQuery(req.query || {}))');
+  const applyIdx = storeSrc.indexOf('parseStoreReadQuery(req.query || {})');
   const stringifyIdx = storeSrc.indexOf('JSON.stringify(contractedPayload)');
   assert.ok(applyIdx > -1 && stringifyIdx > applyIdx);
+  assert.match(storeSrc, /applyStoreReadContractWithSource\(payload, readQuery/);
 });
 
-test('front: cliente opt-in exposto e desligado por padrão', () => {
+test('front: cliente exposto e incremental ligado por padrão (Fase A)', () => {
   assert.match(dataSrc, /global\.FiFlowStoreRead = \{/);
   assert.match(dataSrc, /fetchSummary: \(\) => fetchStoreReadPage\(\{ view: 'summary' \}\)/);
   assert.match(dataSrc, /if \(!syncPluggy && isIncrementalReadEnabled\(\)\) \{\s*return fetchStoreIncremental\(\);\s*\}/);
-  assert.match(dataSrc, /localStorage\.getItem\('fiflow_incremental_read'\) === '1'/);
+  // Padrão Fase A com rollback documentado:
+  assert.match(dataSrc, /flag === '0'\) return false/);
+  assert.match(dataSrc, /fiflow_legacy_read/);
+  assert.match(dataSrc, /return true; \/\/ padrão Fase A/);
 });

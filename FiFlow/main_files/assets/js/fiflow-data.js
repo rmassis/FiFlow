@@ -1258,8 +1258,10 @@
       }
     }
 
-    // Leitura incremental (opt-in): desligada por padrão; o caminho legado
-    // acima/abaixo é o fallback e continua sendo o comportamento normal.
+    // Leitura incremental: PADRÃO desde a Fase A (região+contrato).
+    // Rollback imediato p/ o legado: localStorage
+    // fiflow_incremental_read='0', window.FIFLOW_INCREMENTAL_READ=false
+    // ou ?fiflow_legacy_read=1 na URL.
     if (!syncPluggy && isIncrementalReadEnabled()) {
       return fetchStoreIncremental();
     }
@@ -1332,16 +1334,27 @@
 
   // ---- Contrato incremental de leitura do store (v1) -------------------
   // O servidor aceita ?view=summary (resumo leve sem transações) e
-  // ?txLimit/?txCursor (transações paginadas). O front continua lendo a
-  // store completa por padrão (fallback legado); o modo incremental só é
-  // usado quando explicitamente ligado por window.FIFLOW_INCREMENTAL_READ
-  // ou localStorage fiflow_incremental_read=1, e remonta a MESMA store
-  // completa ao final — nenhum consumidor percebe diferença de formato.
+  // ?txLimit/?txCursor (transações paginadas no banco quando viável).
+  // Fase A: o incremental é o PADRÃO do boot — summary + primeira página
+  // liberam a tela sem baixar a store inteira; as páginas restantes
+  // carregam em segundo plano (progressivo) e remontam a MESMA store
+  // completa, com reidratação da página ao final. Rollback p/ o legado:
+  // localStorage fiflow_incremental_read='0',
+  // window.FIFLOW_INCREMENTAL_READ=false ou ?fiflow_legacy_read=1.
   const STORE_READ_PAGE_SIZE = 500;
 
   function isIncrementalReadEnabled() {
+    if (global.FIFLOW_INCREMENTAL_READ === false) return false;
+    try {
+      if (new URLSearchParams(global.location?.search || '').get('fiflow_legacy_read') === '1') return false;
+    } catch { }
+    try {
+      const flag = localStorage.getItem('fiflow_incremental_read');
+      if (flag === '0') return false;
+      if (flag === '1') return true;
+    } catch { }
     if (global.FIFLOW_INCREMENTAL_READ === true) return true;
-    try { return localStorage.getItem('fiflow_incremental_read') === '1'; } catch { return false; }
+    return true; // padrão Fase A
   }
 
   async function fetchStoreReadPage({ view = 'full', txLimit = null, txCursor = null } = {}) {
@@ -1361,37 +1374,101 @@
     return res.json();
   }
 
+  let _fullHydrationPromise = null;
+  let _bootPartialStore = null;
+
+  function isStorePartial(store) {
+    return Boolean(store && store._incrementalPartial);
+  }
+
+  // Completa a store em segundo plano a partir do cursor do boot e
+  // remonta a store completa (mesmo formato de sempre), atualizando
+  // estado, analytics, cache e a página já renderizada.
+  function startFullHydration(bootStore, firstPage) {
+    if (_fullHydrationPromise) return _fullHydrationPromise;
+    const allTransactions = Array.isArray(firstPage.transactions) ? [...firstPage.transactions] : [];
+    let cursor = firstPage._readContract?.nextCursor || null;
+    _fullHydrationPromise = (async () => {
+      try {
+        while (cursor) {
+          const page = await fetchStoreReadPage({ txLimit: STORE_READ_PAGE_SIZE, txCursor: cursor });
+          if (Array.isArray(page?.transactions)) allTransactions.push(...page.transactions);
+          cursor = page?._readContract?.nextCursor || null;
+        }
+        const store = { ...bootStore, transactions: allTransactions };
+        delete store._readContract;
+        delete store._incrementalPartial;
+        state.store = store;
+        state.analytics = computeAnalytics(store);
+        writeStoredCache(store);
+        global.PlanGuard?.syncFromStore?.(store);
+        try { applyFiltersAndRehydrate(); } catch { }
+        try { global.dispatchEvent(new CustomEvent('fiflow:store-hydrated', { detail: { transactionsTotal: allTransactions.length } })); } catch { }
+        return store;
+      } catch (err) {
+        // Falha na hidratação progressiva: a store parcial segue na
+        // tela e a próxima navegação/refresh tenta de novo (o cache
+        // completo nunca é gravado com dados parciais).
+        console.warn('[FiFlow] Hidratação progressiva falhou; mantendo página parcial.', err);
+        return state.store;
+      } finally {
+        _fullHydrationPromise = null;
+        _bootPartialStore = null;
+      }
+    })();
+    return _fullHydrationPromise;
+  }
+
+  // Quem precisa da store COMPLETA (ex.: Copiloto, exportações) chama
+  // isto e espera a hidratação progressiva terminar.
+  async function ensureFullStore() {
+    if (_fullHydrationPromise) return _fullHydrationPromise;
+    if (state.store && !isStorePartial(state.store)) return state.store;
+    if (_bootPartialStore) return state.store;
+    return state.store;
+  }
+
   async function fetchStoreIncremental() {
+    // Boot Fase A: summary (sem transações) + primeira página. A tela é
+    // liberada com esse conjunto; o restante chega progressivamente.
+    let summary = null;
+    try { summary = await fetchStoreReadPage({ view: 'summary' }); } catch { summary = null; }
     const first = await fetchStoreReadPage({ txLimit: STORE_READ_PAGE_SIZE });
     if (!first || typeof first !== 'object') return null;
     const contract = first._readContract || {};
     if (!contract.nextCursor) {
       // Store pequena ou servidor sem o contrato: já é a store completa.
-      state.store = first;
-      state.analytics = computeAnalytics(first);
-      writeStoredCache(first);
-      global.PlanGuard?.syncFromStore?.(first);
-      return first;
+      const store = summary && typeof summary === 'object'
+        ? { ...summary, ...first, transactions: Array.isArray(first.transactions) ? first.transactions : [] }
+        : first;
+      delete store._readContract;
+      state.store = store;
+      state.analytics = computeAnalytics(store);
+      writeStoredCache(store);
+      global.PlanGuard?.syncFromStore?.(store);
+      return store;
     }
-    const allTransactions = Array.isArray(first.transactions) ? [...first.transactions] : [];
-    let cursor = contract.nextCursor;
-    while (cursor) {
-      const page = await fetchStoreReadPage({ txLimit: STORE_READ_PAGE_SIZE, txCursor: cursor });
-      if (Array.isArray(page?.transactions)) allTransactions.push(...page.transactions);
-      cursor = page?._readContract?.nextCursor || null;
-    }
-    const store = { ...first, transactions: allTransactions };
-    delete store._readContract;
-    state.store = store;
-    state.analytics = computeAnalytics(store);
-    writeStoredCache(store);
-    global.PlanGuard?.syncFromStore?.(store);
-    return store;
+    const bootStore = {
+      ...(summary && typeof summary === 'object' ? summary : {}),
+      ...first,
+      transactions: Array.isArray(first.transactions) ? [...first.transactions] : [],
+      _incrementalPartial: true,
+      _readContract: contract
+    };
+    _bootPartialStore = bootStore;
+    state.store = bootStore;
+    state.analytics = computeAnalytics(bootStore);
+    global.PlanGuard?.syncFromStore?.(bootStore);
+    // Progressivo: NÃO await — o boot não baixa a store inteira.
+    startFullHydration(bootStore, first);
+    return bootStore;
   }
 
   global.FiFlowStoreRead = {
     version: 1,
     isEnabled: isIncrementalReadEnabled,
+    isPartial: () => isStorePartial(state.store),
+    ensureFullStore,
     fetchSummary: () => fetchStoreReadPage({ view: 'summary' }),
     fetchTransactionsPage: (txCursor = null, txLimit = STORE_READ_PAGE_SIZE) =>
       fetchStoreReadPage({ txLimit, txCursor }),
@@ -1399,7 +1476,18 @@
   };
 
   async function saveStoreMutation(updatedStore) {
+    // Nunca salvar a partir da store parcial do boot: espera a
+    // hidratação progressiva completar antes de qualquer escrita.
+    if (isStorePartial(updatedStore) || isStorePartial(state.store)) {
+      const full = await ensureFullStore();
+      if (full && !isStorePartial(full)) {
+        updatedStore = full;
+      } else {
+        throw new Error('Aguarde o carregamento completo dos dados antes de salvar.');
+      }
+    }
     const cleanStore = { ...updatedStore };
+    delete cleanStore._incrementalPartial;
     delete cleanStore._user;
     delete cleanStore._connections;
     delete cleanStore._systemStatus;

@@ -5,9 +5,9 @@ import { getAuthenticatedUser, getUserStore, getSystemConfig, supabaseRequest, h
 import { getItem } from './_lib/pluggy.js';
 import { normalizeStoreShape, discoverActiveItemIds, syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 import { reconcileInterAccountTransfers } from './_lib/categorizer.js';
-import { ensureExistingStoreProvisioning, ensureUserProfileAndSettings, persistFullUserDataToSupabase, reconcileStoreWithRelationalTables } from './_lib/db-persistence.js';
+import { ensureExistingStoreProvisioning, ensureUserProfileAndSettings, persistFullUserDataToSupabase, reconcileStoreWithRelationalTables, fetchRelationalTransactionsPage } from './_lib/db-persistence.js';
 import { prepareStatementImport } from './_lib/statement-importer.js';
-import { parseStoreReadQuery, applyStoreReadContract } from './_lib/store-read-contract.js';
+import { parseStoreReadQuery, applyStoreReadContract, applyStoreReadContractWithSource, resolveRelationalTxPage, encodeTxCursor } from './_lib/store-read-contract.js';
 import {
   assertNoCrossUserStoreImportConflict,
   AccountOwnershipConflictError,
@@ -641,7 +641,40 @@ export default async function handler(req, res) {
     // Contrato incremental de leitura (v1): sem parâmetros, devolve a
     // store completa legada; ?view=summary / ?txLimit / ?txCursor fatiam
     // as transações sob demanda. O ETag é do corpo já contratado.
-    const contractedPayload = applyStoreReadContract(payload, parseStoreReadQuery(req.query || {}));
+    // Fase A: com txLimit, a página é primeiro pedida à projeção
+    // relacional (LIMIT/OFFSET + count no banco); validada contra a
+    // store, ela define a página. Erro/divergência -> fatiamento legado
+    // automático (source marca qual caminho serviu a resposta).
+    const readQuery = parseStoreReadQuery(req.query || {});
+    let contractedPayload;
+    if (readQuery.view !== 'summary' && readQuery.txLimit) {
+      const relPage = await fetchRelationalTransactionsPage(user.id, {
+        limit: readQuery.txLimit,
+        offset: readQuery.txOffset
+      }).catch(() => null);
+      const resolved = resolveRelationalTxPage(payload.transactions, relPage, readQuery);
+      if (resolved.source === 'relational-db-page') {
+        contractedPayload = applyStoreReadContractWithSource(
+          { ...payload, transactions: resolved.transactions },
+          { view: 'full', txLimit: null, txOffset: 0 },
+          'relational-db-page'
+        );
+        // Totais/cursor seguem o contrato sobre a store completa:
+        contractedPayload._readContract = {
+          ...contractedPayload._readContract,
+          transactionsTotal: Array.isArray(payload.transactions) ? payload.transactions.length : 0,
+          transactionsReturned: resolved.transactions.length,
+          nextCursor: null
+        };
+        const totalTx = contractedPayload._readContract.transactionsTotal;
+        const end = readQuery.txOffset + resolved.transactions.length;
+        contractedPayload._readContract.nextCursor = end < totalTx ? encodeTxCursor(end) : null;
+      } else {
+        contractedPayload = applyStoreReadContractWithSource(payload, readQuery, 'store-jsonb-fallback');
+      }
+    } else {
+      contractedPayload = applyStoreReadContractWithSource(payload, readQuery, readQuery.view === 'summary' ? 'summary' : 'store');
+    }
 
     // ETag/304: cliente com store em cache manda If-None-Match; se nada
     // mudou, responde 304 sem transferir ~1.6MB de novo.

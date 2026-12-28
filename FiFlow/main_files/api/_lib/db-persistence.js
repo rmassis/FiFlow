@@ -953,6 +953,34 @@ async function fetchAllUserDbTransactions(userId) {
   return all;
 }
 
+/**
+ * Página de lançamentos direto da projeção relacional (Fase A):
+ * LIMIT/OFFSET e count exato NO BANCO (PostgREST), ordem determinística
+ * por data desc + chave externa. Devolve só as chaves da página e o
+ * total; quem chama valida contra a store e cai no legado se divergir.
+ * Retorna null em qualquer erro (fallback do chamador).
+ */
+export async function fetchRelationalTransactionsPage(userId, { limit = 500, offset = 0 } = {}) {
+  if (!userId) return null;
+  const safeLimit = Math.min(1000, Math.max(1, Math.trunc(Number(limit) || 500)));
+  const safeOffset = Math.max(0, Math.trunc(Number(offset) || 0));
+  try {
+    const res = await supabaseRequest(
+      `/transactions?user_id=eq.${encodeURIComponent(userId)}&select=id,pluggy_transaction_id,transaction_date&order=transaction_date.desc,pluggy_transaction_id.asc&limit=${safeLimit}&offset=${safeOffset}`,
+      { headers: { Prefer: 'count=exact' } }
+    );
+    if (!res || !res.ok) return null;
+    const rows = await res.json().catch(() => null);
+    if (!Array.isArray(rows)) return null;
+    const range = String(res.headers?.get?.('content-range') || '');
+    const total = Number(range.split('/')[1]);
+    if (!Number.isFinite(total)) return null;
+    return { rows, total };
+  } catch {
+    return null;
+  }
+}
+
 async function fetchUserDbTransactionsByExtKeys(userId, extKeys = []) {
   const keys = [...new Set((extKeys || []).filter(Boolean))];
   if (!userId || keys.length === 0) return [];

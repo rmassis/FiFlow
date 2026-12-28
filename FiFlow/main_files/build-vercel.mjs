@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.27'; // 3.27: Fase 1 do fatiamento do fiflow-data.js — utilitários puros (formatCount/formatPercent/formatDateBR/escapeHtml/fingerprint de comerciante) extraídos para fiflow-utils.js, carregado antes pelo build; aliases locais mantêm os mesmos nomes
+const ASSET_VERSION = '3.28'; // 3.28: Fase A stack — funções Vercel em sfo1 (perto do Supabase us-west-1) e contrato incremental como padrão (boot summary + 1ª página paginada no banco, hidratação progressiva, rollback fiflow_incremental_read=0)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
