@@ -1556,6 +1556,11 @@
         pluggyStatus: inst.pluggyStatus || null,
         connectionStatus: inst.connectionStatus || null,
         itemStatus,
+        missionStatus: isManual ? null : resolveMissionConnectionStatus({
+          itemStatus,
+          connectionStatus: inst.connectionStatus,
+          referenceDate
+        }),
         hasError,
         lastSyncAt: dataUpdatedAt,
         dataUpdatedAt,
@@ -3850,6 +3855,44 @@
     return { key: 'sem_dados', label: 'Status não informado', badgeClass: 'bg-bgray-100 text-bgray-700 dark:bg-darkblack-500 dark:text-bgray-50', action: null };
   }
 
+  // Missão Malvo (28/12/2026): ciclos oficiais de sincronização Open
+  // Finance — 3x ao dia, às 7h, 13h e 20h (horário de Brasília). Não há
+  // sincronização manual: o card de conexão mostra o status da missão,
+  // a última atualização e a previsão do próximo ciclo.
+  const OPEN_FINANCE_CYCLE_HOURS_BRT = [7, 13, 20];
+
+  function resolveNextOpenFinanceCycle(referenceDate) {
+    const ref = referenceDate instanceof Date ? referenceDate : new Date();
+    let brtHour = null;
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/Sao_Paulo',
+        hour: 'numeric',
+        hourCycle: 'h23'
+      }).formatToParts(ref);
+      const h = parts.find((p) => p.type === 'hour');
+      brtHour = h ? Number(h.value) % 24 : null;
+    } catch { brtHour = null; }
+    if (brtHour === null || Number.isNaN(brtHour)) brtHour = ref.getHours();
+    for (const hour of OPEN_FINANCE_CYCLE_HOURS_BRT) {
+      if (brtHour < hour) return { hour, dayLabel: 'hoje', label: `hoje às ${hour}h` };
+    }
+    return { hour: OPEN_FINANCE_CYCLE_HOURS_BRT[0], dayLabel: 'amanhã', label: `amanhã às ${OPEN_FINANCE_CYCLE_HOURS_BRT[0]}h` };
+  }
+
+  function resolveMissionConnectionStatus(opts = {}) {
+    const itemStatus = opts.itemStatus || null;
+    const conn = String(opts.connectionStatus || '').trim().toLowerCase();
+    const nextSyncLabel = resolveNextOpenFinanceCycle(opts.referenceDate).label;
+    if (conn === 'expired' || conn === 'revoked' || conn === 'error' || itemStatus?.action === 'reconnect') {
+      return { key: 'reconexao_necessaria', label: 'Reconexão necessária', nextSyncLabel };
+    }
+    if (itemStatus?.key === 'sincronizando' || conn === 'pending') {
+      return { key: 'sincronizando', label: 'Sincronizando', nextSyncLabel };
+    }
+    return { key: 'atualizado', label: 'Atualizado', nextSyncLabel };
+  }
+
   function resolveDataTrustState(opts = {}, referenceDate) {
     const {
       isOpenFinance = false,
@@ -4887,6 +4930,8 @@
     selectCategorySourceStats,
     resolveDataTrustState,
     resolvePluggyItemStatus,
+    resolveNextOpenFinanceCycle,
+    resolveMissionConnectionStatus,
     DASHBOARD_CARDS,
     normalizeDashboardCards,
     resolveDashboardCards,
