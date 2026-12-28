@@ -6,8 +6,10 @@ import { isCronAuthorized, sanitizeStoreForClient } from './_lib/security-gate0.
 import { syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 import { purgeExpiredStandbyConnections } from './_lib/standby-purge.js';
 import { defaultJobQueue, buildSyncCronEnqueuePlan } from './_lib/background-jobs.js';
+import { withObservability } from './_lib/observability.js';
+import { applyRateLimit } from './_lib/rate-limit.js';
 
-export default async function handler(req, res) {
+async function syncHandler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-FiFlow-Signed-Out');
@@ -100,3 +102,16 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: error.message });
   }
 }
+
+// Fase C (2026-12-28): log estruturado por requisição + rate limit do
+// sync disparado por usuário (preset `sync`). O cron da Vercel (com
+// CRON_SECRET válido) NÃO é limitado — é tráfego interno programado.
+async function syncWithRateLimit(req, res) {
+  if (req.method !== 'OPTIONS' && !isCronAuthorized(req)) {
+    const allowed = await applyRateLimit(req, res, { bucket: 'sync' });
+    if (!allowed) return;
+  }
+  return syncHandler(req, res);
+}
+
+export default withObservability('sync', syncWithRateLimit);

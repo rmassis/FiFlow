@@ -26,6 +26,8 @@
 // resposta degradada e ainda permite provedor (25s) + fallback nativo.
 
 import { getSubroute } from './_lib/subroute.js';
+import { withObservability } from './_lib/observability.js';
+import { applyRateLimit } from './_lib/rate-limit.js';
 
 const DEFAULT_ROUTE_DEADLINE_MS = 50000;
 
@@ -218,6 +220,15 @@ export async function dispatchAiRoute(req, res, importers = defaultImporters) {
   }
 }
 
-export default async function handler(req, res) {
+// Fase C (2026-12-28): log estruturado por requisição + rate limit do
+// Copiloto/IA (preset `ai`: 30 req/min por usuário/IP). O rate limit roda
+// na borda, antes do dispatch — dispatchAiRoute segue intacto e testável.
+async function aiHandler(req, res) {
+  if (req.method !== 'OPTIONS') {
+    const allowed = await applyRateLimit(req, res, { bucket: 'ai' });
+    if (!allowed) return;
+  }
   return dispatchAiRoute(req, res);
 }
+
+export default withObservability('ai', aiHandler);
