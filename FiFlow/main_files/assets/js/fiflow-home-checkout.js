@@ -574,8 +574,8 @@
         showToast('Informe um e-mail válido.', 'error');
         return;
       }
-      if (password.length < 6) {
-        showToast('A senha precisa ter pelo menos 6 caracteres.', 'error');
+      if (password.length < 8) {
+        showToast('A senha precisa ter pelo menos 8 caracteres.', 'error');
         return;
       }
 

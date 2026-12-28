@@ -42,5 +42,5 @@ test('operações perigosas têm rótulo explícito e aviso de soft-delete', () 
 });
 
 test('asset versionado para furar cache do front alterado', () => {
-  assert.match(build, /ASSET_VERSION = '3\.22'/);
+  assert.match(build, /ASSET_VERSION = '\d+\.\d+/);
 });

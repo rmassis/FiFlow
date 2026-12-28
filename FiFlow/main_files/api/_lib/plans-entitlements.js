@@ -85,6 +85,8 @@ export async function hydrateStoreEntitlementsFromDb(store = {}, user = null) {
   // store em vez de rebaixar o usuário para Freemium por erro transitório.
   let activeGrant = store._dbActiveGrant || null;
   let dbSub = store._dbSubscription || null;
+  let grantRes = null;
+  let subRes = null;
 
   try {
     const filterParts = [`user_id.eq.${userId}`];
@@ -94,7 +96,7 @@ export async function hydrateStoreEntitlementsFromDb(store = {}, user = null) {
     const grantPath = `/plan_access_grants?or=(${encodeURIComponent(filterParts.join(','))})&revoked_at=is.null&select=id,user_id,user_email,granted_plan,grant_type,starts_at,expires_at,reason`;
     const subPath = `/user_subscriptions?user_id=eq.${encodeURIComponent(userId)}&select=user_id,plan,billing_cycle,status,source,current_period_start,current_period_end,trial_ends_at,auto_revert_to_freemium,updated_at`;
 
-    const [grantRes, subRes] = await Promise.all([
+    [grantRes, subRes] = await Promise.all([
       supabaseRequest(grantPath).catch(() => null),
       supabaseRequest(subPath).catch(() => null)
     ]);
@@ -122,7 +124,11 @@ export async function hydrateStoreEntitlementsFromDb(store = {}, user = null) {
     }
   } catch { }
 
-  entitlementsCache.set(cacheKey, { ts: nowMs, activeGrant, dbSub });
+  // Falha total das leituras relacionais NÃO pode ser cacheada: congelaria
+  // null/null por 30s e um usuário pago cairia em Freemium nesse intervalo.
+  if ((grantRes && grantRes.ok) || (subRes && subRes.ok)) {
+    entitlementsCache.set(cacheKey, { ts: nowMs, activeGrant, dbSub });
+  }
   setNonEnumerableProp(store, '_dbActiveGrant', activeGrant);
   setNonEnumerableProp(store, '_dbSubscription', dbSub);
   setNonEnumerableProp(store, '_entitlementsHydrated', true);
@@ -224,6 +230,16 @@ const FEATURE_REQUIREMENTS = Object.freeze({
 
 export function getPeriodYM(now = new Date()) {
   const dt = now instanceof Date ? now : new Date(now);
+  // Mês de uso (cotas) no fuso do usuário — toISOString (UTC) virava o mês
+  // às 21h do último dia em America/Sao_Paulo.
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit'
+    }).formatToParts(dt);
+    const y = parts.find((x) => x.type === 'year')?.value;
+    const m = parts.find((x) => x.type === 'month')?.value;
+    if (y && m) return `${y}-${m}`;
+  } catch { }
   return dt.toISOString().slice(0, 7);
 }
 
@@ -319,9 +335,14 @@ export function resolveEffectiveSubscription(store = {}, userId = null, now = ne
   const isPaidPlan = normalizedPlan === 'premium' || normalizedPlan === 'pro';
 
   if (isPaidPlan) {
-    const isCanceledOrExpired = status === 'expired' || status === 'canceled' || status === 'past_due';
     const endMs = sub.currentPeriodEnd ? Date.parse(sub.currentPeriodEnd) : NaN;
     const isPastEnd = Number.isFinite(endMs) && nowDate.getTime() > endMs;
+    // past_due mantém o acesso até o fim do período já pago (regra do
+    // webhook Asaas); cancelamento com cancelAtPeriodEnd idem. 'expired' e
+    // cancelamento imediato revertem na hora.
+    const isCanceledOrExpired = status === 'expired'
+      || (status === 'canceled' && !sub.cancelAtPeriodEnd)
+      || (status === 'past_due' && isPastEnd);
 
     if (isCanceledOrExpired || isPastEnd) {
       const reverted = {

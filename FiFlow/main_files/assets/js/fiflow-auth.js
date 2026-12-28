@@ -405,8 +405,8 @@
         emailEl?.focus();
         return;
       }
-      if (password.length < 6) {
-        setBanner('authStatusBox', 'Crie uma senha com pelo menos 6 caracteres.', 'error');
+      if (password.length < 8) {
+        setBanner('authStatusBox', 'Crie uma senha com pelo menos 8 caracteres.', 'error');
         pwdEl?.focus();
         return;
       }
@@ -435,7 +435,8 @@
             fullName,
             email,
             password,
-            referralCode: referralCode || undefined
+            referralCode: referralCode || undefined,
+            termsAccepted: Boolean(termsEl?.checked)
           })
         });
         const data = await res.json().catch(() => ({}));

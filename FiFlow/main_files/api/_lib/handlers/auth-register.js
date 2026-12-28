@@ -112,8 +112,8 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: 'Informe seu nome (mínimo de 2 caracteres).' });
     }
 
-    if (rawPassword.length < 6) {
-      return res.status(400).json({ error: 'A senha deve ter no mínimo 6 caracteres.' });
+    if (rawPassword.length < 8) {
+      return res.status(400).json({ error: 'A senha deve ter no mínimo 8 caracteres.' });
     }
 
     const createRes = await supabaseAdminAuthRequest('/admin/users', {
@@ -157,6 +157,7 @@ export default async function handler(req, res) {
     const createdUser = await createRes.json();
     const now = new Date().toISOString();
 
+    const nameParts = cleanName.split(' ');
     const initialStore = normalizeStoreShape(
       {
         accounts: [],
@@ -164,6 +165,17 @@ export default async function handler(req, res) {
         budgets: {},
         savingsGoals: [],
         userRules: [],
+        // Perfil já nasce com nome/e-mail do cadastro (antes nascia vazio:
+        // 0% completo e Configurações em branco no primeiro acesso).
+        userProfile: {
+          fname: nameParts[0] || '',
+          lname: nameParts.slice(1).join(' '),
+          email: cleanEmail
+        },
+        // Evidência do aceite exibido no formulário de cadastro.
+        termsAcceptance: req.body?.termsAccepted
+          ? { version: '1.0', acceptedAt: now }
+          : { version: '1.0', acceptedAt: null },
         meta: {
           source: 'FiFlow Cloud',
           createdAt: now,
@@ -174,13 +186,22 @@ export default async function handler(req, res) {
       createdUser.id
     );
 
-    const [, session] = await Promise.all([
-      persistFullUserDataToSupabase(createdUser, initialStore),
+    // Falha de persistência da store NÃO derruba o cadastro: a conta Auth
+    // já existe e o primeiro GET logado provisiona a store. Antes, um erro
+    // aqui respondia 500 e a nova tentativa virava 409 EMAIL_EXISTS.
+    let storeProvisioned = true;
+    const [persistResult, session] = await Promise.all([
+      persistFullUserDataToSupabase(createdUser, initialStore).catch((err) => {
+        console.error('[Auth Register] persistência inicial falhou (segue p/ provisionamento no 1º GET):', err?.message || err);
+        return { ok: false };
+      }),
       mintPasswordSession(cleanEmail, rawPassword)
     ]);
+    if (!persistResult || persistResult.ok === false) storeProvisioned = false;
 
     return res.status(201).json({
       success: true,
+      storeProvisioned,
       user: {
         id: createdUser.id,
         email: createdUser.email,

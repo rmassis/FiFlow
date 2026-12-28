@@ -467,7 +467,7 @@
       if (!merchantKey || merchantKey.length < 3 || seenIncreaseMerchants.has(merchantKey)) continue;
 
       const prev = prevByMerchant.get(merchantKey);
-      if (prev && !prev.grupoParcelaId) {
+      if (prev && !prev.grupoParcelaId && (Number(prev.valor) || 0) > 0) {
         const vCurr = Number(curr.valor) || 0;
         const vPrev = Number(prev.valor) || 0;
 

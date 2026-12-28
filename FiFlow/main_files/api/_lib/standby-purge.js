@@ -113,8 +113,21 @@ export async function purgeExpiredStandbyConnections(nowIso = new Date().toISOSt
   if (typeof opts.listConnectionsFn === 'function') {
     rows = await opts.listConnectionsFn();
   } else {
-    const res = await supabaseRequest('/bank_connections?select=id,user_id,item_id,metadata&limit=1000');
-    rows = res.ok ? await res.json() : [];
+    // Filtro no servidor (só conexões em standby) + paginação: a versão
+    // anterior lia 1000 linhas arbitrárias e filtrava em memória — acima
+    // disso, vencidos fora da página nunca seriam purgados.
+    rows = [];
+    const nowEncoded = encodeURIComponent(nowIso);
+    for (let offset = 0; ; offset += 1000) {
+      const res = await supabaseRequest(
+        `/bank_connections?select=id,user_id,item_id,metadata&metadata->>standby=eq.true&metadata->>purgeAfter=lte.${nowEncoded}&order=id.asc&limit=1000&offset=${offset}`
+      );
+      if (!res.ok) break;
+      const page = await res.json().catch(() => []);
+      if (!Array.isArray(page) || page.length === 0) break;
+      rows.push(...page);
+      if (page.length < 1000) break;
+    }
   }
   const expired = selectExpiredStandbyConnections(rows || [], nowIso);
   if (opts.dryRun) return { dryRun: true, expiredCount: expired.length, wouldPurge: expired, results: [] };

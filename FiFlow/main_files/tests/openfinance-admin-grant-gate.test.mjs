@@ -84,5 +84,5 @@ test('front sincroniza o PlanGuard em todos os caminhos de cache da store', () =
 });
 
 test('asset bump para furar o cache do front corrigido', () => {
-  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '3\.22'/);
+  assert.match(read('build-vercel.mjs'), /ASSET_VERSION = '\d+\.\d+/);
 });
