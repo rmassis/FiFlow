@@ -21,6 +21,7 @@ import { supabaseRequest } from './supabase.js';
 
 export const JOB_TYPES = Object.freeze({
   SYNC_USER: 'sync_user',
+  SYNC_CONNECTION: 'sync_connection',
   PURGE_STANDBY: 'purge_standby',
   WEBHOOK_REPROCESS: 'webhook_reprocess',
   IMPORT_REPROCESS: 'import_reprocess'
@@ -104,6 +105,43 @@ export function buildSyncCronEnqueuePlan(userIds, bucket) {
       payload: { triggerPluggyRefresh: true, bucket: String(bucket) },
       idempotencyKey: `sync_user:${userId}:${bucket}`,
       priority: 0
+    });
+  }
+  return plan;
+}
+
+/**
+ * Plano puro do ciclo Open Finance (Missão Malvo): 1 job por CONEXÃO
+ * ativa (isolamento por banco — a falha de um não bloqueia os outros),
+ * agendado para hora do ciclo + sync_slot minutos (lotes de ~10 min via
+ * run_after; o worker /api/jobs reivindica o que venceu). maxAttempts=3
+ * (1 tentativa + 2 retries, regra do circuit breaker). Conexões além do
+ * limite do plano do usuário NÃO entram (excesso é sinalizado pelo
+ * chamador, nunca sincronizado em silêncio).
+ */
+export function buildOpenFinanceCyclePlan(connections, { cycleLabel, bucket, runAfterFor }) {
+  const plan = [];
+  const seen = new Set();
+  for (const conn of connections || []) {
+    if (!conn?.user_id || !conn?.provider_connection_id) continue;
+    const key = `${conn.provider}:${conn.provider_connection_id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    plan.push({
+      type: JOB_TYPES.SYNC_CONNECTION,
+      userId: conn.user_id,
+      payload: {
+        connectionId: conn.id || null,
+        provider: conn.provider || 'malvo',
+        itemId: conn.provider_connection_id,
+        cycleLabel,
+        syncSlot: conn.sync_slot ?? 0,
+        bucket: String(bucket)
+      },
+      idempotencyKey: `sync_connection:${conn.provider}:${conn.provider_connection_id}:${bucket}`,
+      priority: 0,
+      maxAttempts: 3,
+      runAfter: typeof runAfterFor === 'function' ? runAfterFor(conn) : null
     });
   }
   return plan;
