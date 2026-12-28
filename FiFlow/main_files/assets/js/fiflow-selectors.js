@@ -140,6 +140,9 @@
   function isTransferTransaction(tx, isYield) {
     if (isYield) return false;
     if (!tx) return false;
+    // Decisão explícita do motor: transferência p/ si mesmo sem
+    // contraparte em conta conectada conta pelo sinal (não é neutra).
+    if (tx.selfTransferUnpaired) return false;
     if (tx.isTransfer || tx.transferenciaParId || tx.transferPairId || tx.relatedAccountId) return true;
     if (tx.isInvestment || tx.excludedFromAnalytics || tx.isReconciled) return true;
     const tipo = foldSearchText(tx.tipo || tx.type);

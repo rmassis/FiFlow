@@ -90,6 +90,7 @@
   const state = {
     loaded: false,
     loading: false,
+    userId: null,
     subscription: {
       plan: 'freemium',
       billingCycle: 'monthly',
@@ -220,9 +221,33 @@
     };
   }
 
+  // Entitlements são POR USUÁRIO: ao trocar de conta no mesmo navegador,
+  // o estado volta ao padrão antes de aplicar o plano do novo usuário —
+  // nunca exibe o plano (nem o Freemium provisório) da conta anterior
+  // como se fosse do usuário atual.
+  function bindUser(userId) {
+    if (!userId) return;
+    const uid = String(userId);
+    if (state.userId && state.userId !== uid) {
+      state.loaded = false;
+      state.subscription = { plan: 'freemium', billingCycle: 'monthly', status: 'active', source: 'default' };
+      state.usage = { monthKey: '', ofxImportedCount: 0, aiManagedRequestsCount: 0, aiByokRequestsCount: 0 };
+      state.allowances = {};
+      state.activeOpenFinanceConnections = 0;
+      state.billing = { provider: 'asaas', status: 'none', plan: null, cycle: null, cancelAtPeriodEnd: false };
+    }
+    state.userId = uid;
+  }
+
   function syncFromStore(storePayload) {
+    bindUser(storePayload?._user?.id || null);
     const ent = storePayload?._entitlements;
-    if (!ent || typeof ent !== 'object') return getSnapshot();
+    if (!ent || typeof ent !== 'object') {
+      // Store sem entitlements (ex.: payload enxuto): busca do servidor
+      // em vez de permanecer no padrão Freemium para um usuário Pro.
+      if (state.userId && !state.loaded) refreshEntitlements(true).catch(() => null);
+      return getSnapshot();
+    }
     state.loaded = true;
     if (ent.subscription) state.subscription = { ...ent.subscription };
     if (ent.usage) state.usage = { ...ent.usage };
@@ -239,6 +264,20 @@
 
   async function refreshEntitlements(force) {
     if (state.loading && !force) return getSnapshot();
+    // Amarra ao dono do token atual: se a conta trocou, reseta antes de
+    // buscar — a resposta é sempre do usuário do token, nunca da sessão
+    // anterior que estava em memória.
+    try {
+      const token = window.FiFlowAuth?.getAccessToken?.()
+        || window.FiFlowSupabaseAuth?.getToken?.()
+        || localStorage.getItem('fiflow_access_token')
+        || localStorage.getItem('fiflow_supabase_access_token') || '';
+      const parts = String(token).split('.');
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload?.sub) bindUser(payload.sub);
+      }
+    } catch (_) {}
     state.loading = true;
     try {
       const resp = await fetch('/api/plans', {

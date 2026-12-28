@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.21'; // 3.21: conta nova — regras globais desde a 1ª importação, passe de categorização no início do sync, fallback do banco corrigido e estado vazio honesto em Categorias
+const ASSET_VERSION = '3.22'; // 3.22: cache/conversa/plano amarrados ao user_id (sem vazamento entre contas), badge de plano só com entitlements carregados e transferência p/ si mesmo sem contraparte conta pelo sinal
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->

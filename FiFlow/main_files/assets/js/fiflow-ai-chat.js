@@ -28,15 +28,49 @@
   // apagar a anterior nem perder preferências. Modo efêmero não grava.
   let conversationId = null;
   let contextMode = 'persistent';
+  // Conversa do Copiloto é POR USUÁRIO: o id guardado carrega o dono e só
+  // é retomado se a sessão atual for do mesmo user_id. Sem isso, a troca
+  // de login no mesmo navegador retomava a conversa (e o contexto) da
+  // conta anterior.
+  function currentCopilotUserId() {
+    try {
+      const u = JSON.parse(localStorage.getItem('fiflow_auth_user') || 'null');
+      if (u?.id) return String(u.id);
+    } catch { }
+    try {
+      const token = global.FiFlowSupabaseAuth?.getToken?.() || localStorage.getItem('fiflow_access_token') || '';
+      const parts = String(token).split('.');
+      if (parts.length === 3) {
+        const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
+        if (payload?.sub) return String(payload.sub);
+      }
+    } catch { }
+    return null;
+  }
   try {
-    conversationId = sessionStorage.getItem('fiflow_copilot_conversation_id') || null;
+    const rawConv = sessionStorage.getItem('fiflow_copilot_conversation_id') || null;
+    if (rawConv) {
+      try {
+        const parsedConv = JSON.parse(rawConv);
+        const me = currentCopilotUserId();
+        if (parsedConv && parsedConv.id && me && String(parsedConv.userId || '') === me) {
+          conversationId = String(parsedConv.id);
+        } else {
+          sessionStorage.removeItem('fiflow_copilot_conversation_id');
+        }
+      } catch {
+        // Formato antigo (id puro, sem dono): não é seguro retomar.
+        sessionStorage.removeItem('fiflow_copilot_conversation_id');
+      }
+    }
     contextMode = localStorage.getItem('fiflow_copilot_context_mode') === 'ephemeral' ? 'ephemeral' : 'persistent';
   } catch { }
   function setConversationId(id) {
     conversationId = id || null;
     try {
-      if (conversationId) sessionStorage.setItem('fiflow_copilot_conversation_id', conversationId);
-      else sessionStorage.removeItem('fiflow_copilot_conversation_id');
+      if (conversationId) {
+        sessionStorage.setItem('fiflow_copilot_conversation_id', JSON.stringify({ id: conversationId, userId: currentCopilotUserId() }));
+      } else sessionStorage.removeItem('fiflow_copilot_conversation_id');
     } catch { }
   }
   function setContextMode(mode) {
@@ -232,8 +266,15 @@
         || sessionStorage.getItem('fiflow_v2_store_cache_v5') || 'null'
       );
       const store = cache?.store || cache;
-      const fromStore = cleanFirstName(store?.userProfile?.fname || store?._user?.fullName);
-      if (fromStore) return fromStore;
+      // Só usa o cache se ele for DESTA conta: nome de outra pessoa aqui
+      // foi o vazamento visto na troca de login (saudação com nome/dados
+      // do usuário anterior).
+      const ownerId = cache?.userId || store?._user?.id || null;
+      const me = currentCopilotUserId();
+      if (store && me && ownerId && String(ownerId) === me) {
+        const fromStore = cleanFirstName(store?.userProfile?.fname || store?._user?.fullName);
+        if (fromStore) return fromStore;
+      }
     } catch { }
     try {
       const headerName = document.querySelector('header h3[data-fiflow-header-name="true"]')?.textContent;
