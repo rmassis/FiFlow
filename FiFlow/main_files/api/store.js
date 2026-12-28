@@ -7,6 +7,7 @@ import { normalizeStoreShape, discoverActiveItemIds, syncPluggyItemsForUser } fr
 import { reconcileInterAccountTransfers } from './_lib/categorizer.js';
 import { ensureExistingStoreProvisioning, ensureUserProfileAndSettings, persistFullUserDataToSupabase, reconcileStoreWithRelationalTables } from './_lib/db-persistence.js';
 import { prepareStatementImport } from './_lib/statement-importer.js';
+import { parseStoreReadQuery, applyStoreReadContract } from './_lib/store-read-contract.js';
 import {
   assertNoCrossUserStoreImportConflict,
   AccountOwnershipConflictError,
@@ -637,9 +638,14 @@ export default async function handler(req, res) {
       }
     };
 
+    // Contrato incremental de leitura (v1): sem parâmetros, devolve a
+    // store completa legada; ?view=summary / ?txLimit / ?txCursor fatiam
+    // as transações sob demanda. O ETag é do corpo já contratado.
+    const contractedPayload = applyStoreReadContract(payload, parseStoreReadQuery(req.query || {}));
+
     // ETag/304: cliente com store em cache manda If-None-Match; se nada
     // mudou, responde 304 sem transferir ~1.6MB de novo.
-    const body = JSON.stringify(payload);
+    const body = JSON.stringify(contractedPayload);
     const etag = `W/"${hashStoreData(body)}"`;
     res.setHeader('ETag', etag);
     res.setHeader('Cache-Control', 'private, no-cache');

@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.25'; // 3.25: reparo de provisionamento no GET/login para contas existentes (perfil em branco, taxonomia relacional e origin/priority das regras sem depender de POST futuro) + backfill das contas já criadas
+const ASSET_VERSION = '3.26'; // 3.26: contrato incremental de leitura do store v1 (resumo leve + transações paginadas sob demanda, ETag por visão, fallback legado) e cliente FiFlowStoreRead opt-in no front
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
