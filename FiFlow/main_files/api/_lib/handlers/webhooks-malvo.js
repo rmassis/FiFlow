@@ -100,7 +100,7 @@ export default async function handler(req, res) {
         // cobre o período.
         console.warn('[Malvo Webhook] Fila indisponível:', queueError?.message || queueError);
       }
-    } else if (connectionId && (event === 'item.error' || parsed.mappedStatus?.connectionStatus === 'error')) {
+    } else if (connectionId && (event === 'item/error' || parsed.mappedStatus?.connectionStatus === 'error')) {
       await supabaseRequest(`/bank_connections?id=eq.${connectionId}&user_id=eq.${encodeURIComponent(userId)}`, {
         method: 'PATCH',
         body: JSON.stringify({
@@ -110,7 +110,7 @@ export default async function handler(req, res) {
           updated_at: now
         })
       });
-    } else if (connectionId && (event === 'item.disconnected' || parsed.mappedStatus?.connectionStatus === 'disconnected')) {
+    } else if (connectionId && (event === 'item/deleted' || parsed.mappedStatus?.connectionStatus === 'disconnected')) {
       await supabaseRequest(`/bank_connections?id=eq.${connectionId}&user_id=eq.${encodeURIComponent(userId)}`, {
         method: 'PATCH',
         body: JSON.stringify({

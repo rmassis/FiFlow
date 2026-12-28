@@ -50,9 +50,12 @@ painel da Vercel pelo Rodrigo.
 2. **Rodrigo**: no console Malvo → aplicação Sandbox → **Webhooks**,
    cadastrar a URL:
    `https://app.fiflow.com.br/api/webhooks/malvo`
-   e assinar os eventos `item.ready`, `item.error`, `item.completed`,
-   `sync.completed`, `sync.failed`, `transactions.updated`,
-   `transactions.created`, `account.updated`, `item.disconnected`.
+   e assinar os eventos com os nomes oficiais do SDK (com barra):
+   `item/created`, `item/updated`, `item/error`, `item/deleted`,
+   `item/waiting_user_input`, `item/login_succeeded`,
+   `transactions/created`, `transactions/updated`,
+   `transactions/deleted`, `connector/status_updated` — ou a opção
+   "all" (todos os eventos), que foi a cadastrada no Sandbox.
    O segredo HMAC exibido nessa tela é o valor de `MALVO_WEBHOOK_SECRET`.
 3. Teste (fluxo do Rodrigo, logado no app): abrir **Conexões Bancárias
    & Open Finance** → botão **Testar Malvo (Sandbox)** (só aparece com a
@@ -60,7 +63,8 @@ painel da Vercel pelo Rodrigo.
    um banco Sandbox (ex.: Itaú Sandbox/Nubank Sandbox) → ao voltar, o app
    chama `POST /api/malvo/sync` sozinho, mostra o status por item e
    recarrega com contas/lançamentos da Malvo nas telas.
-4. Conferir: no console Malvo o item muda para `READY`; a conexão
+4. Conferir: no console Malvo o item muda para `UPDATED` (status do
+   SDK); a conexão
    aparece em Minhas Instituições Conectadas (selo/status por item); o
    webhook chega (log `[Malvo Webhook]` na Vercel) e o job
    `webhook_reprocess` com `provider: 'malvo'` em `background_jobs`

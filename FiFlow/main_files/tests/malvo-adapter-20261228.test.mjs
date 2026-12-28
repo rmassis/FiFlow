@@ -79,7 +79,7 @@ test('auth: cache expira perto do TTL e renova', async () => {
   assert.equal(calls.length, 2);
 });
 
-test('connect token: POST /connect_token com clientUserId e webhookUrl (formato do SDK oficial)', async () => {
+test('connect token: POST /connect_token com options aninhadas (formato do SDK oficial)', async () => {
   const { fetchFn, calls } = mockFetch({
     'POST /auth': AUTH_OK,
     'POST /connect_token': res({ json: { accessToken: 'ct-123' } })
@@ -88,9 +88,12 @@ test('connect token: POST /connect_token com clientUserId e webhookUrl (formato 
   const token = await client.createConnectToken('user-42', {});
   assert.equal(token, 'ct-123');
   const call = calls.find((c) => c.key === 'POST /connect_token');
-  assert.equal(call.body.clientUserId, 'user-42');
-  assert.equal(call.body.webhookUrl, 'https://app.fiflow.com.br/api/webhooks/malvo');
-  assert.equal(call.init.headers.Authorization, 'Bearer key-1');
+  assert.equal(call.body.options.clientUserId, 'user-42');
+  assert.equal(call.body.options.webhookUrl, 'https://app.fiflow.com.br/api/webhooks/malvo');
+  assert.equal(call.body.itemId, undefined);
+  // SDK oficial: apiKey vai em X-API-KEY, nunca em Authorization: Bearer.
+  assert.equal(call.init.headers['X-API-KEY'], 'key-1');
+  assert.equal(call.init.headers.Authorization, undefined);
 });
 
 test('connect token: modo update leva itemId', async () => {
@@ -104,21 +107,55 @@ test('connect token: modo update leva itemId', async () => {
   assert.equal(call.body.itemId, 'item-9');
 });
 
-test('GET item/contas/transações/investimentos usam /items/{id}/... e desempacotam listas', async () => {
+test('GET item/contas/transações/investimentos seguem o SDK: /accounts, /v2/transactions por conta, /investments', async () => {
   const { fetchFn, calls } = mockFetch({
     'POST /auth': AUTH_OK,
-    'GET /items/item-1': res({ json: { id: 'item-1', status: 'READY' } }),
-    'GET /items/item-1/accounts': res({ json: { results: [{ id: 'a1' }] } }),
-    'GET /items/item-1/transactions': res({ json: [{ id: 't1' }] }),
-    'GET /items/item-1/investments': res({ json: { data: [{ id: 'i1' }] } })
+    'GET /items/item-1': res({ json: { id: 'item-1', status: 'UPDATED' } }),
+    // Contas: envelope paginado do SDK em /accounts?itemId=
+    'GET /accounts': res({ json: { results: [{ id: 'a1' }], total: 1, page: 1, totalPages: 1 } }),
+    // Transações: cursor por conta em /v2/transactions?accountId=
+    'GET /v2/transactions': res({ json: { results: [{ id: 't1', accountId: 'a1' }], next: null } }),
+    'GET /investments': res({ json: { results: [{ id: 'i1' }], total: 1, page: 1, totalPages: 1 } })
   });
   const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
   const item = await client.getItem('item-1');
   assert.equal(item.mappedStatus.connectionStatus, 'connected');
   assert.deepEqual(await client.getAccounts('item-1'), [{ id: 'a1' }]);
-  assert.deepEqual(await client.getTransactions('item-1'), [{ id: 't1' }]);
+  assert.deepEqual(await client.getTransactions('item-1'), [{ id: 't1', accountId: 'a1' }]);
   assert.deepEqual(await client.getInvestments('item-1'), [{ id: 'i1' }]);
+  const accCall = calls.find((c) => c.key === 'GET /accounts');
+  assert.equal(new URL(accCall.url).searchParams.get('itemId'), 'item-1');
+  const txCall = calls.find((c) => c.key === 'GET /v2/transactions');
+  assert.equal(new URL(txCall.url).searchParams.get('accountId'), 'a1');
   assert.equal(calls.filter((c) => c.key === 'POST /auth').length, 1); // apiKey em cache
+});
+
+test('transações: cursor do /v2/transactions é caminhado até o fim (next com after)', async () => {
+  const { fetchFn, calls } = mockFetch({
+    'POST /auth': AUTH_OK,
+    'GET /accounts': res({ json: { results: [{ id: 'a1' }], total: 1, page: 1, totalPages: 1 } }),
+    'GET /v2/transactions': (n) => (n === 1
+      ? res({ json: { results: [{ id: 't1', accountId: 'a1' }], next: '?accountId=a1&after=cur-2' } })
+      : res({ json: { results: [{ id: 't2', accountId: 'a1' }], next: null } }))
+  });
+  const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
+  const txs = await client.getTransactions('item-1');
+  assert.deepEqual(txs.map((t) => t.id), ['t1', 't2']);
+  const txCalls = calls.filter((c) => c.key === 'GET /v2/transactions');
+  assert.equal(txCalls.length, 2);
+  assert.equal(new URL(txCalls[1].url).searchParams.get('after'), 'cur-2');
+});
+
+test('investimentos: paginação por page/totalPages é caminhada', async () => {
+  const { fetchFn } = mockFetch({
+    'POST /auth': AUTH_OK,
+    'GET /investments': (n) => res({
+      json: { results: [{ id: `i${n}` }], total: 2, page: n, totalPages: 2 }
+    })
+  });
+  const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
+  const invs = await client.getInvestments('item-1');
+  assert.deepEqual(invs.map((i) => i.id), ['i1', 'i2']);
 });
 
 test('DELETE item: sucesso e 404 tolerado', async () => {
@@ -134,7 +171,7 @@ test('DELETE item: sucesso e 404 tolerado', async () => {
 test('401: renova a apiKey UMA vez e repete; segundo 401 vira erro', async () => {
   const { fetchFn, calls } = mockFetch({
     'POST /auth': (n) => res({ json: { apiKey: `key-${n}`, expiresIn: 7200 } }),
-    'GET /items/item-1': (n) => (n === 1 ? res({ status: 401, json: {} }) : res({ json: { id: 'item-1', status: 'SYNCING' } }))
+    'GET /items/item-1': (n) => (n === 1 ? res({ status: 401, json: {} }) : res({ json: { id: 'item-1', status: 'UPDATING' } }))
   });
   const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
   const item = await client.getItem('item-1');
@@ -142,7 +179,7 @@ test('401: renova a apiKey UMA vez e repete; segundo 401 vira erro', async () =>
   assert.equal(calls.filter((c) => c.key === 'POST /auth').length, 2);
   const gets = calls.filter((c) => c.key === 'GET /items/item-1');
   assert.equal(gets.length, 2);
-  assert.equal(gets[1].init.headers.Authorization, 'Bearer key-2');
+  assert.equal(gets[1].init.headers['X-API-KEY'], 'key-2');
 
   const always401 = mockFetch({
     'POST /auth': AUTH_OK,
@@ -160,11 +197,11 @@ test('429: respeita Retry-After e repete; 429 persistente vira erro 429', async 
     'POST /auth': AUTH_OK,
     'GET /items/item-1': (n) => (n === 1
       ? res({ status: 429, json: {}, headers: { 'Retry-After': '2' } })
-      : res({ json: { id: 'item-1', status: 'READY' } }))
+      : res({ json: { id: 'item-1', status: 'UPDATED' } }))
   });
   const client = createMalvoClient({ fetchFn, env: ENV, sleep });
   const item = await client.getItem('item-1');
-  assert.equal(item.status, 'READY');
+  assert.equal(item.status, 'UPDATED');
   assert.deepEqual(waits, [2000]);
 
   const always429 = mockFetch({
@@ -175,16 +212,22 @@ test('429: respeita Retry-After e repete; 429 persistente vira erro 429', async 
   await assert.rejects(() => c2.getItem('item-1'), (err) => err instanceof MalvoApiError && err.status === 429);
 });
 
-test('mapeamento de status Malvo -> status interno', () => {
-  assert.equal(mapMalvoItemStatus('CREATED').connectionStatus, 'pending');
-  assert.equal(mapMalvoItemStatus('CONNECTING').connectionStatus, 'pending');
-  assert.equal(mapMalvoItemStatus('SYNCING').connectionStatus, 'pending');
+test('mapeamento de status Malvo -> status interno (literais do SDK oficial)', () => {
+  // ItemStatus do SDK @malvo/server
+  assert.equal(mapMalvoItemStatus('UPDATED').connectionStatus, 'connected');
+  assert.equal(mapMalvoItemStatus('OUTDATED').connectionStatus, 'connected');
+  assert.equal(mapMalvoItemStatus('CREATING').connectionStatus, 'pending');
+  assert.equal(mapMalvoItemStatus('UPDATING').connectionStatus, 'pending');
+  assert.equal(mapMalvoItemStatus('LOGIN_IN_PROGRESS').connectionStatus, 'pending');
+  assert.equal(mapMalvoItemStatus('WAITING_USER_INPUT').connectionStatus, 'error');
+  assert.equal(mapMalvoItemStatus('LOGIN_ERROR').connectionStatus, 'error');
+  // Aliases legados dos docs
   assert.equal(mapMalvoItemStatus('READY').connectionStatus, 'connected');
   assert.equal(mapMalvoItemStatus('ERROR').connectionStatus, 'error');
   assert.equal(mapMalvoItemStatus('DISCONNECTED').connectionStatus, 'disconnected');
-  assert.equal(mapMalvoItemStatus('ready').providerStatus, 'READY');
+  assert.equal(mapMalvoItemStatus('updated').providerStatus, 'UPDATED');
   assert.equal(mapMalvoItemStatus('QUALQUER').connectionStatus, 'pending');
-  assert.equal(mapMalvoItemStatus('READY').provider, 'malvo');
+  assert.equal(mapMalvoItemStatus('UPDATED').provider, 'malvo');
 });
 
 test('adapter Malvo satisfaz o contrato canônico e preserva sinal', () => {
@@ -217,6 +260,10 @@ test('webhook: HMAC válido passa; adulterado/errado falha; formatos aceitos', (
   assert.equal(verifyMalvoWebhookSignature(body, hex, secret).valid, true);
   assert.equal(verifyMalvoWebhookSignature(body, `sha256=${hex}`, secret).valid, true);
   assert.equal(verifyMalvoWebhookSignature(body, `t=1700000000,v1=${hex}`, secret).valid, true);
+  // Esquema oficial do SDK: HMAC sobre '<unix>.<corpo bruto>'.
+  const sdkHex = crypto.createHmac('sha256', secret).update('1700000000.').update(body).digest('hex');
+  assert.equal(verifyMalvoWebhookSignature(body, `t=1700000000,v1=${sdkHex}`, secret).valid, true);
+  assert.equal(verifyMalvoWebhookSignature(body, `t=1700000001,v1=${sdkHex}`, secret).valid, false);
   assert.equal(verifyMalvoWebhookSignature(body.replace('item-1', 'item-2'), hex, secret).valid, false);
   assert.equal(verifyMalvoWebhookSignature(body, hex, 'outro-segredo').valid, false);
   assert.equal(verifyMalvoWebhookSignature(body, '', secret).valid, false);
@@ -224,20 +271,26 @@ test('webhook: HMAC válido passa; adulterado/errado falha; formatos aceitos', (
   assert.equal(verifyMalvoWebhookSignature(body, hex, '').configured, false);
 });
 
-test('webhook: parse de evento e classificação de dados', () => {
-  const p = parseMalvoWebhookEvent({ event: 'transactions.created', eventId: 'ev-9', item: { id: 'item-7', status: 'READY' } });
+test('webhook: parse de evento e classificação de dados (eventos com barra, SDK)', () => {
+  const p = parseMalvoWebhookEvent({ event: 'transactions/created', eventId: 'ev-9', itemId: 'item-7', accountId: 'a1' });
   assert.equal(p.itemId, 'item-7');
   assert.equal(p.eventId, 'ev-9');
+  assert.equal(p.accountId, 'a1');
   assert.equal(p.isDataSync, true);
-  assert.equal(p.mappedStatus.connectionStatus, 'connected');
-  const e = parseMalvoWebhookEvent({ type: 'item.error', data: { itemId: 'item-8' } });
+  // Variante com ponto é tolerada por normalização.
+  const dotted = parseMalvoWebhookEvent({ event: 'transactions.created', eventId: 'ev-10', item: { id: 'item-7', status: 'UPDATED' } });
+  assert.equal(dotted.isDataSync, true);
+  assert.equal(dotted.mappedStatus.connectionStatus, 'connected');
+  const e = parseMalvoWebhookEvent({ type: 'item/error', data: { itemId: 'item-8' } });
   assert.equal(e.itemId, 'item-8');
   assert.equal(e.isDataSync, false);
 });
 
 test('fila: webhook_reprocess da Malvo chama o sync Malvo (não é mais skipped)', async () => {
-  assert.equal(isProviderDataSyncEvent('item.ready', 'malvo'), true);
-  assert.equal(isProviderDataSyncEvent('item.ready', 'pluggy'), false);
+  assert.equal(isProviderDataSyncEvent('transactions/created', 'malvo'), true);
+  assert.equal(isProviderDataSyncEvent('item/created', 'malvo'), true);
+  assert.equal(isProviderDataSyncEvent('accounts/created', 'malvo'), false);
+  assert.equal(isProviderDataSyncEvent('accounts/created', 'pluggy'), true);
   assert.equal(isProviderDataSyncEvent('item/updated', 'pluggy'), true);
   const calls = [];
   const handlers = createJobHandlers({
@@ -250,7 +303,7 @@ test('fila: webhook_reprocess da Malvo chama o sync Malvo (não é mais skipped)
   });
   const out = await handlers.webhook_reprocess({
     user_id: 'user-1',
-    payload: { itemId: 'item-1', event: 'sync.completed', provider: 'malvo' }
+    payload: { itemId: 'item-1', event: 'transactions/created', provider: 'malvo' }
   });
   assert.deepEqual(calls, [['user-1', { itemId: 'item-1' }]]);
   assert.equal(out.provider, 'malvo');

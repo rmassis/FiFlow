@@ -53,11 +53,13 @@ export class MalvoSyncError extends Error {
   }
 }
 
-/** Tipo FiFlow da conta a partir do payload Malvo. */
+/** Tipo FiFlow da conta a partir do payload Malvo (SDK: type BANK|CREDIT
+ * + subtype CHECKING_ACCOUNT|SAVINGS_ACCOUNT|CREDIT_CARD). */
 export function mapMalvoAccountType(rawAccount = {}) {
   const t = String(rawAccount.type || rawAccount.accountType || '').trim().toUpperCase();
-  if (t === 'CREDIT' || t === 'CREDIT_CARD' || t === 'CREDITCARD') return 'credit';
-  if (t.includes('SAVING') || t.includes('POUPANCA') || t.includes('POUPANÇA')) return 'savings';
+  const st = String(rawAccount.subtype || rawAccount.subType || '').trim().toUpperCase();
+  if (t === 'CREDIT' || t === 'CREDIT_CARD' || t === 'CREDITCARD' || st === 'CREDIT_CARD') return 'credit';
+  if (t.includes('SAVING') || st.includes('SAVING') || t.includes('POUPANCA') || t.includes('POUPANÇA')) return 'savings';
   return 'checking';
 }
 
@@ -279,11 +281,11 @@ export function createMalvoSync(deps = {}) {
         pluggyBalance: liveBalance,
         color: normalizeHexColor(rawAcc.primaryColor || brand.color, '#0C4F41'),
         creditLimit,
-        availableCreditLimit: isCard ? (rawAcc.availableCreditLimit != null ? round2(Number(rawAcc.availableCreditLimit) || 0) : (prevAcc?.availableCreditLimit ?? null)) : null,
+        availableCreditLimit: isCard ? ((rawAcc.creditData?.availableCreditLimit ?? rawAcc.availableCreditLimit) != null ? round2(Number(rawAcc.creditData?.availableCreditLimit ?? rawAcc.availableCreditLimit) || 0) : (prevAcc?.availableCreditLimit ?? null)) : null,
         usedCreditLimit: isCard ? round2(Math.max(0, liveBalance)) : null,
         bills: isCard ? (prevAcc?.bills || []) : undefined,
-        balanceDueDate: isCard ? (rawAcc.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
-        balanceCloseDate: isCard ? (rawAcc.balanceCloseDate || prevAcc?.balanceCloseDate || null) : null,
+        balanceDueDate: isCard ? (rawAcc.creditData?.balanceDueDate || rawAcc.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
+        balanceCloseDate: isCard ? (rawAcc.creditData?.balanceCloseDate || rawAcc.balanceCloseDate || prevAcc?.balanceCloseDate || null) : null,
         lastDigits: rawAcc.number ? String(rawAcc.number).replace(/\D/g, '').slice(-4) : (prevAcc?.lastDigits || ''),
         itemId,
         pluggyAccountId: rawAcc.id,
