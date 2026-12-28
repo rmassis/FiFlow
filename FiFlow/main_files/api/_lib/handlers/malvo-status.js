@@ -28,6 +28,9 @@ export default async function handler(req, res) {
       provider: 'malvo',
       enabled: cfg.enabled,
       configured: cfg.configured,
+      // 'sandbox' | 'production' — a tela de Conexões usa para exibir o
+      // selo "Sandbox — dados de teste" nas conexões Malvo em sandbox.
+      environment: cfg.environment || 'sandbox',
       connectUrl: 'https://malvo.io/connect'
     });
   } catch (error) {

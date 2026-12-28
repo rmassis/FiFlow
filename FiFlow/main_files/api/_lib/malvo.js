@@ -76,10 +76,19 @@ export function getMalvoConfig(env = process.env) {
   const clientSecret = String(env.MALVO_CLIENT_SECRET || '').trim();
   const webhookSecret = String(env.MALVO_WEBHOOK_SECRET || '').trim();
   const enabledFlag = /^(1|true|yes)$/i.test(String(env.MALVO_ENABLED || '').trim());
+  // Ambiente da APLICAÇÃO Malvo configurada. A aplicação em uso é a de
+  // Sandbox (dados fictícios de demonstração); quando a aplicação de
+  // produção for criada e as credenciais trocadas, defina
+  // MALVO_ENVIRONMENT=production. Default 'sandbox' é o fail-safe: na
+  // dúvida, a UI avisa que os dados são de teste.
+  const environment = String(env.MALVO_ENVIRONMENT || 'sandbox').trim().toLowerCase() === 'production'
+    ? 'production'
+    : 'sandbox';
   return {
     enabled: enabledFlag && Boolean(clientId && clientSecret),
     enabledFlag,
     configured: Boolean(clientId && clientSecret),
+    environment,
     clientId,
     clientSecret,
     webhookSecret,

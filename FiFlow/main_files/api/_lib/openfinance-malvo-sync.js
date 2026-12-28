@@ -12,9 +12,9 @@
 // Diferenças deliberadas em relação à Pluggy:
 // - Sem refresh/polling de provedor: a Malvo sincroniza por webhook e o
 //   sync aqui é leitura do estado atual do item.
-// - Sem trava de conta manual/fingerprints da Pluggy: a posse é garantida
-//   pelo customerId do item (quando a Malvo o devolve) e pela linha de
-//   bank_connections do próprio usuário.
+// - Sem trava de conta manual/fingerprints da Pluggy: a posse é
+//   fail-closed — o clientUserId do item na Malvo precisa existir e ser
+//   o usuário do sync; item purgado a pedido do titular nunca volta.
 // - Investimentos NÃO viram telas nesta fase: só snapshot bruto + contagem
 //   em store.meta.malvoInvestmentSnapshots[itemId].
 // - Contas guardam providerAccountId próprio; o campo legado
@@ -134,6 +134,23 @@ export function createMalvoSync(deps = {}) {
     const fastPersist = options.fastPersist !== false;
     const now = new Date().toISOString();
 
+    // Bloqueio de item purgado: item que o titular mandou remover (linha
+    // em connection_purge_audit com purged_at) NUNCA volta a sincronizar
+    // — nem por sync manual, nem por webhook. Sem esta trava, um webhook
+    // posterior da Malvo re-registraria a conexão removida.
+    try {
+      const purgeRes = await d.supabaseRequest(
+        `/connection_purge_audit?user_id=eq.${encodeURIComponent(userId)}&item_id=eq.${encodeURIComponent(itemId)}&purged_at=not.is.null&select=id&limit=1`
+      );
+      const purgeRows = purgeRes.ok ? await purgeRes.json() : [];
+      if (Array.isArray(purgeRows) && purgeRows.length > 0) {
+        throw new MalvoSyncError('Este item Malvo foi removido a pedido do titular e não pode ser sincronizado novamente.', { code: 'ITEM_PURGED_BLOCKED', status: 403 });
+      }
+    } catch (e) {
+      if (e instanceof MalvoSyncError) throw e;
+      console.warn('[Malvo Sync] Checagem de purge falhou (sync segue):', e?.message || e);
+    }
+
     // 1. Fonte: item + contas + transações (+ investimentos p/ snapshot).
     const [item, rawAccounts, rawTransactions] = await Promise.all([
       client.getItem(itemId),
@@ -153,10 +170,16 @@ export function createMalvoSync(deps = {}) {
     }
     if (!Array.isArray(investments)) investments = [];
 
-    // Posse: quando a Malvo devolve o customerId do item, ele TEM de ser
-    // o usuário que está sincronizando.
+    // Posse FAIL-CLOSED: o clientUserId/customerId do item na Malvo TEM
+    // de existir e ser exatamente o usuário que está sincronizando. Se a
+    // Malvo não devolver o dono do item, o sync é recusado — nunca
+    // presumir posse (foi assim que um item de teste do Sandbox entrou
+    // na conta sem verificação efetiva do dono).
     const itemCustomerId = String(item.customerId || item.clientUserId || item.customer?.id || '').trim();
-    if (itemCustomerId && itemCustomerId !== String(userId)) {
+    if (!itemCustomerId) {
+      throw new MalvoSyncError('Não foi possível confirmar o dono deste item Malvo; sincronização recusada.', { code: 'ITEM_OWNERSHIP_UNVERIFIED', status: 403 });
+    }
+    if (itemCustomerId !== String(userId)) {
       throw new MalvoSyncError('Este item Malvo pertence a outro usuário.', { code: 'ITEM_OWNERSHIP_FORBIDDEN', status: 403 });
     }
 
@@ -233,6 +256,7 @@ export function createMalvoSync(deps = {}) {
       metadata: {
         ...(existingConn?.metadata || {}),
         provider: 'malvo',
+        environment: cfg.environment || 'sandbox',
         malvoStatus: mappedStatus.providerStatus,
         connector: {
           id: item.connector?.id || item.connectorId || null,
