@@ -191,8 +191,8 @@ test('P2 servidor: API valida o vínculo, bloqueia arquivar pai com filhas e pro
   assert.ok(handler.includes('parentName,'), 'registro salvo carrega parentName');
 });
 
-test('P2 build/migração: asset 3.36, módulo injetado e migração aditiva com rollback', () => {
-  assert.ok(build.includes("const ASSET_VERSION = '3.36'"), 'asset bump 3.36');
+test('P2 build/migração: asset 3.37, módulo injetado e migração aditiva com rollback', () => {
+  assert.ok(build.includes("const ASSET_VERSION = '3.37'"), 'asset bump 3.37');
   assert.ok(build.includes('fiflow-category-tree.js'), 'build injeta o módulo antes do fiflow-data.js');
   const mig = read('supabase/migrations/20261228_p2_subcategorias_parent.sql');
   assert.ok(mig.includes('add column if not exists parent_id'), 'migração aditiva parent_id');
