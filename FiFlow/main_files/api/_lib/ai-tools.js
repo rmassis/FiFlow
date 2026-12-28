@@ -219,10 +219,22 @@ export function extractBearerToken(req) {
  */
 export async function supabaseUserRequest(path, jwt, options = {}) {
   if (!jwt) return null;
+  // AbortController + setTimeout ref'd (nunca AbortSignal.timeout, cujo
+  // timer é unref'd e pode nunca disparar se for a única pendência do loop —
+  // ver defaultTimeoutSignal em supabase.js).
+  function timeoutSignalRef(ms) {
+    if (typeof AbortController === 'undefined') return undefined;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    if (controller.signal && typeof controller.signal.addEventListener === 'function') {
+      controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+    }
+    return controller.signal;
+  }
   const url = `${SUPABASE_URL}/rest/v1${path.startsWith('/') ? path : '/' + path}`;
   return fetch(url, {
     ...options,
-    signal: options.signal || (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined),
+    signal: options.signal || timeoutSignalRef(8000),
     // apikey = publishable (ou anon legada); Authorization = JWT do usuário (RLS).
     headers: supabaseRequestHeaders(ANON_KEY, options.headers, jwt)
   });

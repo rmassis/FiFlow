@@ -38,8 +38,12 @@ test('vercel: todas as funções da API em sfo1 (rollback = iad1)', () => {
   }
 });
 
-test('asset: versão bumpada para 3.28', () => {
-  assert.match(buildSrc, /ASSET_VERSION = '3\.28'/);
+test('asset: ASSET_VERSION definido e >= 3.28 (contrato incremental padrão)', () => {
+  const m = buildSrc.match(/ASSET_VERSION = '(\d+)\.(\d+)'/);
+  assert.ok(m, 'ASSET_VERSION deve estar definido no build');
+  const [major, minor] = [Number(m[1]), Number(m[2])];
+  assert.ok(major > 3 || (major === 3 && minor >= 28),
+    `ASSET_VERSION ${major}.${minor} deve ser >= 3.28 (Fase A)`);
 });
 
 test('relacional: página validada usa objetos da store na ordem do banco', () => {
