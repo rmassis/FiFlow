@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.33'; // 3.33: Sync Malvo no motor — worker webhook_reprocess provider=malvo ingere item/contas/transações pelo mesmo pipeline da Pluggy (merge/categorização/RAW append-only), investimentos só snapshot bruto em store.meta, POST /api/malvo/sync + GET /api/malvo/status e botão 'Testar Malvo (Sandbox)' em Conexões (atrás de MALVO_ENABLED); 3.32: P1 Organizze→FiFlow — Painel personalizável por usuário (store.preferences.dashboardCards, fallback todos ligados, Radar crítico sempre visível) e "Adicionar rápido" em linguagem natural em Transações (parser puro compartilhado assets/js/fiflow-quick-add.js, Copiloto delega parseBRL a ele; só prévia no modal de novo lançamento, nunca salva direto); 3.31: P0 Organizze→FiFlow — drill-down de lançamentos por categoria no card Eficiência do Painel (mesma base do motor), ficha do lançamento Open Finance com selo/cadeados e status por item (conta/cartão) com sincronizar/reconectar na tela de Integrações; 3.30: Fase C stack — observabilidade/rate-limit nas APIs (sem mudança visual) + scripts oficiais Vercel Analytics/Speed Insights injetados no build; 3.29: 3.29: Fase B stack — fila persistente background_jobs no Postgres + worker fatiado /api/jobs; cron de /api/sync só enfileira (sync_user por usuário + purge_standby) e webhooks Pluggy de dados enfileiram webhook_reprocess pós-resposta (sobre a 3.28 da Fase A: funções sfo1 + contrato incremental padrão)
+const ASSET_VERSION = '3.34'; // 3.34: P2 Organizze→FiFlow — subcategorias (parentName opcional no modelo de categorias, retrocompatível: sem pai = categoria raiz de hoje; validação pura compartilhada assets/js/fiflow-category-tree.js no front e na API; tela de Categorias com seletor de categoria pai, filhas indentadas sob o pai com selo e bloqueio de arquivar pai com filhas ativas; rollup nas agregações por categoria pai — Painel/Eficiência e orçamentos por categoria pai somando as filhas; regras podem apontar para subcategoria; migração relacional aditiva parent_id entregue SEM aplicar — store segue a fonte); 3.33: Sync Malvo no motor — worker webhook_reprocess provider=malvo ingere item/contas/transações pelo mesmo pipeline da Pluggy (merge/categorização/RAW append-only), investimentos só snapshot bruto em store.meta, POST /api/malvo/sync + GET /api/malvo/status e botão 'Testar Malvo (Sandbox)' em Conexões (atrás de MALVO_ENABLED); 3.32: P1 Organizze→FiFlow — Painel personalizável por usuário (store.preferences.dashboardCards, fallback todos ligados, Radar crítico sempre visível) e "Adicionar rápido" em linguagem natural em Transações (parser puro compartilhado assets/js/fiflow-quick-add.js, Copiloto delega parseBRL a ele; só prévia no modal de novo lançamento, nunca salva direto); 3.31: P0 Organizze→FiFlow — drill-down de lançamentos por categoria no card Eficiência do Painel (mesma base do motor), ficha do lançamento Open Finance com selo/cadeados e status por item (conta/cartão) com sincronizar/reconectar na tela de Integrações; 3.30: Fase C stack — observabilidade/rate-limit nas APIs (sem mudança visual) + scripts oficiais Vercel Analytics/Speed Insights injetados no build; 3.29: 3.29: Fase B stack — fila persistente background_jobs no Postgres + worker fatiado /api/jobs; cron de /api/sync só enfileira (sync_user por usuário + purge_standby) e webhooks Pluggy de dados enfileiram webhook_reprocess pós-resposta (sobre a 3.28 da Fase A: funções sfo1 + contrato incremental padrão)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -248,6 +248,15 @@ for (const file of files) {
       content = content.replace(
         /(<script\s+src=(["'])\.\/assets\/js\/fiflow-data\.js(?:\?v=[^"']*)?\2><\/script>)/i,
         `<script src="./assets/js/fiflow-utils.js?v=${ASSET_VERSION}"></script>\n  $1`
+      );
+    }
+
+    // Garante carregamento de fiflow-category-tree.js antes de fiflow-data.js
+    // (árvore pura de subcategorias da P2, compartilhada com a API).
+    if (content.includes('fiflow-data.js') && !content.includes('fiflow-category-tree.js')) {
+      content = content.replace(
+        /(<script\s+src=(["'])\.\/assets\/js\/fiflow-data\.js(?:\?v=[^"']*)?\2><\/script>)/i,
+        `<script src="./assets/js/fiflow-category-tree.js?v=${ASSET_VERSION}"></script>\n  $1`
       );
     }
 
