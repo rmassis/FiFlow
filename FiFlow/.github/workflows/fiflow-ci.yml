@@ -4,11 +4,20 @@ on:
   pull_request:
     paths:
       - 'FiFlow/main_files/**'
+      - 'FiFlow/.github/workflows/**'
   push:
     branches: [main]
     paths:
       - 'FiFlow/main_files/**'
+      - 'FiFlow/.github/workflows/**'
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fiflow-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   tests:
@@ -18,12 +27,47 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
-      - name: Testes do motor (node:test)
+      - name: Suíte completa de testes (node:test)
         working-directory: FiFlow/main_files
-        run: node --test tests/*.mjs
+        run: node --test tests/*.test.mjs
+      - name: E2E sintético — jornadas (cadastro, login, sync, revogação, billing)
+        working-directory: FiFlow/main_files
+        run: node --test tests/e2e-jornadas-sinteticas.test.mjs
       - name: Build de conferência (gera public/)
         working-directory: FiFlow/main_files
         run: node build-vercel.mjs
+
+  migrations:
+    # Migração SQL nova só entra com rollback correspondente ao lado
+    # (<nome>.rollback.sql). Migrações antigas sem rollback são apenas
+    # relatadas (grandfathered) — ver tools/check-migration-rollbacks.mjs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Migração nova exige rollback correspondente
+        shell: bash
+        run: |
+          set -e
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            changed=$(git diff --name-only --diff-filter=A "origin/${{ github.base_ref }}...HEAD")
+          elif [ "${{ github.event_name }}" = "push" ] && [ "${{ github.event.before }}" != "0000000000000000000000000000000000000000" ]; then
+            changed=$(git diff --name-only --diff-filter=A "${{ github.event.before }}" HEAD || true)
+          else
+            changed=""
+          fi
+          echo "Arquivos adicionados neste evento:"
+          echo "$changed"
+          if [ -n "$changed" ]; then
+            # shellcheck disable=SC2086
+            node FiFlow/main_files/tools/check-migration-rollbacks.mjs $changed
+          else
+            node FiFlow/main_files/tools/check-migration-rollbacks.mjs --report-legacy
+          fi
 
   e2e-smoke:
     # Smoke somente manual: bate nas URLs públicas de produção e confere
