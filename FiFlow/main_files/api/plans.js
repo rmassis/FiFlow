@@ -130,6 +130,15 @@ export default async function handler(req, res) {
     const action = String(req.query?.action || req.body?.action || '').trim();
 
     if (req.method === 'GET') {
+      if (action === 'billing_status') {
+        return res.status(200).json({
+          success: true,
+          billing: sanitizeBillingForClient(store),
+          subscription: resolveEffectiveSubscription(store, user.id),
+          billingConfigured: getAsaasConfig().configured
+        });
+      }
+
       if (action === 'indicators') {
         const gate = checkFeatureAccess(store, user.id, 'economic_indicators');
         if (!gate.allowed) {
@@ -186,15 +195,6 @@ export default async function handler(req, res) {
       return res.status(200).json({
         success: true,
         ...payload
-      });
-    }
-
-    if (req.method === 'GET' && action === 'billing_status') {
-      return res.status(200).json({
-        success: true,
-        billing: sanitizeBillingForClient(store),
-        subscription: resolveEffectiveSubscription(store, user.id),
-        billingConfigured: getAsaasConfig().configured
       });
     }
 

@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.22'; // 3.22: cache/conversa/plano amarrados ao user_id (sem vazamento entre contas), badge de plano só com entitlements carregados e transferência p/ si mesmo sem contraparte conta pelo sinal
+const ASSET_VERSION = '3.23'; // 3.23: auditoria de contas novas — identidade sem fallback pessoal, perfil semeado no cadastro, billing_status alcançável, token correto no PlanGuard, purge de caches completo, cache válido p/ conta vazia, senha mínima 8 e cota de IA alinhada (100)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->

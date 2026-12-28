@@ -1249,7 +1249,9 @@
       if (!raw) return null;
       if (_cacheMemo && _cacheMemo.raw === raw) return _cacheMemo.parsed;
       const parsed = JSON.parse(raw);
-      let valid = parsed?.store && Array.isArray(parsed.store.transactions) && parsed.store.transactions.length > 0
+      // Conta nova (0 transações) também usa o cache: a validade vem do
+      // dono (checagem abaixo), não de haver lançamentos.
+      let valid = parsed?.store && Array.isArray(parsed.store.transactions)
         ? parsed
         : null;
       // Cache é POR USUÁRIO: payload de outra conta (ou sem dono
@@ -1310,7 +1312,7 @@
   async function fetchStore(forceRefresh = false, syncPluggy = false) {
     if (!forceRefresh && !syncPluggy) {
       const cached = readStoredCache();
-      if (cached?.ts && Date.now() - cached.ts < CACHE_TTL_MS && cached.store && cached.store.transactions?.length > 0) {
+      if (cached?.ts && Date.now() - cached.ts < CACHE_TTL_MS && cached.store) {
         // Boot já computou analytics deste mesmo objeto: não recomputar.
         if (state.store !== cached.store || !state.analytics) {
           state.store = cached.store;
@@ -1411,8 +1413,8 @@
   // Hidrata Cabeçalho, Perfil, Foto, Notificações e Links de Sair em todas as 10 páginas PFM
   function hydrateHeaderAndNav(store, analytics) {
     const user = store?._user || {};
-    const fullName = user.fullName || 'Rodrigo Magalhães';
-    const email = user.email || 'rmassis1@gmail.com';
+    const fullName = user.fullName || user.email?.split('@')[0] || 'Usuário';
+    const email = user.email || '';
     const avatarUrl = user.avatarUrl;
     const initials = global.FiFlowSelectors?.getUserInitials
       ? global.FiFlowSelectors.getUserInitials(fullName, email)

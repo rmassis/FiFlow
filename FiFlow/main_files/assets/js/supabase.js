@@ -52,7 +52,7 @@
       return 'Este e-mail já está cadastrado. Faça login ou clique em "Esqueceu a senha?".';
     }
     if (low.includes('password should be at least')) {
-      return 'A senha deve ter pelo menos 6 caracteres.';
+      return 'A senha deve ter pelo menos 8 caracteres.';
     }
     if (low.includes('rate limit') || low.includes('too many requests')) {
       return 'Muitas tentativas seguidas. Aguarde alguns instantes e tente novamente.';
@@ -121,7 +121,9 @@
         'fiflow_v2_store_cache_v4',
         'fiflow_v2_store_cache_v5',
         'fiflow_dismissed_insights_v1',
-        'fiflow_insights_settings_v1'
+        'fiflow_insights_settings_v1',
+        'fiFlow_leak_radar_snapshot',
+        'fiflow_discarded_predicted_bills'
       ];
       for (const k of localKeys) {
         try { localStorage.removeItem(k); } catch {}

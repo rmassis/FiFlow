@@ -63,7 +63,7 @@
       hasAdvancedSimulators: true,
       highlights: [
         'Tudo do plano Premium (até 6 conexões Open Finance)',
-        'Consultor IA gerenciado (250 req/mês) ou ilimitado via BYOK',
+        'Consultor IA gerenciado (100 req/mês) ou ilimitado via BYOK',
         'Suporte BYOK: OpenAI, Anthropic, Gemini ou Ollama local',
         'Simuladores Avançados: Waterfall, Termômetro de Dívidas, Poder de Compra e Rentabilidade Real'
       ]
@@ -152,12 +152,12 @@
     const headers = Object.assign({ 'Content-Type': 'application/json' }, extra || {});
     try {
       const token =
-        window.FiFlowAuth?.getAccessToken?.() ||
-        localStorage.getItem('fiflow_supabase_access_token') ||
+        window.FiFlowSupabaseAuth?.getToken?.() ||
+        localStorage.getItem('fiflow_access_token') ||
         '';
       if (token) headers.Authorization = `Bearer ${token}`;
-      if (localStorage.getItem('fiflow_signed_out') === '1') {
-        headers['X-FiFlow-Signed-Out'] = '1';
+      if (localStorage.getItem('fiflow_signed_out') === 'true') {
+        headers['X-FiFlow-Signed-Out'] = 'true';
       }
     } catch (_) {}
     return headers;
@@ -268,10 +268,9 @@
     // buscar — a resposta é sempre do usuário do token, nunca da sessão
     // anterior que estava em memória.
     try {
-      const token = window.FiFlowAuth?.getAccessToken?.()
-        || window.FiFlowSupabaseAuth?.getToken?.()
+      const token = window.FiFlowSupabaseAuth?.getToken?.()
         || localStorage.getItem('fiflow_access_token')
-        || localStorage.getItem('fiflow_supabase_access_token') || '';
+        || '';
       const parts = String(token).split('.');
       if (parts.length === 3) {
         const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')));
@@ -688,7 +687,7 @@
       return `
         <div class="rounded-xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-900 dark:border-amber-700/60 dark:bg-darkblack-500 dark:text-amber-200">
           <div class="font-bold">BYOK (Bring Your Own Key) é exclusivo do Plano Pro</div>
-          <p class="mt-1 text-xs">No Plano Pro, além da cota gerenciada de 250 requisições/mês, você pode conectar sua própria chave da OpenAI, Anthropic, Gemini ou servidor Ollama local para uso ilimitado.</p>
+          <p class="mt-1 text-xs">No Plano Pro, além da cota gerenciada de 100 requisições/mês, você pode conectar sua própria chave da OpenAI, Anthropic, Gemini ou servidor Ollama local para uso ilimitado.</p>
           <button type="button" id="ffGoUpgradeFromByok" class="mt-4 rounded-xl bg-success-300 px-4 py-2 text-xs font-bold text-white">Ver Planos e Fazer Upgrade</button>
         </div>
       `;

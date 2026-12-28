@@ -34,7 +34,7 @@ test('formato de módulo da API concorda com o da raiz (builder x runtime Vercel
 });
 
 test('rotas da API importam sem erro de formato de módulo', async () => {
-  for (const route of ['transactions', 'store', 'ai', 'pluggy', 'oaas']) {
+  for (const route of ['transactions', 'store', 'ai', 'pluggy', 'oaas', 'webhooks', 'plans', 'auth', 'catalog', 'settings', 'sync']) {
     const mod = await import(`../api/${route}.js`);
     assert.equal(typeof mod.default, 'function', `api/${route}.js sem handler default`);
   }

@@ -64,6 +64,7 @@ export default async function handler(req, res) {
         const candidateTransactions = Array.isArray(req.body.transactions) ? req.body.transactions : [];
         const requestedCount = Math.max(candidateTransactions.length, Number(req.body.count) || 0);
         const currentStore = await getUserStore(user.id).catch(() => ({}));
+        await hydrateStoreEntitlementsFromDb(currentStore || {}, user);
         const ofxAllowance = checkOfxImportAllowance(currentStore || {}, user.id, requestedCount);
         if (!ofxAllowance.allowed) {
           return res.status(403).json({
@@ -90,6 +91,7 @@ export default async function handler(req, res) {
           newAccount,
           invertSigns: Boolean(invertSigns)
         });
+        await hydrateStoreEntitlementsFromDb(currentStore, user);
         const ofxAllowance = checkOfxImportAllowance(currentStore, user.id, prepared.newTransactions.length);
         return res.status(200).json({
           success: true,
@@ -239,6 +241,7 @@ export default async function handler(req, res) {
           });
         }
 
+        await hydrateStoreEntitlementsFromDb(currentStore, user);
         const ofxAllowance = checkOfxImportAllowance(currentStore, user.id, prepared.newTransactions.length);
         if (!ofxAllowance.allowed) {
           return res.status(403).json({
@@ -403,6 +406,7 @@ export default async function handler(req, res) {
         }
       }
       if (Number(req.body?.ofxImportedCount) > 0) {
+        await hydrateStoreEntitlementsFromDb(normalized, user);
         const ofxCheck = checkOfxImportAllowance(normalized, user.id, Number(req.body.ofxImportedCount));
         if (!ofxCheck.allowed) {
           return res.status(403).json({ error: ofxCheck.reason, ...ofxCheck });
@@ -473,12 +477,24 @@ export default async function handler(req, res) {
 
     // Se o usuário acabou de entrar pela 1ª vez (ex: Google OAuth ou Link Mágico), provisiona store inicial limpo
     if (!rawStore) {
+      const provName = user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Usuário';
       store.meta = {
         ...(store.meta || {}),
         source: 'FiFlow Cloud',
         createdAt: new Date().toISOString(),
-        userName: user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Usuário'
+        userName: provName
       };
+      // Perfil nasce preenchido com o que a conta já informou (nome/e-mail):
+      // sem isso a conta nova abria 0% completo e Configurações em branco.
+      if (store.userProfile && !store.userProfile.fname && !store.userProfile.email) {
+        const parts = String(provName).replace(/\s+/g, ' ').trim().split(' ');
+        store.userProfile = {
+          ...store.userProfile,
+          fname: parts[0] || '',
+          lname: parts.slice(1).join(' '),
+          email: user.email || ''
+        };
+      }
       await persistFullUserDataToSupabase(user, store);
     } else {
       await reconcileStoreWithRelationalTables(user.id, store);
@@ -552,8 +568,8 @@ export default async function handler(req, res) {
     reconcileInterAccountTransfers(store);
 
     const profName = `${store.userProfile?.fname || ''} ${store.userProfile?.lname || ''}`.trim();
-    const resolvedFullName = profName || store.meta?.userName || user.user_metadata?.full_name || user.user_metadata?.name || 'Rodrigo Magalhães';
-    const resolvedEmail = store.userProfile?.email || user.email || 'rmassis1@gmail.com';
+    const resolvedFullName = profName || store.meta?.userName || user.user_metadata?.full_name || user.user_metadata?.name || user.email?.split('@')[0] || 'Usuário';
+    const resolvedEmail = store.userProfile?.email || user.email || '';
     const resolvedAvatar = store.userProfile?.avatarUrl ?? user.user_metadata?.avatar_url ?? null;
 
     // Nunca expõe o segredo 2FA bruto ou a chave BYOK bruta no payload geral do store
