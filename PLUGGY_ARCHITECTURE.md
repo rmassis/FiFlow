@@ -60,7 +60,7 @@ PLUGGY API  ──(Webhook assinado / Sync incremental)──▶  BACKEND FIFLOW
 - `public.accounts` e `public.transactions`: contas, cartões, limites e transações normalizadas por `user_id` e `account_id`.
 - `public.fiflow_stores`: snapshot consolidado do motor PFM por `user_id`.
 - `public.pluggy_webhook_events`: log idempotente de eventos recebidos (`event_key UNIQUE`).
-- `public.family_groups`, `public.family_members`, `public.family_account_shares`: estrutura multi-titular com RLS para compartilhamento explícito e revogável por conta no Plano Familiar.
+- `public.family_groups`, `public.family_members`, `public.family_account_shares`: REMOVIDAS em 28/12/2026 (migração `20261228_drop_family_tables.sql`) — estrutura do Plano Familiar nunca usada (0 linhas, sem código); rollback versionado recria o cluster se o Plano Familiar for retomado.
 
 ## 6. Variáveis de Ambiente Necessárias (NUNCA versionar valores)
 - `SUPABASE_URL`
