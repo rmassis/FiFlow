@@ -558,6 +558,53 @@ export async function checkOpenFinanceConnectionAllowanceForUser(
   return checkOpenFinanceConnectionAllowance(target, user?.id || null, activeConnectionsCount, now);
 }
 
+export const OPEN_FINANCE_SYNC_RULE_REASON = 'A sincronização automática via Open Finance está disponível a partir do plano Premium (até 3 conexões) e Pro (até 6 conexões).';
+
+/**
+ * Gate da SINCRONIZAÇÃO Open Finance (automática ou manual) — regra de
+ * 28/12/2026 definida por Rodrigo: sync só a partir do Premium (até 3
+ * conexões) e Pro (até 6). Freemium NÃO sincroniza, mesmo que ainda tenha
+ * conexões ativas guardadas (ex.: downgrade) — os dados ficam preservados,
+ * apenas não atualizam. A contagem de conexões é a do gate de conexão
+ * (bank_connections ativas somando TODOS os provedores); aqui só importa
+ * a feature hasOpenFinance do plano efetivo (+ grant ilimitado).
+ */
+export function checkOpenFinanceSyncAllowance(store = {}, userId = null, now = new Date()) {
+  const sub = resolveEffectiveSubscription(store, userId, now);
+  const cfg = getPlanConfig(sub.effectivePlan);
+  if (sub.isUnlimited) {
+    return {
+      allowed: true,
+      plan: cfg.id,
+      requiredPlan: null,
+      code: 'OK_ADMIN_UNLIMITED',
+      reason: null
+    };
+  }
+  const allowed = Boolean(cfg.features.hasOpenFinance);
+  return {
+    allowed,
+    plan: cfg.id,
+    requiredPlan: allowed ? null : 'premium',
+    code: allowed ? 'OK' : 'OPEN_FINANCE_SYNC_LOCKED',
+    reason: allowed ? null : OPEN_FINANCE_SYNC_RULE_REASON
+  };
+}
+
+/** Igual ao gate de conexão: hidrata a store relacional antes de checar. */
+export async function checkOpenFinanceSyncAllowanceForUser(
+  store = {},
+  user = null,
+  now = new Date(),
+  hydrateFn = hydrateStoreEntitlementsFromDb
+) {
+  const target = store && typeof store === 'object' ? store : {};
+  if (user?.id && !target._entitlementsHydrated) {
+    await hydrateFn(target, user);
+  }
+  return checkOpenFinanceSyncAllowance(target, user?.id || null, now);
+}
+
 export function checkAiRequestAllowance(store = {}, userId = null, now = new Date()) {
   const sub = resolveEffectiveSubscription(store, userId, now);
   const cfg = getPlanConfig(sub.effectivePlan);
