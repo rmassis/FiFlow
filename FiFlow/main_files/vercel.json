@@ -4,6 +4,10 @@
     {
       "path": "/api/sync",
       "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/jobs",
+      "schedule": "*/10 * * * *"
     }
   ],
   "buildCommand": "node build-vercel.mjs",
@@ -22,6 +26,12 @@
       ]
     },
     "api/sync.js": {
+      "maxDuration": 60,
+      "regions": [
+        "sfo1"
+      ]
+    },
+    "api/jobs.js": {
       "maxDuration": 60,
       "regions": [
         "sfo1"
