@@ -35,6 +35,20 @@ export function buildFixtureStore(txs = TXS) {
   };
 }
 function pct(sorted, p) { return sorted[Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1)]; }
+async function measureContract(store) {
+  // Mede o contrato incremental (lib real do servidor) sobre a fixture:
+  // payload completo x resumo leve x primeira página de transações.
+  try {
+    const { applyStoreReadContract, parseStoreReadQuery } = await import('../../api/_lib/store-read-contract.js');
+    const fullKb = Math.round(JSON.stringify(store).length / 1024);
+    const summaryKb = Math.round(JSON.stringify(applyStoreReadContract(store, parseStoreReadQuery({ view: 'summary' }))).length / 1024);
+    const pageKb = Math.round(JSON.stringify(applyStoreReadContract(store, { view: 'full', txLimit: 500, txOffset: 0 })).length / 1024);
+    return { fullKb, summaryKb, pageKb };
+  } catch {
+    return null;
+  }
+}
+
 async function main() {
   const t0 = Date.now();
   const store = buildFixtureStore();
@@ -51,6 +65,20 @@ async function main() {
   }
   times.sort((a, b) => a - b);
   console.log(JSON.stringify({ mode: 'dry-run', txs: store.transactions.length, payloadKb, buildMs: Date.now() - t0, roundtripP50Ms: pct(times, .5), roundtripP95Ms: pct(times, .95) }, null, 2));
+  const contract = await measureContract(store);
+  if (contract) console.log(JSON.stringify({ mode: 'contract', ...contract }, null, 2));
+  // Cenário maior (opt-in): USERS usuários x TXS transações, só parse+scan
+  // agregado em memória — mede o custo do caminho quente em lote sem rede.
+  const users = Number(process.env.USERS || 0);
+  if (users > 0) {
+    const started = Date.now();
+    let scanned = 0;
+    for (let u = 0; u < users; u++) {
+      const parsed = JSON.parse(JSON.stringify(store));
+      for (const t of parsed.transactions) scanned += t.amount ? 1 : 0;
+    }
+    console.log(JSON.stringify({ mode: 'multi-user', users, txsPerUser: store.transactions.length, scanned, totalMs: Date.now() - started, msPerUser: Math.round(((Date.now() - started) / users) * 10) / 10 }, null, 2));
+  }
   if (process.argv.includes('--http')) {
     if (!/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(base)) {
       console.error('RECUSADO: --http só aceita host local.'); process.exit(2);
