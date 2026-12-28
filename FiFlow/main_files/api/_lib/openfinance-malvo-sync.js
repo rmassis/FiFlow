@@ -292,7 +292,7 @@ export function createMalvoSync(deps = {}) {
         providerAccountId: rawAcc.id,
         provider: 'malvo',
         accountNumber: rawAcc.number || prevAcc?.accountNumber || '',
-        agency: rawAcc.branchNumber || rawAcc.agency || prevAcc?.agency || '',
+        agency: rawAcc.bankData?.transferNumber || rawAcc.branchNumber || rawAcc.agency || prevAcc?.agency || '',
         openFinance: true,
         isDemo: false
       };
