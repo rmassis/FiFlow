@@ -2008,6 +2008,99 @@ body {
   color: #FFFFFF !important;
 }
 
+/* Drill-down de categoria no Painel (P0 Organizze→FiFlow) */
+.fiflow-cat-chevron {
+  font-size: 10px;
+  color: #64748B;
+  flex-shrink: 0;
+}
+
+.dark .fiflow-cat-chevron {
+  color: #94A3B8;
+}
+
+.fiflow-eff-drill {
+  margin-top: 10px;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  padding: 10px 12px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.dark .fiflow-eff-drill {
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.fiflow-eff-drill-title {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #475569;
+  margin-bottom: 6px;
+}
+
+.dark .fiflow-eff-drill-title {
+  color: #CBD5E1;
+}
+
+.fiflow-eff-drill-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 0;
+  border-top: 1px solid #F1F5F9;
+}
+
+.dark .fiflow-eff-drill-row {
+  border-top-color: rgba(255, 255, 255, 0.07);
+}
+
+.fiflow-eff-drill-desc {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1E293B;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dark .fiflow-eff-drill-desc {
+  color: #E2E8F0;
+}
+
+.fiflow-eff-drill-meta {
+  font-size: 11px;
+  color: #64748B;
+}
+
+.dark .fiflow-eff-drill-meta {
+  color: #94A3B8;
+}
+
+.fiflow-eff-drill-amt {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0F172A;
+  flex-shrink: 0;
+}
+
+.dark .fiflow-eff-drill-amt {
+  color: #FFFFFF;
+}
+
+.fiflow-eff-drill-empty {
+  font-size: 11.5px;
+  color: #64748B;
+  padding: 4px 0;
+}
+
+.dark .fiflow-eff-drill-empty {
+  color: #94A3B8;
+}
+
 .fiflow-eff-header {
   display: flex;
   align-items: center;
