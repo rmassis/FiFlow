@@ -150,11 +150,73 @@
     });
   });
 
+  // --- Selo Sandbox -----------------------------------------------------
+  // Em ambiente Sandbox da Malvo, os dados são FICTÍCIOS (demonstração).
+  // Sem um aviso bem visível, o usuário confunde saldo de teste com saldo
+  // real (aconteceu em 28/12/2026: uma conexão demo "Bradesco" com saldo
+  // de R$ 200 mil foi levada a sério). Banner fixo + selo por card de
+  // conexão Malvo, reaplicados via MutationObserver porque o grid é
+  // re-renderizado pelo fiflow-data.js.
+  function collectMalvoItemIdsFromCache() {
+    var ids = [];
+    try {
+      var raw = localStorage.getItem('fiflow_v2_store_cache_v5');
+      var parsed = raw ? JSON.parse(raw) : null;
+      var accounts = (parsed && (parsed.accounts || (parsed.store && parsed.store.accounts) || (parsed.data && parsed.data.accounts))) || [];
+      accounts.forEach(function (a) {
+        if (a && a.provider === 'malvo' && a.itemId) ids.push(String(a.itemId));
+      });
+    } catch (e) { /* cache indisponível: banner continua valendo */ }
+    return ids;
+  }
+
+  function applySandboxBadges(itemIds) {
+    var grid = document.getElementById('fiflow-connected-banks-grid');
+    if (!grid || !grid.parentNode) return;
+    if (!document.getElementById('fiflow-malvo-sandbox-banner')) {
+      var banner = document.createElement('div');
+      banner.id = 'fiflow-malvo-sandbox-banner';
+      banner.setAttribute('role', 'alert');
+      banner.style.cssText = 'margin-bottom:16px;border:1px solid #f59e0b;background:#fffbeb;color:#92400e;border-radius:12px;padding:12px 16px;font-size:13px;font-weight:600;';
+      banner.textContent = 'Ambiente Sandbox da Malvo — dados de teste: as conexões feitas pela Malvo neste ambiente exibem dados fictícios de demonstração (saldos e lançamentos de exemplo), não os dados reais do seu banco.';
+      grid.parentNode.insertBefore(banner, grid);
+    }
+    if (!itemIds || itemIds.length === 0) return;
+    grid.querySelectorAll('[data-conn-id]').forEach(function (card) {
+      var connId = card.getAttribute('data-conn-id');
+      if (!connId || itemIds.indexOf(connId) === -1) return;
+      if (card.querySelector('.fiflow-malvo-sandbox-badge')) return;
+      var badge = document.createElement('div');
+      badge.className = 'fiflow-malvo-sandbox-badge';
+      badge.style.cssText = 'display:inline-flex;align-items:center;border-radius:9999px;background:#f59e0b;color:#451a03;font-size:11px;font-weight:800;padding:4px 10px;margin-bottom:10px;letter-spacing:0.02em;';
+      badge.textContent = 'SANDBOX — DADOS DE TESTE (MALVO)';
+      card.insertBefore(badge, card.firstChild);
+    });
+  }
+
+  function initSandboxUi() {
+    var run = function () { applySandboxBadges(collectMalvoItemIdsFromCache()); };
+    run();
+    var grid = document.getElementById('fiflow-connected-banks-grid');
+    if (grid && window.MutationObserver) {
+      var pending = false;
+      var obs = new MutationObserver(function () {
+        if (pending) return;
+        pending = true;
+        setTimeout(function () { pending = false; run(); }, 60);
+      });
+      obs.observe(grid, { childList: true });
+    }
+  }
+
   // Capacidades: só mostra o botão se o servidor habilitar a Malvo.
   fetch('/api/malvo/status', { headers: authHeaders() })
     .then(function (res) { return res.ok ? res.json() : null; })
     .then(function (data) {
-      if (data && data.enabled) btn.hidden = false;
+      if (data && data.enabled) {
+        btn.hidden = false;
+        if (data.environment === 'sandbox') initSandboxUi();
+      }
     })
     .catch(function () { /* provedor indisponível: botão segue oculto */ });
 })();

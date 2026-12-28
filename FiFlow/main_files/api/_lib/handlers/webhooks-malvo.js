@@ -21,7 +21,8 @@ import { checkAndRecordWebhookIdempotency } from '../pluggy-security.js';
 import {
   getMalvoConfig,
   verifyMalvoWebhookSignature,
-  parseMalvoWebhookEvent
+  parseMalvoWebhookEvent,
+  getMalvoItem
 } from '../malvo.js';
 
 function rawBodyOf(req) {
@@ -88,12 +89,39 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Item purgado a pedido do titular (connection_purge_audit com
+    // purged_at): nunca reprocessar nem re-registrar. Sem esta trava, um
+    // webhook posterior da Malvo ressuscitaria a conexão removida.
+    const purgeRes = await supabaseRequest(`/connection_purge_audit?item_id=eq.${encodeURIComponent(itemId)}&purged_at=not.is.null&select=id&limit=1`);
+    const purgeRows = purgeRes.ok ? await purgeRes.json() : [];
+    if (Array.isArray(purgeRows) && purgeRows.length > 0) {
+      console.warn(`[Malvo Webhook] Item ${itemId} está purgado (removido pelo titular); evento ${event} ignorado.`);
+      return res.status(200).json({ received: true, blocked: 'purged_item', event });
+    }
+
     const connRes = await supabaseRequest(`/bank_connections?item_id=eq.${encodeURIComponent(itemId)}&select=id,user_id,metadata&limit=10`);
     const connRows = connRes.ok ? await connRes.json() : [];
     const connectionId = connRows?.[0]?.id || null;
-    // Sem conexão registrada, o clientUserId do próprio evento identifica
-    // o dono (o sync registra a conexão e valida a posse na API).
-    const userId = connRows?.[0]?.user_id || parsed.clientUserId || null;
+    let userId = connRows?.[0]?.user_id || null;
+    if (!userId) {
+      // Sem conexão registrada, o dono é resolvido pela API autenticada
+      // da Malvo (clientUserId/customerId DO ITEM), nunca pelo corpo do
+      // webhook: o webhook é um gatilho não autenticado e o clientUserId
+      // do evento pode ser forjado. Se a API não confirmar o dono, o
+      // evento é ignorado (um sync manual posterior cobre o item).
+      try {
+        const item = await getMalvoItem(itemId);
+        const apiOwnerId = String(item?.customerId || item?.clientUserId || item?.customer?.id || '').trim();
+        if (apiOwnerId) {
+          userId = apiOwnerId;
+          if (parsed.clientUserId && parsed.clientUserId !== apiOwnerId) {
+            console.warn(`[Malvo Webhook] clientUserId do evento diverge do dono na API para o item ${itemId}; usando o da API.`);
+          }
+        }
+      } catch (e) {
+        console.warn(`[Malvo Webhook] Não foi possível confirmar o dono do item ${itemId} na API:`, e?.message || e);
+      }
+    }
     const connectionMetadata = connRows?.[0]?.metadata || {};
 
     const eventKey = `malvo:${String(parsed.eventId || `${event}:${itemId}:${body?.data?.updatedAt || body?.updatedAt || ''}`)}`;

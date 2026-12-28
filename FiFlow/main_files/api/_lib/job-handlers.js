@@ -122,6 +122,12 @@ export function createJobHandlers(deps = {}) {
           if (malvoError?.code === 'OPEN_FINANCE_SYNC_LOCKED') {
             return { skipped: true, reason: 'open_finance_sync_locked', provider: 'malvo', code: malvoError.code };
           }
+          if (malvoError?.code === 'ITEM_PURGED_BLOCKED') {
+            return { skipped: true, reason: 'item_purged_blocked', provider: 'malvo', code: malvoError.code };
+          }
+          if (malvoError?.code === 'ITEM_OWNERSHIP_FORBIDDEN' || malvoError?.code === 'ITEM_OWNERSHIP_UNVERIFIED') {
+            return { skipped: true, reason: 'item_ownership_blocked', provider: 'malvo', code: malvoError.code };
+          }
           throw malvoError;
         }
         return {
