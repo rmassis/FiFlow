@@ -10,10 +10,19 @@ como **segundo provedor atrás de flag**, para teste controlado:
 - Rota de conexão: `POST /api/malvo/connect-token` (autenticada, mesmo
   padrão da Pluggy). Responde **503 `MALVO_DISABLED`** enquanto a flag
   estiver desligada.
-- Webhook: `POST /api/webhooks/malvo`, validando o header
-  `Malvo-Signature` (HMAC-SHA256 com `MALVO_WEBHOOK_SECRET`).
-  Idempotente; eventos de dados enfileiram `webhook_reprocess`
-  (`payload.provider = 'malvo'`) na fila `background_jobs` existente.
+- Webhook: `POST /api/webhooks/malvo`. Os webhooks da Malvo **não têm
+  assinatura HMAC** (SDK oficial @malvo/server): o endpoint trata o
+  evento como gatilho, é idempotente e enfileira `webhook_reprocess`
+  (`payload.provider = 'malvo'`); a confiança vem do re-fetch
+  autenticado no sync, que valida a posse do item (`clientUserId`).
+  Se um segredo for registrado como header customizado no Dashboard
+  (`Authorization: Bearer <segredo>` ou `X-Malvo-Webhook-Secret`), ele
+  é conferido contra `MALVO_WEBHOOK_SECRET` e marcado como verificado.
+- Endpoints de dados (API real, corrigido em 28/12/2026 após 404 em
+  produção): `GET /accounts?itemId=`, `GET /v2/transactions?accountId=`
+  (cursor) e `GET /investments?itemId=` — NÃO são sub-recursos de
+  `/items/{id}`. A apiKey vai no header `X-API-KEY`. O status saudável
+  do item é `UPDATED` (vocabulário Pluggy-like do SDK).
 - **Sync no motor (ligado):** o worker executa
   `syncMalvoItemForUser` (`api/_lib/openfinance-malvo-sync.js`): busca
   item/contas/transações/investimentos na Malvo e ingere pelo MESMO
@@ -36,7 +45,7 @@ como **segundo provedor atrás de flag**, para teste controlado:
 | `MALVO_ENABLED` | `true` (só no teste; qualquer outro valor desliga) |
 | `MALVO_CLIENT_ID` | Client ID da aplicação Sandbox no console Malvo |
 | `MALVO_CLIENT_SECRET` | Client Secret da aplicação Sandbox (o que o Rodrigo guardou) |
-| `MALVO_WEBHOOK_SECRET` | Segredo HMAC exibido ao configurar o webhook na aplicação Malvo |
+| `MALVO_WEBHOOK_SECRET` | Segredo opcional para registrar como header customizado do webhook no Dashboard Malvo (a Malvo não assina webhooks) |
 | `MALVO_REDIRECT_URL` | `https://app.fiflow.com.br/` (opcional; este é o padrão) |
 
 Nunca cole segredos em chat, commit ou log. Cadastro é feito direto no
@@ -50,17 +59,16 @@ painel da Vercel pelo Rodrigo.
 2. **Rodrigo**: no console Malvo → aplicação Sandbox → **Webhooks**,
    cadastrar a URL:
    `https://app.fiflow.com.br/api/webhooks/malvo`
-   e assinar os eventos `item.ready`, `item.error`, `item.completed`,
-   `sync.completed`, `sync.failed`, `transactions.updated`,
-   `transactions.created`, `account.updated`, `item.disconnected`.
-   O segredo HMAC exibido nessa tela é o valor de `MALVO_WEBHOOK_SECRET`.
+   com o evento `all` (os eventos reais usam barra: `item/created`,
+   `item/updated`, `item/error`, `item/deleted`,
+   `transactions/created`, `transactions/updated`).
 3. Teste (fluxo do Rodrigo, logado no app): abrir **Conexões Bancárias
    & Open Finance** → botão **Testar Malvo (Sandbox)** (só aparece com a
    flag ligada) → concluir a autorização no modal do Malvo Connect com
    um banco Sandbox (ex.: Itaú Sandbox/Nubank Sandbox) → ao voltar, o app
    chama `POST /api/malvo/sync` sozinho, mostra o status por item e
    recarrega com contas/lançamentos da Malvo nas telas.
-4. Conferir: no console Malvo o item muda para `READY`; a conexão
+4. Conferir: no console Malvo o item muda para `UPDATED`; a conexão
    aparece em Minhas Instituições Conectadas (selo/status por item); o
    webhook chega (log `[Malvo Webhook]` na Vercel) e o job
    `webhook_reprocess` com `provider: 'malvo'` em `background_jobs`

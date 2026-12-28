@@ -14,17 +14,23 @@ import { malvoAdapter } from '../api/_lib/openfinance-malvo-adapter.js';
 const USER = 'user-malvo-1';
 const ITEM = 'item-malvo-1';
 
+// Formato REAL do item Malvo (SDK @malvo/server types.ts): status usa o
+// vocabulário UPDATED/OUTDATED/LOGIN_ERROR... e o dono é `clientUserId`.
 const ITEM_READY = {
   id: ITEM,
-  status: 'READY',
-  customerId: USER,
+  status: 'UPDATED',
+  executionStatus: 'SUCCESS',
+  clientUserId: USER,
   connector: { id: 999, name: 'Itaú Sandbox' },
   consentExpiresAt: '2027-06-01T00:00:00.000Z'
 };
 
+// Formato REAL da conta Malvo: type BANK|CREDIT, subtype
+// CHECKING_ACCOUNT|SAVINGS_ACCOUNT|CREDIT_CARD, dados de cartão em
+// creditData e agência em bankData.transferNumber.
 const ACCOUNTS = [
-  { id: 'mvacc-checking-0001', type: 'CHECKING', name: 'Conta Corrente Itaú', balance: 4900, number: '12345-6', branchNumber: '0001' },
-  { id: 'mvacc-card-00000001', type: 'CREDIT_CARD', name: 'Cartão Itaú', balance: 50, creditLimit: 5000, number: '9999' }
+  { id: 'mvacc-checking-0001', itemId: ITEM, type: 'BANK', subtype: 'CHECKING_ACCOUNT', name: 'Conta Corrente Itaú', balance: 4900, currencyCode: 'BRL', number: '12345-6', bankData: { transferNumber: '0001' } },
+  { id: 'mvacc-card-00000001', itemId: ITEM, type: 'CREDIT', subtype: 'CREDIT_CARD', name: 'Cartão Itaú', balance: 50, currencyCode: 'BRL', number: '9999', creditData: { creditLimit: 5000, availableCreditLimit: 4950, balanceCloseDate: '2026-12-28', balanceDueDate: '2027-01-04' } }
 ];
 
 const TRANSACTIONS = [
@@ -44,7 +50,8 @@ function makeHarness({ item = ITEM_READY, store = {}, connRows = [], otherConnRo
   const client = {
     getItem: async () => item,
     getAccounts: async () => ACCOUNTS,
-    getTransactions: async () => TRANSACTIONS,
+    // API real: transações são POR CONTA (/v2/transactions?accountId=).
+    getTransactions: async (accountId) => TRANSACTIONS.filter((t) => t.accountId === accountId),
     getInvestments: async () => INVESTMENTS
   };
   const supabaseRequest = async (path, options = {}) => {
@@ -76,9 +83,11 @@ function makeHarness({ item = ITEM_READY, store = {}, connRows = [], otherConnRo
 }
 
 test('tipos de conta Malvo mapeiam para o vocabulário FiFlow', () => {
+  assert.equal(mapMalvoAccountType({ type: 'BANK', subtype: 'CHECKING_ACCOUNT' }), 'checking');
+  assert.equal(mapMalvoAccountType({ type: 'CREDIT', subtype: 'CREDIT_CARD' }), 'credit');
+  assert.equal(mapMalvoAccountType({ type: 'BANK', subtype: 'SAVINGS_ACCOUNT' }), 'savings');
   assert.equal(mapMalvoAccountType({ type: 'CHECKING' }), 'checking');
   assert.equal(mapMalvoAccountType({ type: 'CREDIT_CARD' }), 'credit');
-  assert.equal(mapMalvoAccountType({ type: 'SAVINGS_ACCOUNT' }), 'savings');
   assert.equal(mapMalvoAccountType({}), 'checking');
   assert.equal(malvoStoreAccountId('mvacc-checking-0001'), 'acc-mv-mvacc-ch');
 });
@@ -116,7 +125,7 @@ test('sync completo: conexão, contas, transações categorizadas, RAW e snapsho
   assert.equal(post.body.item_id, ITEM);
   assert.equal(post.body.connection_status, 'connected');
   assert.equal(post.body.metadata.provider, 'malvo');
-  assert.equal(post.body.metadata.malvoStatus, 'READY');
+  assert.equal(post.body.metadata.malvoStatus, 'UPDATED');
 
   // persistência fast com o delta
   assert.equal(h.calls.persistFast.length, 1);
@@ -171,8 +180,8 @@ test('re-sync é idempotente: nenhuma transação nova e categoria manual preser
   assert.ok(!h2.calls.supabase.some((c) => c.method === 'POST' && c.path === '/bank_connections'));
 });
 
-test('posse: customerId de outro usuário bloqueia o sync', async () => {
-  const h = makeHarness({ item: { ...ITEM_READY, customerId: 'outro-user' } });
+test('posse: clientUserId de outro usuário bloqueia o sync', async () => {
+  const h = makeHarness({ item: { ...ITEM_READY, clientUserId: 'outro-user' } });
   await assert.rejects(
     () => h.sync.syncMalvoItemForUser(USER, { itemId: ITEM }),
     (err) => err instanceof MalvoSyncError && err.code === 'ITEM_OWNERSHIP_FORBIDDEN' && err.status === 403
@@ -207,8 +216,8 @@ test('flag desligada: sync nem chama a Malvo', async () => {
   assert.equal(clientCalled, false);
 });
 
-test('status ERROR do item vira connection_status error', async () => {
-  const h = makeHarness({ item: { ...ITEM_READY, status: 'ERROR', error: { message: 'Falha no banco' } } });
+test('status LOGIN_ERROR do item vira connection_status error', async () => {
+  const h = makeHarness({ item: { ...ITEM_READY, status: 'LOGIN_ERROR', error: { message: 'Falha no banco' } } });
   const result = await h.sync.syncMalvoItemForUser(USER, { itemId: ITEM });
   assert.equal(result.connectionStatus, 'error');
   const post = h.calls.supabase.find((c) => c.method === 'POST' && c.path === '/bank_connections');

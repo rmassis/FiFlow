@@ -104,20 +104,31 @@ test('connect token: modo update leva itemId', async () => {
   assert.equal(call.body.itemId, 'item-9');
 });
 
-test('GET item/contas/transações/investimentos usam /items/{id}/... e desempacotam listas', async () => {
+test('GET dados usam os paths OFICIAIS do SDK (accounts/investments por itemId, transactions por conta com cursor)', async () => {
   const { fetchFn, calls } = mockFetch({
     'POST /auth': AUTH_OK,
-    'GET /items/item-1': res({ json: { id: 'item-1', status: 'READY' } }),
-    'GET /items/item-1/accounts': res({ json: { results: [{ id: 'a1' }] } }),
-    'GET /items/item-1/transactions': res({ json: [{ id: 't1' }] }),
-    'GET /items/item-1/investments': res({ json: { data: [{ id: 'i1' }] } })
+    'GET /items/item-1': res({ json: { id: 'item-1', status: 'UPDATED' } }),
+    'GET /accounts': res({ json: { results: [{ id: 'a1' }], total: 1, page: 1, totalPages: 1 } }),
+    'GET /v2/transactions': (n) => (n === 1
+      ? res({ json: { results: [{ id: 't1' }], next: '?accountId=a1&after=cur-1' } })
+      : res({ json: { results: [{ id: 't2' }], next: null } })),
+    'GET /investments': res({ json: { results: [{ id: 'i1' }], total: 1, page: 1, totalPages: 1 } })
   });
   const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
   const item = await client.getItem('item-1');
   assert.equal(item.mappedStatus.connectionStatus, 'connected');
   assert.deepEqual(await client.getAccounts('item-1'), [{ id: 'a1' }]);
-  assert.deepEqual(await client.getTransactions('item-1'), [{ id: 't1' }]);
+  // transações: duas páginas de cursor concatenadas
+  assert.deepEqual(await client.getTransactions('a1'), [{ id: 't1' }, { id: 't2' }]);
   assert.deepEqual(await client.getInvestments('item-1'), [{ id: 'i1' }]);
+  const accCall = calls.find((c) => c.key === 'GET /accounts');
+  assert.match(accCall.url, /itemId=item-1/);
+  const txCalls = calls.filter((c) => c.key === 'GET /v2/transactions');
+  assert.equal(txCalls.length, 2);
+  assert.match(txCalls[0].url, /accountId=a1/);
+  assert.match(txCalls[1].url, /after=cur-1/);
+  // apiKey vai em X-API-KEY (SDK oficial), além do Bearer
+  assert.equal(txCalls[0].init.headers['X-API-KEY'], 'key-1');
   assert.equal(calls.filter((c) => c.key === 'POST /auth').length, 1); // apiKey em cache
 });
 
@@ -185,6 +196,14 @@ test('mapeamento de status Malvo -> status interno', () => {
   assert.equal(mapMalvoItemStatus('ready').providerStatus, 'READY');
   assert.equal(mapMalvoItemStatus('QUALQUER').connectionStatus, 'pending');
   assert.equal(mapMalvoItemStatus('READY').provider, 'malvo');
+  // ItemStatus REAL do SDK (types.ts)
+  assert.equal(mapMalvoItemStatus('UPDATED').connectionStatus, 'connected');
+  assert.equal(mapMalvoItemStatus('OUTDATED').connectionStatus, 'connected');
+  assert.equal(mapMalvoItemStatus('CREATING').connectionStatus, 'pending');
+  assert.equal(mapMalvoItemStatus('UPDATING').connectionStatus, 'pending');
+  assert.equal(mapMalvoItemStatus('LOGIN_IN_PROGRESS').connectionStatus, 'pending');
+  assert.equal(mapMalvoItemStatus('LOGIN_ERROR').connectionStatus, 'error');
+  assert.equal(mapMalvoItemStatus('WAITING_USER_INPUT').connectionStatus, 'error');
 });
 
 test('adapter Malvo satisfaz o contrato canônico e preserva sinal', () => {
@@ -233,10 +252,23 @@ test('webhook: parse de evento e classificação de dados', () => {
   const e = parseMalvoWebhookEvent({ type: 'item.error', data: { itemId: 'item-8' } });
   assert.equal(e.itemId, 'item-8');
   assert.equal(e.isDataSync, false);
+  // Envelope REAL (SDK webhooks.ts): event com barra, itemId e
+  // clientUserId no topo, eventId como chave de idempotência.
+  const real = parseMalvoWebhookEvent({ event: 'transactions/created', eventId: 'ev-real', itemId: 'item-9', clientUserId: 'user-9', accountId: 'acc-1' });
+  assert.equal(real.itemId, 'item-9');
+  assert.equal(real.eventId, 'ev-real');
+  assert.equal(real.clientUserId, 'user-9');
+  assert.equal(real.isDataSync, true);
+  const realItem = parseMalvoWebhookEvent({ event: 'item/updated', eventId: 'ev-2', itemId: 'item-9', clientUserId: 'user-9' });
+  assert.equal(realItem.isDataSync, true);
+  const realErr = parseMalvoWebhookEvent({ event: 'item/error', eventId: 'ev-3', itemId: 'item-9' });
+  assert.equal(realErr.isDataSync, false);
 });
 
 test('fila: webhook_reprocess da Malvo chama o sync Malvo (não é mais skipped)', async () => {
   assert.equal(isProviderDataSyncEvent('item.ready', 'malvo'), true);
+  assert.equal(isProviderDataSyncEvent('item/created', 'malvo'), true);
+  assert.equal(isProviderDataSyncEvent('transactions/created', 'malvo'), true);
   assert.equal(isProviderDataSyncEvent('item.ready', 'pluggy'), false);
   assert.equal(isProviderDataSyncEvent('item/updated', 'pluggy'), true);
   const calls = [];

@@ -53,11 +53,17 @@ export class MalvoSyncError extends Error {
   }
 }
 
-/** Tipo FiFlow da conta a partir do payload Malvo. */
+/**
+ * Tipo FiFlow da conta a partir do payload Malvo REAL (SDK @malvo/server):
+ * type é 'BANK' | 'CREDIT' e subtype é 'CHECKING_ACCOUNT' |
+ * 'SAVINGS_ACCOUNT' | 'CREDIT_CARD'. Os formatos presumidos na 1ª fase
+ * (CHECKING/CREDIT_CARD em `type`) seguem aceitos por compatibilidade.
+ */
 export function mapMalvoAccountType(rawAccount = {}) {
   const t = String(rawAccount.type || rawAccount.accountType || '').trim().toUpperCase();
-  if (t === 'CREDIT' || t === 'CREDIT_CARD' || t === 'CREDITCARD') return 'credit';
-  if (t.includes('SAVING') || t.includes('POUPANCA') || t.includes('POUPANÇA')) return 'savings';
+  const st = String(rawAccount.subtype || rawAccount.subType || '').trim().toUpperCase();
+  if (t === 'CREDIT' || st === 'CREDIT_CARD' || t === 'CREDIT_CARD' || t === 'CREDITCARD') return 'credit';
+  if (st === 'SAVINGS_ACCOUNT' || t.includes('SAVING') || t.includes('POUPANCA') || t.includes('POUPANÇA')) return 'savings';
   return 'checking';
 }
 
@@ -103,12 +109,19 @@ export function createMalvoSync(deps = {}) {
     const fastPersist = options.fastPersist !== false;
     const now = new Date().toISOString();
 
-    // 1. Fonte: item + contas + transações (+ investimentos p/ snapshot).
-    const [item, rawAccounts, rawTransactions] = await Promise.all([
-      client.getItem(itemId),
-      client.getAccounts(itemId),
-      client.getTransactions(itemId)
-    ]);
+    // 1. Fonte (API real da Malvo): item, depois contas do item e, por
+    // conta, as transações via cursor /v2/transactions?accountId=.
+    // (A 1ª fase chamava /items/{id}/accounts|transactions — paths que
+    // não existem e retornavam 404; ver malvo.js e o SDK @malvo/server.)
+    const item = await client.getItem(itemId);
+    const rawAccounts = await client.getAccounts(itemId);
+    const accountsForTx = Array.isArray(rawAccounts) ? rawAccounts : [];
+    const rawTransactions = [];
+    for (const acc of accountsForTx) {
+      if (!acc?.id) continue;
+      const txs = await client.getTransactions(acc.id);
+      if (Array.isArray(txs)) rawTransactions.push(...txs);
+    }
     if (!item || typeof item !== 'object') {
       throw new MalvoSyncError('Item Malvo não encontrado.', { code: 'MALVO_ITEM_NOT_FOUND', status: 404 });
     }
@@ -262,7 +275,7 @@ export function createMalvoSync(deps = {}) {
       const isCard = accountType === 'credit';
       const accId = malvoStoreAccountId(rawAcc.id);
       const liveBalance = round2(Number(rawAcc.balance ?? rawAcc.availableBalance) || 0);
-      const creditLimit = round2(Number(rawAcc.creditLimit ?? rawAcc.limit ?? rawAcc.creditData?.creditLimit) || 0);
+      const creditLimit = round2(Number(rawAcc.creditData?.creditLimit ?? rawAcc.creditLimit ?? rawAcc.limit) || 0);
 
       let prevAccIdx = currentStore.accounts.findIndex(
         (a) => a && (a.id === accId || (a.provider === 'malvo' && String(a.providerAccountId || '') === String(rawAcc.id)))
@@ -279,18 +292,18 @@ export function createMalvoSync(deps = {}) {
         pluggyBalance: liveBalance,
         color: normalizeHexColor(rawAcc.primaryColor || brand.color, '#0C4F41'),
         creditLimit,
-        availableCreditLimit: isCard ? (rawAcc.availableCreditLimit != null ? round2(Number(rawAcc.availableCreditLimit) || 0) : (prevAcc?.availableCreditLimit ?? null)) : null,
+        availableCreditLimit: isCard ? ((rawAcc.creditData?.availableCreditLimit ?? rawAcc.availableCreditLimit) != null ? round2(Number(rawAcc.creditData?.availableCreditLimit ?? rawAcc.availableCreditLimit) || 0) : (prevAcc?.availableCreditLimit ?? null)) : null,
         usedCreditLimit: isCard ? round2(Math.max(0, liveBalance)) : null,
         bills: isCard ? (prevAcc?.bills || []) : undefined,
-        balanceDueDate: isCard ? (rawAcc.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
-        balanceCloseDate: isCard ? (rawAcc.balanceCloseDate || prevAcc?.balanceCloseDate || null) : null,
+        balanceDueDate: isCard ? (rawAcc.creditData?.balanceDueDate || rawAcc.balanceDueDate || prevAcc?.balanceDueDate || null) : null,
+        balanceCloseDate: isCard ? (rawAcc.creditData?.balanceCloseDate || rawAcc.balanceCloseDate || prevAcc?.balanceCloseDate || null) : null,
         lastDigits: rawAcc.number ? String(rawAcc.number).replace(/\D/g, '').slice(-4) : (prevAcc?.lastDigits || ''),
         itemId,
         pluggyAccountId: rawAcc.id,
         providerAccountId: rawAcc.id,
         provider: 'malvo',
         accountNumber: rawAcc.number || prevAcc?.accountNumber || '',
-        agency: rawAcc.branchNumber || rawAcc.agency || prevAcc?.agency || '',
+        agency: rawAcc.bankData?.transferNumber || rawAcc.branchNumber || rawAcc.agency || prevAcc?.agency || '',
         openFinance: true,
         isDemo: false
       };

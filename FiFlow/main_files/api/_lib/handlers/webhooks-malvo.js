@@ -1,22 +1,28 @@
 // api/webhooks/malvo.js
 // Webhook de eventos da Malvo (segundo provedor Open Finance).
 //
-// Segurança: assinatura HMAC-SHA256 no header Malvo-Signature validada
-// com MALVO_WEBHOOK_SECRET ANTES de qualquer processamento; sem segredo
-// configurado o endpoint responde 503 (não processa nada às cegas).
-// Idempotência: checkAndRecordWebhookIdempotency (mesma tabela/chave do
-// Pluggy, com prefixo `malvo:` no eventKey). Eventos de dados enfileiram
-// webhook_reprocess na fila background_jobs existente; o worker roda o
-// sync Malvo no motor (openfinance-malvo-sync.js) para provider=malvo.
+// Segurança (conforme o SDK oficial @malvo/server): os webhooks da Malvo
+// NÃO carregam assinatura HMAC — o header Malvo-Signature não existe.
+// Por isso este endpoint NÃO é um gate de HMAC: ele trata o webhook como
+// GATILHO e a confiança vem do re-fetch autenticado no sync, que valida a
+// posse do item (clientUserId do item == usuário da conexão) antes de
+// ingerir qualquer dado. Quando um segredo é registrado como header
+// customizado no Dashboard da Malvo (Authorization: Bearer <segredo> ou
+// X-Malvo-Webhook-Secret), ele é conferido e marcado como verificado; o
+// HMAC legado, se um dia aparecer, também é aceito.
+// Idempotência: checkAndRecordWebhookIdempotency (prefixo `malvo:`).
+// Eventos de dados enfileiram webhook_reprocess na fila existente; o
+// worker roda o sync Malvo (openfinance-malvo-sync.js, provider=malvo).
 
-import { supabaseRequest } from '..//supabase.js';
-import { defaultJobQueue, JOB_TYPES } from '..//background-jobs.js';
-import { checkAndRecordWebhookIdempotency } from '..//pluggy-security.js';
+import crypto from 'node:crypto';
+import { supabaseRequest } from '../supabase.js';
+import { defaultJobQueue, JOB_TYPES } from '../background-jobs.js';
+import { checkAndRecordWebhookIdempotency } from '../pluggy-security.js';
 import {
   getMalvoConfig,
   verifyMalvoWebhookSignature,
   parseMalvoWebhookEvent
-} from '..//malvo.js';
+} from '../malvo.js';
 
 function rawBodyOf(req) {
   if (typeof req.body === 'string') return req.body;
@@ -24,9 +30,35 @@ function rawBodyOf(req) {
   try { return JSON.stringify(req.body || {}); } catch { return ''; }
 }
 
+function timingSafeStringEqual(a, b) {
+  const ba = Buffer.from(String(a || ''), 'utf8');
+  const bb = Buffer.from(String(b || ''), 'utf8');
+  if (ba.length === 0 || ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+}
+
+/** Como o chamado foi autenticado: 'header' | 'hmac' | 'none'. */
+export function malvoWebhookAuthMode(req, cfg) {
+  const secret = String(cfg?.webhookSecret || '').trim();
+  if (!secret) return 'none';
+  const headers = req.headers || {};
+  const auth = String(headers['authorization'] || '');
+  if (auth.toLowerCase().startsWith('bearer ') && timingSafeStringEqual(auth.slice(7).trim(), secret)) {
+    return 'header';
+  }
+  if (timingSafeStringEqual(headers['x-malvo-webhook-secret'] || '', secret)) {
+    return 'header';
+  }
+  const signature = headers['malvo-signature'] || headers['Malvo-Signature'];
+  if (signature && verifyMalvoWebhookSignature(rawBodyOf(req), signature, secret).valid) {
+    return 'hmac';
+  }
+  return 'none';
+}
+
 export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Malvo-Signature');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Malvo-Signature, Authorization, X-Malvo-Webhook-Secret');
   res.setHeader('X-Content-Type-Options', 'nosniff');
 
   if (req.method === 'OPTIONS') {
@@ -37,16 +69,11 @@ export default async function handler(req, res) {
   }
 
   const cfg = getMalvoConfig();
-  if (!cfg.webhookSecret) {
-    console.warn('[Malvo Webhook] MALVO_WEBHOOK_SECRET não configurado; evento recusado.');
-    return res.status(503).json({ error: 'Webhook Malvo não configurado.' });
-  }
-
-  const signature = req.headers?.['malvo-signature'] || req.headers?.['Malvo-Signature'];
-  const check = verifyMalvoWebhookSignature(rawBodyOf(req), signature, cfg.webhookSecret);
-  if (!check.valid) {
-    console.warn(`[Malvo Webhook] Assinatura inválida (${check.reason}).`);
-    return res.status(401).json({ error: 'Assinatura inválida.' });
+  const authMode = malvoWebhookAuthMode(req, cfg);
+  if (authMode === 'none') {
+    // Sem assinatura na Malvo: segue como gatilho não verificado. O sync
+    // re-busca tudo pela API autenticada e confere a posse do item.
+    console.warn('[Malvo Webhook] Chamada sem header de segredo reconhecido; tratando como gatilho (sync valida a posse).');
   }
 
   const body = typeof req.body === 'object' && req.body ? req.body : (() => {
@@ -54,7 +81,7 @@ export default async function handler(req, res) {
   })();
   const parsed = parseMalvoWebhookEvent(body);
   const { event, itemId } = parsed;
-  console.log(`[Malvo Webhook] Evento recebido: ${event} para item ${itemId}`);
+  console.log(`[Malvo Webhook] Evento recebido: ${event} para item ${itemId} (auth=${authMode})`);
 
   if (!itemId) {
     return res.status(200).json({ received: true, ignored: 'no itemId' });
@@ -64,7 +91,9 @@ export default async function handler(req, res) {
     const connRes = await supabaseRequest(`/bank_connections?item_id=eq.${encodeURIComponent(itemId)}&select=id,user_id,metadata&limit=10`);
     const connRows = connRes.ok ? await connRes.json() : [];
     const connectionId = connRows?.[0]?.id || null;
-    const userId = connRows?.[0]?.user_id || null;
+    // Sem conexão registrada, o clientUserId do próprio evento identifica
+    // o dono (o sync registra a conexão e valida a posse na API).
+    const userId = connRows?.[0]?.user_id || parsed.clientUserId || null;
     const connectionMetadata = connRows?.[0]?.metadata || {};
 
     const eventKey = `malvo:${String(parsed.eventId || `${event}:${itemId}:${body?.data?.updatedAt || body?.updatedAt || ''}`)}`;
@@ -77,14 +106,13 @@ export default async function handler(req, res) {
     }
 
     if (!userId) {
-      // Item ainda não registrado no FiFlow (webhook chegou antes do
-      // registro da conexão): responde 200 para a Malvo não retentar em
-      // loop; o registro acontece no fluxo de conexão.
-      console.warn(`[Malvo Webhook] Conexão ${itemId} não encontrada no Supabase.`);
+      console.warn(`[Malvo Webhook] Item ${itemId} sem usuário identificável; evento ignorado.`);
       return res.status(200).json({ received: true, note: 'item not registered yet' });
     }
 
     const now = new Date().toISOString();
+    const isErrorEvent = event === 'item/error' || event === 'item.error';
+    const isDeletedEvent = event === 'item/deleted' || event === 'item.disconnected';
 
     if (parsed.isDataSync) {
       try {
@@ -100,23 +128,23 @@ export default async function handler(req, res) {
         // cobre o período.
         console.warn('[Malvo Webhook] Fila indisponível:', queueError?.message || queueError);
       }
-    } else if (connectionId && (event === 'item.error' || parsed.mappedStatus?.connectionStatus === 'error')) {
+    } else if (connectionId && (isErrorEvent || parsed.mappedStatus?.connectionStatus === 'error')) {
       await supabaseRequest(`/bank_connections?id=eq.${connectionId}&user_id=eq.${encodeURIComponent(userId)}`, {
         method: 'PATCH',
         body: JSON.stringify({
           connection_status: 'error',
           error_message: 'Falha na conexão bancária (Malvo). Reconecte para tentar novamente.',
-          metadata: { ...connectionMetadata, provider: 'malvo', malvoStatus: parsed.mappedStatus?.providerStatus || 'ERROR', lastErrorAt: now },
+          metadata: { ...connectionMetadata, provider: 'malvo', malvoStatus: parsed.mappedStatus?.providerStatus || 'LOGIN_ERROR', lastErrorAt: now },
           updated_at: now
         })
       });
-    } else if (connectionId && (event === 'item.disconnected' || parsed.mappedStatus?.connectionStatus === 'disconnected')) {
+    } else if (connectionId && (isDeletedEvent || parsed.mappedStatus?.connectionStatus === 'disconnected')) {
       await supabaseRequest(`/bank_connections?id=eq.${connectionId}&user_id=eq.${encodeURIComponent(userId)}`, {
         method: 'PATCH',
         body: JSON.stringify({
           is_active: false,
           connection_status: 'disconnected',
-          metadata: { ...connectionMetadata, provider: 'malvo', malvoStatus: 'DISCONNECTED', disconnectedAt: now },
+          metadata: { ...connectionMetadata, provider: 'malvo', malvoStatus: 'DELETED', disconnectedAt: now },
           updated_at: now
         })
       });
