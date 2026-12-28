@@ -3559,7 +3559,7 @@
     return modal;
   }
 
-  function openWalletTransactionModal(kind = 'expense', store, analytics) {
+  function openWalletTransactionModal(kind = 'expense', store, analytics, prefill = null) {
     const modal = ensureWalletTransactionModal();
     const isExpense = kind !== 'income';
     document.getElementById('fiflowWalletTxKind').value = isExpense ? 'expense' : 'income';
@@ -3568,6 +3568,15 @@
     document.getElementById('fiflowWalletTxDesc').value = '';
     document.getElementById('fiflowWalletTxAmount').value = '';
     document.getElementById('fiflowWalletTxDate').value = new Date().toISOString().slice(0, 10);
+    // P1: prévia do "Adicionar rápido" — preenche os campos para o usuário
+    // revisar e confirmar. Nada é salvo até ele clicar em Salvar aqui.
+    if (prefill && typeof prefill === 'object') {
+      if (prefill.description) document.getElementById('fiflowWalletTxDesc').value = String(prefill.description);
+      if (Number(prefill.amount) > 0) {
+        document.getElementById('fiflowWalletTxAmount').value = Number(prefill.amount)
+          .toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      }
+    }
     const errEl = document.getElementById('fiflowWalletTxError');
     errEl.classList.add('hidden');
 
@@ -3583,6 +3592,21 @@
 
     const catSel = document.getElementById('fiflowWalletTxCategory');
     catSel.innerHTML = buildCategorySelectOptionsHtml(isExpense ? 'Outros' : 'Outros Recebimentos', store);
+
+    // P1: aplica a prévia do "Adicionar rápido" (categoria sugerida pelas
+    // regras existentes e conta pela forma de pagamento citada na frase).
+    // Continua sendo só pré-preenchimento: salvar exige o clique do usuário.
+    if (prefill && typeof prefill === 'object') {
+      if (prefill.category) {
+        const wanted = [...catSel.options].find((o) => o.value === prefill.category);
+        if (wanted) catSel.value = prefill.category;
+      }
+      if (prefill.accountHint) {
+        const isCreditAcc = (a) => a.type === 'credit' || a.tipo === 'cartao' || a.isCredit === true;
+        const hinted = items.find((a) => prefill.accountHint === 'credit' ? isCreditAcc(a) : !isCreditAcc(a));
+        if (hinted) accSel.value = String(hinted.id);
+      }
+    }
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -3640,6 +3664,174 @@
         submitBtn.textContent = isExpense ? 'Salvar despesa' : 'Salvar receita';
       }
     };
+  }
+
+  // ===== P1 Organizze→FiFlow (28/12/2026) ==============================
+  // 1) Personalizar o Painel: liga/desliga os cards reais do Painel,
+  //    persistido por usuário em store.preferences.dashboardCards
+  //    (aditivo; fallback = todos ligados). O Radar é crítico (alertas
+  //    proativos com severity danger/warning) e nunca é escondido —
+  //    ver DASHBOARD_CARDS em fiflow-selectors.js.
+  // 2) Adicionar rápido: frase curta em linguagem natural vira PRÉVIA no
+  //    modal de novo lançamento (parser puro FiFlowQuickAdd + categoria
+  //    pelo motor existente). NUNCA salva sem o clique de confirmar.
+  // =====================================================================
+
+  function dashboardCardElement(key) {
+    switch (key) {
+      case 'radar': return document.getElementById('fiflow-proactive-radar');
+      case 'kpis': return document.querySelector('[data-fiflow-kpi-row="true"]');
+      case 'carteira': return document.querySelector('.fiflow-dash-wallet');
+      case 'fluxo': return document.getElementById('fiflowCashflowChartContainer')?.closest('.fiflow-chart-card') || null;
+      case 'eficiencia': {
+        const box = document.getElementById('fiflowEfficiencyContainer');
+        return box?.parentElement || box;
+      }
+      case 'copiloto': {
+        const card = document.getElementById('fiflow-ai-chat-card');
+        return card?.closest('.fiflow-dash-ai') || card;
+      }
+      default: return null;
+    }
+  }
+
+  function applyDashboardPreferences(store) {
+    if (currentPageName() !== 'index.html') return;
+    const sel = global.FiFlowSelectors;
+    if (!sel?.resolveDashboardCards) return;
+    const visible = sel.resolveDashboardCards(store?.preferences);
+    for (const card of sel.DASHBOARD_CARDS) {
+      const el = dashboardCardElement(card.key);
+      if (el) el.style.display = visible[card.key] ? '' : 'none';
+    }
+    // Linha de gráficos some inteira quando Fluxo e Eficiência estão off.
+    const chartsRow = document.querySelector('[data-fiflow-charts-row="true"]');
+    if (chartsRow) chartsRow.style.display = (!visible.fluxo && !visible.eficiencia) ? 'none' : '';
+    syncDashboardCustomizePanel(store);
+  }
+
+  function syncDashboardCustomizePanel(store) {
+    const list = document.getElementById('fiflow-dash-customize-list');
+    const sel = global.FiFlowSelectors;
+    if (!list || !sel?.resolveDashboardCards) return;
+    const visible = sel.resolveDashboardCards((store || state.store)?.preferences);
+    list.querySelectorAll('input[data-dash-card]').forEach((input) => {
+      input.checked = visible[input.getAttribute('data-dash-card')] !== false;
+    });
+  }
+
+  async function persistDashboardCards(nextCards) {
+    const sel = global.FiFlowSelectors;
+    if (!sel?.normalizeDashboardCards) return;
+    // Escrita sempre a partir da store completa (leitura incremental).
+    if (typeof ensureFullStore === 'function' && isStorePartial(state.store)) {
+      await ensureFullStore();
+    }
+    const prev = state.store;
+    const preferences = {
+      ...(prev?.preferences || {}),
+      dashboardCards: sel.normalizeDashboardCards(nextCards)
+    };
+    const nextStore = { ...prev, preferences };
+    applyDashboardPreferences(nextStore);
+    try {
+      await saveStoreMutation(nextStore);
+      showToast('Painel personalizado salvo.');
+    } catch (err) {
+      applyDashboardPreferences(prev);
+      showToast(err.message || 'Não foi possível salvar a personalização do Painel.', 'error');
+    }
+  }
+
+  function bindDashboardPersonalize() {
+    const btn = document.getElementById('fiflow-dash-customize-btn');
+    const panel = document.getElementById('fiflow-dash-customize-panel');
+    const list = document.getElementById('fiflow-dash-customize-list');
+    const sel = global.FiFlowSelectors;
+    if (!btn || !panel || !list || !sel?.DASHBOARD_CARDS) return;
+    if (!list.__fiflowBuilt) {
+      list.__fiflowBuilt = true;
+      list.innerHTML = sel.DASHBOARD_CARDS.map((card) => `
+        <label class="flex items-center justify-between gap-3 py-1.5 ${card.critical ? 'opacity-70' : 'cursor-pointer'}">
+          <span class="text-sm font-medium text-bgray-700 dark:text-bgray-50">${escapeHtml(card.label)}${card.critical ? ' <span class="text-xs font-semibold text-bgray-500 dark:text-bgray-400">(sempre visível — alertas)</span>' : ''}</span>
+          <input type="checkbox" data-dash-card="${escapeHtml(card.key)}" ${card.critical ? 'checked disabled' : ''} class="h-4 w-4 shrink-0 accent-emerald-500" />
+        </label>`).join('');
+      list.querySelectorAll('input[data-dash-card]').forEach((input) => {
+        input.addEventListener('change', () => {
+          const next = {};
+          list.querySelectorAll('input[data-dash-card]').forEach((i) => {
+            next[i.getAttribute('data-dash-card')] = i.checked;
+          });
+          persistDashboardCards(next);
+        });
+      });
+      const resetBtn = document.getElementById('fiflow-dash-customize-reset');
+      if (resetBtn && !resetBtn.__fiflowBound) {
+        resetBtn.__fiflowBound = true;
+        resetBtn.addEventListener('click', () => persistDashboardCards({}));
+      }
+    }
+    syncDashboardCustomizePanel(state.store);
+    if (!btn.__fiflowBound) {
+      btn.__fiflowBound = true;
+      btn.addEventListener('click', () => {
+        panel.hidden = !panel.hidden;
+        btn.setAttribute('aria-expanded', panel.hidden ? 'false' : 'true');
+      });
+    }
+  }
+
+  // Categoria sugerida pelas regras EXISTENTES: motor de categorização
+  // (regras do usuário > histórico > dicionário/palavras-chave), carregado
+  // sob demanda fora do caminho crítico de boot.
+  async function ensureQuickAddEngine() {
+    if (!global.FiFlowCategorization) await loadScriptOnce('fiflow-categorization-engine.js');
+  }
+
+  function quickAddCategorySuggestion({ description, type, amount }) {
+    const engine = global.FiFlowCategorization;
+    if (!engine?.classifyTransaction) return null;
+    const signed = type === 'income' ? Math.abs(amount) : -Math.abs(amount);
+    const history = (state.store?.transactions || []).filter((t) => t && t.cat && !t.deletedAt);
+    const res = engine.classifyTransaction(
+      { description, amount: signed },
+      { rules: state.store?.userRules || [], history }
+    );
+    return res?.category || null;
+  }
+
+  function bindQuickAdd() {
+    const form = document.getElementById('fiflow-quick-add-form');
+    if (!form || form.__fiflowBound) return;
+    form.__fiflowBound = true;
+    const input = document.getElementById('fiflow-quick-add-input');
+    const errorEl = document.getElementById('fiflow-quick-add-error');
+    const showError = (msg) => {
+      if (!errorEl) return;
+      errorEl.textContent = msg || '';
+      errorEl.classList.toggle('hidden', !msg);
+    };
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      showError('');
+      if (!global.FiFlowQuickAdd?.parseQuickAdd) {
+        showError('Adicionar rápido indisponível no momento. Use o lançamento manual.');
+        return;
+      }
+      await ensureQuickAddEngine();
+      const preview = global.FiFlowQuickAdd.parseQuickAdd(input.value, {
+        suggestCategory: quickAddCategorySuggestion
+      });
+      if (!preview.ok) {
+        showError(preview.error);
+        input.focus();
+        return;
+      }
+      // Só prévia: abre o modal de novo lançamento preenchido; salvar
+      // continua exigindo a confirmação do usuário dentro do modal.
+      openWalletTransactionModal(preview.type, state.store, state.analytics, preview);
+      input.value = '';
+    });
   }
 
   // Hidrata Minha Carteira (my-wallet.html) usando exclusivamente os seletores da Fase 1
@@ -13943,6 +14135,9 @@ ${userName}`;
 
       // --- Fase crítica: valores visíveis primeiro ---
       hydrateHeaderAndNav(store, analytics);
+      // P1: personalização do Painel aplica já na fase crítica (sem flash
+      // de cards que o usuário desligou).
+      if (page === 'index.html') applyDashboardPreferences(store);
       if (KPI_PAGES.has(page)) {
         hydrateKPIsAndSidebarWidgets(store, effectiveAnalytics, options);
       }
@@ -13970,7 +14165,9 @@ ${userName}`;
           if (page === 'index.html') {
             bindTableControls(analytics);
             hydrateCharts(effectiveAnalytics);
+            bindDashboardPersonalize();
           }
+          if (page === 'transaction.html') bindQuickAdd();
           emitBudgetThresholdEvents(effectiveAnalytics?.model || store);
           ensureInsightsLoaded();
           global.dispatchEvent(new CustomEvent('fiflow:store-updated', {

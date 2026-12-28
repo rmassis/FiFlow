@@ -9,6 +9,7 @@
 
 import { selectors, insights, buildCanonicalModel, canonicalPeriod, selectFourViews } from './canonical-model.js';
 import safeOps from '../../assets/js/fiflow-safe-operations.js';
+import quickAdd from '../../assets/js/fiflow-quick-add.js';
 import { buildMerchantResidue, cachedSuggestions, AI_AUTO_THRESHOLD, AI_SUGGEST_THRESHOLD } from './ai-categorization.js';
 import { buildOrganizationEvidence, renderOrganizationAnomalies, renderAttentionToday } from './skill-organizacao.js';
 import { reconcileTransactions } from './reconciliation-engine.js';
@@ -48,12 +49,11 @@ function hashCanonical(value) {
   return `cp-${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
-export function parseBRL(raw) {
-  const m = String(raw || '').replace(/\s/g, '').match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
-  if (!m) return null;
-  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
-  return Number.isFinite(n) ? round2(n) : null;
-}
+// P1 (28/12/2026): a lógica pura de valor BRL foi extraída para o módulo
+// compartilhado assets/js/fiflow-quick-add.js (mesma fonte do "Adicionar
+// rápido" do navegador). parseBRL continua exportado daqui, delegando —
+// sem duplicar lógica divergente.
+export const parseBRL = quickAdd.parseBRLAmount;
 
 function parseDateBR(raw) {
   const s = String(raw || '').trim();

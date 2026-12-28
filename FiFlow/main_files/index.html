@@ -25,6 +25,22 @@
         <main class="w-full px-6 pb-6 pt-[100px] sm:pt-[156px] xl:px-12 xl:pb-12">
           <!-- write your code here-->
           <div id="fiflow-active-filters-bar" class="fiflow-active-filters-bar" hidden aria-live="polite"></div>
+          <!-- P1: Personalizar o Painel (cards ligados/desligados por usuário) -->
+          <div class="mb-4 flex flex-col items-end gap-2">
+            <button type="button" id="fiflow-dash-customize-btn" aria-expanded="false" aria-controls="fiflow-dash-customize-panel"
+              class="rounded-lg border border-bgray-200 bg-white px-3.5 py-2 text-xs font-semibold text-bgray-700 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-50 dark:hover:bg-darkblack-500">
+              Personalizar painel
+            </button>
+            <div id="fiflow-dash-customize-panel" hidden
+              class="w-full max-w-sm rounded-lg border border-bgray-200 bg-white p-4 shadow-lg dark:border-darkblack-400 dark:bg-darkblack-600">
+              <div class="mb-1 flex items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-bgray-900 dark:text-white">Cards do Painel</h3>
+                <button type="button" id="fiflow-dash-customize-reset" class="text-xs font-semibold text-success-300 hover:underline">Restaurar padrões</button>
+              </div>
+              <p class="mb-2 text-xs text-bgray-500 dark:text-bgray-50">Escolha o que aparece no seu Painel. A escolha fica salva na sua conta.</p>
+              <div id="fiflow-dash-customize-list"></div>
+            </div>
+          </div>
           <div class="fiflow-dashboard-grid">
 
             <!-- Bloco de métricas superiores (Radar + 3 KPIs) -->
@@ -742,6 +758,7 @@
   <script src="./assets/js/fiflow-categorization-engine.js?v=2.40"></script>
   <script src="./assets/js/fiflow-selectors.js?v=3.13"></script>
   <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-quick-add.js"></script>
   <script src="./assets/js/fiflow-data.js?v=3.13"></script>
   <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
   <script src="./assets/js/fiflow-ai-chat.js?v=3.12"></script>
