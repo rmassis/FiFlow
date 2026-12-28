@@ -3,6 +3,7 @@
 // Sincroniza user_profiles, user_settings, categories, categorization_rules,
 // financial_goals, budgets, accounts, transactions, synced_transactions e fiflow_stores.
 
+import { createHash } from 'node:crypto';
 import { supabaseRequest, saveUserStore, hashStoreData } from './supabase.js';
 import { paginatedPath } from './pagination.js';
 import { normalizeHexColor, isSystemRule, VALID_CATEGORIES } from './categorizer.js';
@@ -1055,6 +1056,16 @@ function buildDbTransactionPayload(userId, tx, isCard, dbAccountId, categoryId, 
     tax_scope: taxScope,
     is_internal_transfer: isInternalTransfer,
     pluggy_transaction_id: extKey,
+    // Missão Malvo (28/12/2026): identidade genérica de provedor na
+    // projeção relacional. external_id espelha a chave externa canônica;
+    // dedup_hash é o fallback determinístico da missão
+    // (conta + data + valor + descrição normalizada + tipo) e sustenta o
+    // índice único parcial (user_id, external_id) anti-duplicidade.
+    external_id: extKey || null,
+    data_source: tx.openFinance ? 'open_finance' : (String(tx.operationType || '').toUpperCase().includes('IMPORT') || tx.importedFrom ? 'import' : 'manual'),
+    dedup_hash: createHash('sha256')
+      .update([String(dbAccountId || ''), cleanDate, String(amount), String(tx.description || '').trim().toLowerCase().replace(/\s+/g, ' '), dbType].join('|'))
+      .digest('hex'),
     operation_type: tx.operationType || (tx.openFinance ? 'OPEN_FINANCE' : 'MANUAL_OR_IMPORT'),
     updated_at: now
   };
