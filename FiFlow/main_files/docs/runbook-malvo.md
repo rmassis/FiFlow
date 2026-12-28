@@ -14,9 +14,20 @@ como **segundo provedor atrás de flag**, para teste controlado:
   `Malvo-Signature` (HMAC-SHA256 com `MALVO_WEBHOOK_SECRET`).
   Idempotente; eventos de dados enfileiram `webhook_reprocess`
   (`payload.provider = 'malvo'`) na fila `background_jobs` existente.
-  **Limite atual:** o worker reconhece o job Malvo e o encerra como
-  `skipped: malvo_sync_not_implemented` — a ingestão/sync Malvo no motor
-  é a fase seguinte; até lá nenhum dado Malvo entra nas telas.
+- **Sync no motor (ligado):** o worker executa
+  `syncMalvoItemForUser` (`api/_lib/openfinance-malvo-sync.js`): busca
+  item/contas/transações/investimentos na Malvo e ingere pelo MESMO
+  pipeline da Pluggy (merge preservando categoria manual, passe de
+  categorização, RAW append-only `provider='malvo'`, Fase 3, conciliação
+  e persistência fast/full), gravando `bank_connections` com
+  `metadata.provider = 'malvo'`. Investimentos por enquanto são só
+  snapshot bruto + contagem em `store.meta.malvoInvestmentSnapshots`
+  (sem telas novas).
+- Sync manual: `POST /api/malvo/sync` `{itemId}` (autenticado) — é o que
+  o botão **Testar Malvo (Sandbox)** da tela de Conexões chama depois do
+  Malvo Connect; a primeira chamada também registra a conexão.
+- Capacidades: `GET /api/malvo/status` devolve só `{enabled}` para o
+  frontend decidir se mostra o botão (nenhum segredo é exposto).
 
 ## Variáveis de ambiente (Vercel → projeto `fiflow-v3-oficial` → Production)
 
@@ -43,13 +54,17 @@ painel da Vercel pelo Rodrigo.
    `sync.completed`, `sync.failed`, `transactions.updated`,
    `transactions.created`, `account.updated`, `item.disconnected`.
    O segredo HMAC exibido nessa tela é o valor de `MALVO_WEBHOOK_SECRET`.
-3. Teste: usuário logado chama `POST /api/malvo/connect-token` e recebe
-   `{connectToken, provider: 'malvo'}`; abrir o Malvo Connect com esse
-   token e conectar um banco Sandbox (ex.: Itaú Sandbox/Nubank Sandbox).
-4. Conferir: no console Malvo o item muda para `READY`; o webhook chega
-   (log `[Malvo Webhook]` na Vercel) e um job `webhook_reprocess` com
-   `provider: 'malvo'` aparece em `background_jobs` (encerrado como
-   skipped até a fase de sync).
+3. Teste (fluxo do Rodrigo, logado no app): abrir **Conexões Bancárias
+   & Open Finance** → botão **Testar Malvo (Sandbox)** (só aparece com a
+   flag ligada) → concluir a autorização no modal do Malvo Connect com
+   um banco Sandbox (ex.: Itaú Sandbox/Nubank Sandbox) → ao voltar, o app
+   chama `POST /api/malvo/sync` sozinho, mostra o status por item e
+   recarrega com contas/lançamentos da Malvo nas telas.
+4. Conferir: no console Malvo o item muda para `READY`; a conexão
+   aparece em Minhas Instituições Conectadas (selo/status por item); o
+   webhook chega (log `[Malvo Webhook]` na Vercel) e o job
+   `webhook_reprocess` com `provider: 'malvo'` em `background_jobs`
+   termina com contagens de sincronização (não mais skipped).
 
 ## Desligar / rollback
 

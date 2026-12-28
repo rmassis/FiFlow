@@ -297,10 +297,10 @@ export const extractBrazilDate = adapterExtractBrazilDate;
 /**
  * Normaliza e classifica uma transação bruta do Pluggy
  */
-export function normalizePluggyTransaction(rawTx, account, userRules = []) {
+export function normalizePluggyTransaction(rawTx, account, userRules = [], adapter = pluggyAdapter) {
   // Fronteira modular: payload do provedor vira DTO canônico no adapter;
   // daqui em diante o núcleo só conhece o DTO (trocar provedor = novo adapter).
-  const dto = pluggyAdapter.toCanonicalTransaction(rawTx, account);
+  const dto = adapter.toCanonicalTransaction(rawTx, account);
   const desc = dto.description;
   const merchantName = dto.merchantName;
   const payerName = dto.payerName;
@@ -547,6 +547,20 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     installmentNumber: dto.installmentNumber,
     totalInstallments: dto.totalInstallments
   };
+}
+
+/**
+ * Mesmo pipeline de normalização/categorização da Pluggy para OUTRO
+ * provedor Open Finance: basta passar o adapter canônico dele (ex.:
+ * malvoAdapter). O DTO define provider/externalId/canonicalId; o campo
+ * legado pluggyTransactionId carrega o id do provedor por compatibilidade
+ * com as chaves de merge/persistência existentes.
+ */
+export function normalizeProviderTransaction(rawTx, account, userRules = [], adapter) {
+  if (!adapter || typeof adapter.toCanonicalTransaction !== 'function') {
+    throw new Error('normalizeProviderTransaction: adapter canônico é obrigatório');
+  }
+  return normalizePluggyTransaction(rawTx, account, userRules, adapter);
 }
 
 const PASS_GENERIC_CATEGORIES = new Set(['Outros', 'Outros Recebimentos', 'Serviços', 'Excepcional']);
