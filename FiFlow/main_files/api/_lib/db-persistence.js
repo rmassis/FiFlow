@@ -1454,7 +1454,10 @@ export async function persistFastOpenFinanceDeltaToSupabase(user, store, options
     : [];
 
   const [storeSaved, dbAccountIdByStoreAccId, referencedMap, taxonomyMap] = await Promise.all([
-    saveUserStore(userId, store),
+    // Versionamento otimista opt-in: quem informa expectedStoreVersion
+    // (pipeline de ingestão) exige a versão base; divergência lança
+    // STORE_VERSION_CONFLICT em vez de sobrescrever a store de outro sync.
+    saveUserStore(userId, store, { expectedVersion: options.expectedStoreVersion ?? null }),
     syncAccountsRelational(userId, store.accounts || [], store.transactions || []),
     referencedCategories.length > 0 ? syncUserCategories(userId, referencedCategories) : Promise.resolve(new Map()),
     ensureFullCategoryTaxonomy(userId)
@@ -1485,6 +1488,175 @@ export async function persistFastOpenFinanceDeltaToSupabase(user, store, options
     transactionsCount: (store.transactions || []).length,
     txSyncResult
   };
+}
+
+/**
+ * Chaves de identidade de um lançamento na store (mesma precedência usada
+ * no merge dos syncs): id próprio, id canônico do motor, id do provedor e
+ * hash de conteúdo.
+ */
+export function storeTxIdentityKeys(tx) {
+  if (!tx || typeof tx !== 'object') return [];
+  return [tx.id, tx.canonicalId, tx.pluggyTransactionId, tx.hash]
+    .filter((v) => v != null && String(v) !== '')
+    .map((v) => String(v));
+}
+
+function cloneJson(value) {
+  return value == null ? value : JSON.parse(JSON.stringify(value));
+}
+
+/**
+ * Reaplica o delta de UM sync (contas tocadas + lançamentos tocados) sobre
+ * uma store recém-lida do banco, preservando todo o resto da store fresca —
+ * inclusive lançamentos de OUTROS provedores/bancos gravados por um sync
+ * concorrente e categorias manuais mais recentes. É a peça que permite
+ * retry seguro após STORE_VERSION_CONFLICT sem reexecutar o provedor:
+ * o merge pesado já aconteceu; aqui só transplantamos o delta.
+ *
+ * options: { accountIds: string[], touchedTransactions: object[] }
+ */
+export function mergeStoreDeltaIntoFreshStore(freshStore, deltaStore, options = {}) {
+  const merged = cloneJson(freshStore) || {};
+  merged.accounts = Array.isArray(merged.accounts) ? merged.accounts : [];
+  merged.transactions = Array.isArray(merged.transactions) ? merged.transactions : [];
+  const delta = deltaStore && typeof deltaStore === 'object' ? deltaStore : {};
+
+  // Contas do sync (upsert por id; sem accountIds, considera as contas que
+  // aparecem nos lançamentos tocados).
+  const touched = Array.isArray(options.touchedTransactions) ? options.touchedTransactions : [];
+  const accountIds = new Set((options.accountIds || []).map((v) => String(v)));
+  if (accountIds.size === 0) {
+    for (const tx of touched) {
+      if (tx?.accountId) accountIds.add(String(tx.accountId));
+    }
+  }
+  const accIdxById = new Map(merged.accounts.map((a, i) => [String(a?.id), i]));
+  for (const acc of Array.isArray(delta.accounts) ? delta.accounts : []) {
+    if (!acc?.id || !accountIds.has(String(acc.id))) continue;
+    const copy = cloneJson(acc);
+    const idx = accIdxById.get(String(acc.id));
+    if (idx != null) merged.accounts[idx] = copy;
+    else {
+      accIdxById.set(String(acc.id), merged.accounts.length);
+      merged.accounts.push(copy);
+    }
+  }
+
+  // Lançamentos tocados (upsert pela primeira chave de identidade que
+  // casar). Categoria manual da store FRESCA vence o delta defasado: se o
+  // lançamento fresco está marcado como editado pelo usuário e o delta
+  // traz outra categoria, os campos de categoria do fresco são mantidos —
+  // mesma preservação que o merge do sync faz contra a store base.
+  const txIdxByKey = new Map();
+  merged.transactions.forEach((t, i) => {
+    for (const k of storeTxIdentityKeys(t)) {
+      if (!txIdxByKey.has(k)) txIdxByKey.set(k, i);
+    }
+  });
+  for (const tx of touched) {
+    if (!tx || typeof tx !== 'object') continue;
+    let idx = null;
+    for (const k of storeTxIdentityKeys(tx)) {
+      if (txIdxByKey.has(k)) { idx = txIdxByKey.get(k); break; }
+    }
+    const copy = cloneJson(tx);
+    if (idx == null) {
+      const newIdx = merged.transactions.length;
+      merged.transactions.push(copy);
+      for (const k of storeTxIdentityKeys(copy)) txIdxByKey.set(k, newIdx);
+      continue;
+    }
+    const freshTx = merged.transactions[idx];
+    if (freshTx?.userEditedCat && copy.cat !== freshTx.cat) {
+      copy.cat = freshTx.cat;
+      copy.categorySource = freshTx.categorySource || 'manual';
+      copy.categoryLayer = freshTx.categoryLayer || freshTx.categorySource || 'manual';
+      copy.categoryConfidence = freshTx.categoryConfidence ?? 1;
+      copy.categoryJustification = freshTx.categoryJustification || copy.categoryJustification;
+      copy.needsIdentification = false;
+      copy.isTransfer = Boolean(freshTx.isTransfer);
+      copy.isInvestment = Boolean(freshTx.isInvestment);
+      copy.userEditedCat = true;
+      if (freshTx.structuralNature) copy.structuralNature = freshTx.structuralNature;
+    }
+    merged.transactions[idx] = copy;
+    for (const k of storeTxIdentityKeys(copy)) {
+      if (!txIdxByKey.has(k)) txIdxByKey.set(k, idx);
+    }
+  }
+
+  merged.transactions.sort((a, b) => String(b?.date || '').localeCompare(String(a?.date || '')));
+  merged.meta = {
+    ...(merged.meta || {}),
+    lastSyncedAt: delta.meta?.lastSyncedAt || merged.meta?.lastSyncedAt || new Date().toISOString()
+  };
+  return merged;
+}
+
+/**
+ * Persiste a store de um sync Open Finance com proteção contra corrida
+ * entre syncs simultâneos do mesmo usuário (incidente de 28/12/2026:
+ * syncs concorrentes carregavam a mesma store_version e o save sem
+ * versão de um sobrescrevia o merge do outro — o Santander sumiu da
+ * store enquanto RAW/relacional ficaram íntegros).
+ *
+ * Estratégia: salvamento VERSIONADO com a versão lida no início do sync
+ * (store.meta.storeVersion, gravada por getUserStore). Em
+ * STORE_VERSION_CONFLICT, relê a store fresca (force), reaplica só o
+ * delta deste sync (mergeStoreDeltaIntoFreshStore) e tenta de novo —
+ * até maxAttempts. Sem versão conhecida (store legada/nova), mantém o
+ * comportamento anterior (save sem versão) uma única vez.
+ *
+ * params: { user, store, options, persist, reloadStore, maxAttempts }
+ * - persist: persistFastOpenFinanceDeltaToSupabase ou
+ *   persistFullUserDataToSupabase (ambos aceitam options.expectedStoreVersion).
+ * - reloadStore: (userId) => Promise<store fresca com meta.storeVersion>.
+ * Retorna o resultado da persistência + { store, attempts, conflictRetries }.
+ */
+export async function persistOpenFinanceStoreWithRetry(params = {}) {
+  const { user, store, options = {}, persist, reloadStore } = params;
+  const maxAttempts = Math.max(1, Number(params.maxAttempts) || 3);
+  const userId = typeof user === 'string' ? user : user?.id;
+  if (!userId || !store || typeof store !== 'object' || typeof persist !== 'function') {
+    return { ok: false, error: 'Parâmetros de persistência inválidos', store };
+  }
+
+  let current = store;
+  let baseVersion = Number(current?.meta?.storeVersion);
+  if (!Number.isFinite(baseVersion)) {
+    const result = await persist(user, current, { ...options });
+    return { ...(result || {}), store: current, attempts: 1, conflictRetries: 0 };
+  }
+
+  const isConflict = (err, result) =>
+    err?.code === 'STORE_VERSION_CONFLICT' || result?.code === 'STORE_VERSION_CONFLICT';
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let result = null;
+    let thrown = null;
+    try {
+      result = await persist(user, current, { ...options, expectedStoreVersion: baseVersion });
+    } catch (err) {
+      thrown = err;
+    }
+    if (!isConflict(thrown, result)) {
+      if (thrown) throw thrown;
+      // Save versionado confirmado: a store em memória avança a versão.
+      current.meta = { ...(current.meta || {}), storeVersion: baseVersion + 1 };
+      return { ...(result || {}), store: current, attempts: attempt, conflictRetries: attempt - 1 };
+    }
+    if (attempt === maxAttempts || typeof reloadStore !== 'function') break;
+    const fresh = await reloadStore(userId);
+    const freshVersion = Number(fresh?.meta?.storeVersion);
+    if (!fresh || !Number.isFinite(freshVersion)) break;
+    current = mergeStoreDeltaIntoFreshStore(fresh, current, options);
+    baseVersion = freshVersion;
+  }
+
+  const conflict = new Error('STORE_VERSION_CONFLICT');
+  conflict.code = 'STORE_VERSION_CONFLICT';
+  throw conflict;
 }
 
 /**

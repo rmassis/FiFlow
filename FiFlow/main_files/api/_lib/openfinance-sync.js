@@ -13,7 +13,7 @@ import {
   reconcileInterAccountTransfers,
   deduplicateTransactions
 } from './categorizer.js';
-import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase } from './db-persistence.js';
+import { persistFullUserDataToSupabase, persistFastOpenFinanceDeltaToSupabase, persistOpenFinanceStoreWithRetry } from './db-persistence.js';
 import { restoreStandbyInStore } from './connection-standby.js';
 import { enqueueAiCategorization } from './ai-categorization.js';
 import {
@@ -410,7 +410,18 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
 
   if (targetItemIds.length === 0) {
     if (categorizationPassCount > 0) {
-      await persistFullUserDataToSupabase({ id: userId }, currentStore, { connIdByItemId: new Map() });
+      const passPersisted = await persistOpenFinanceStoreWithRetry({
+        user: { id: userId },
+        store: currentStore,
+        options: {
+          connIdByItemId: new Map(),
+          touchedTransactions: [...passAffectedById.values()],
+          accountIds: []
+        },
+        persist: persistFullUserDataToSupabase,
+        reloadStore: (uid) => getUserStore(uid, true)
+      });
+      if (passPersisted?.store) currentStore = passPersisted.store;
     }
     return {
       syncedItemsCount: 0,
@@ -952,20 +963,21 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
     if (rawIngestion.failed > 0) console.warn(`[Fase3] RAW append-only: ${rawIngestion.failed}/${rawIngestion.attempted} registros não gravados.`);
   } catch (e) { console.warn('[Fase3] RAW append-only falhou (sync segue):', e?.message || e); }
 
-  // Persistência Fast-Path (incremental) ou Completa
-  if (fastPersist) {
-    await persistFastOpenFinanceDeltaToSupabase(
-      { id: userId },
-      currentStore,
-      { connIdByItemId: existingConnByItem, newTransactionsCount, touchedTransactions }
-    );
-  } else {
-    await persistFullUserDataToSupabase(
-      { id: userId },
-      currentStore,
-      { connIdByItemId: existingConnByItem }
-    );
-  }
+  // Persistência Fast-Path (incremental) ou Completa, com proteção contra
+  // corrida entre syncs simultâneos: save versionado e, em conflito,
+  // reload fresco + reaplicação do delta destes itens (o save sem versão
+  // de um sync apagava o merge do outro — incidente de 28/12/2026).
+  const syncedAccountIds = [...new Set(
+    (currentStore.accounts || []).filter((a) => a && targetItemIds.includes(a.itemId)).map((a) => a.id)
+  )];
+  const persisted = await persistOpenFinanceStoreWithRetry({
+    user: { id: userId },
+    store: currentStore,
+    options: { connIdByItemId: existingConnByItem, newTransactionsCount, touchedTransactions, accountIds: syncedAccountIds },
+    persist: fastPersist ? persistFastOpenFinanceDeltaToSupabase : persistFullUserDataToSupabase,
+    reloadStore: (uid) => getUserStore(uid, true)
+  });
+  if (persisted?.store) currentStore = persisted.store;
 
   return {
     syncedItemsCount: targetItemIds.length,
