@@ -100,3 +100,50 @@ export function applyStoreReadContract(payload, opts = {}) {
     }
   };
 }
+
+// ---- Página relacional (Fase A: paginação no banco) --------------------
+// A projeção public.transactions NÃO guarda todos os campos da store
+// (status, subcategoria, deletedAt etc.), então ela nunca é servida
+// crua: ela define, no BANCO (LIMIT/OFFSET + count), QUAIS lançamentos
+// formam a página e em que ordem; os objetos servidos são os da store
+// (fidelidade total), localizados pela chave externa. Qualquer erro ou
+// divergência cai no fatiamento legado da store JSONB (fallback).
+export function storeTxExtKey(tx) {
+  if (!tx || typeof tx !== 'object') return null;
+  if (tx.pluggyTransactionId) return String(tx.pluggyTransactionId);
+  const id = tx.id || tx.hash;
+  return id ? `local:${id}` : null;
+}
+
+export function resolveRelationalTxPage(storeTransactions, relPage, opts = {}) {
+  const all = Array.isArray(storeTransactions) ? storeTransactions : [];
+  const fallback = { source: 'store-jsonb-fallback', transactions: null };
+  if (!relPage || !Array.isArray(relPage.rows)) return fallback;
+  const total = Number(relPage.total);
+  if (!Number.isFinite(total) || total !== all.length) return fallback;
+  // O espelho relacional exclui soft-deletados/demo: se a store tem
+  // algum, os totais/ordem não são comparáveis -> legado.
+  if (all.some((t) => t && (t.deletedAt || t.isDemo))) return fallback;
+  const byKey = new Map();
+  for (const tx of all) {
+    const k = storeTxExtKey(tx);
+    if (k && !byKey.has(k)) byKey.set(k, tx);
+  }
+  const page = [];
+  for (const row of relPage.rows) {
+    const key = row?.pluggy_transaction_id ? String(row.pluggy_transaction_id) : null;
+    const tx = key ? byKey.get(key) : null;
+    if (!tx) return fallback;
+    page.push(tx);
+  }
+  const offset = Math.max(0, Math.trunc(opts.txOffset || 0));
+  const expected = Math.max(0, Math.min(Number(opts.txLimit) || 0, total - offset));
+  if (page.length !== expected) return fallback;
+  return { source: 'relational-db-page', transactions: page };
+}
+
+export function applyStoreReadContractWithSource(payload, opts = {}, source = 'store') {
+  const out = applyStoreReadContract(payload, opts);
+  out._readContract = { ...out._readContract, source };
+  return out;
+}
