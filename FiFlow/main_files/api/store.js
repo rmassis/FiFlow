@@ -5,7 +5,7 @@ import { getAuthenticatedUser, getUserStore, getSystemConfig, supabaseRequest, h
 import { getItem } from './_lib/pluggy.js';
 import { normalizeStoreShape, discoverActiveItemIds, syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 import { reconcileInterAccountTransfers } from './_lib/categorizer.js';
-import { ensureUserProfileAndSettings, persistFullUserDataToSupabase, reconcileStoreWithRelationalTables } from './_lib/db-persistence.js';
+import { ensureExistingStoreProvisioning, ensureUserProfileAndSettings, persistFullUserDataToSupabase, reconcileStoreWithRelationalTables } from './_lib/db-persistence.js';
 import { prepareStatementImport } from './_lib/statement-importer.js';
 import {
   assertNoCrossUserStoreImportConflict,
@@ -497,6 +497,10 @@ export default async function handler(req, res) {
       }
       await persistFullUserDataToSupabase(user, store);
     } else {
+      // Contas criadas antes do seed completo não podem depender de um POST
+      // futuro para receber categorias/regras/perfil: o GET é o login/boot,
+      // então o reparo idempotente roda aqui antes de devolver a store.
+      await ensureExistingStoreProvisioning(user, store);
       await reconcileStoreWithRelationalTables(user.id, store);
     }
 
