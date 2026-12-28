@@ -1323,6 +1323,12 @@
       }
     }
 
+    // Leitura incremental (opt-in): desligada por padrão; o caminho legado
+    // acima/abaixo é o fallback e continua sendo o comportamento normal.
+    if (!syncPluggy && isIncrementalReadEnabled()) {
+      return fetchStoreIncremental();
+    }
+
     const endpoint = syncPluggy ? '/api/store?sync=true' : '/api/store';
     const cachedForEtag = !syncPluggy ? readStoredCache() : null;
     const etagHeaders = cachedForEtag?.etag ? { 'If-None-Match': cachedForEtag.etag } : {};
@@ -1388,6 +1394,74 @@
 
     return store;
   }
+
+  // ---- Contrato incremental de leitura do store (v1) -------------------
+  // O servidor aceita ?view=summary (resumo leve sem transações) e
+  // ?txLimit/?txCursor (transações paginadas). O front continua lendo a
+  // store completa por padrão (fallback legado); o modo incremental só é
+  // usado quando explicitamente ligado por window.FIFLOW_INCREMENTAL_READ
+  // ou localStorage fiflow_incremental_read=1, e remonta a MESMA store
+  // completa ao final — nenhum consumidor percebe diferença de formato.
+  const STORE_READ_PAGE_SIZE = 500;
+
+  function isIncrementalReadEnabled() {
+    if (global.FIFLOW_INCREMENTAL_READ === true) return true;
+    try { return localStorage.getItem('fiflow_incremental_read') === '1'; } catch { return false; }
+  }
+
+  async function fetchStoreReadPage({ view = 'full', txLimit = null, txCursor = null } = {}) {
+    const params = new URLSearchParams();
+    if (view === 'summary') params.set('view', 'summary');
+    if (txLimit) params.set('txLimit', String(txLimit));
+    if (txCursor) params.set('txCursor', String(txCursor));
+    const qs = params.toString();
+    let res = await fetch(apiUrl(`/api/store${qs ? `?${qs}` : ''}`), { headers: getAuthHeaders() });
+    if (res.status === 401) {
+      const refreshed = await global.FiFlowSupabaseAuth?.refreshSession?.();
+      if (refreshed?.access_token) {
+        res = await fetch(apiUrl(`/api/store${qs ? `?${qs}` : ''}`), { headers: getAuthHeaders() });
+      }
+    }
+    if (!res.ok) throw new Error(`Erro ao carregar dados (${res.status})`);
+    return res.json();
+  }
+
+  async function fetchStoreIncremental() {
+    const first = await fetchStoreReadPage({ txLimit: STORE_READ_PAGE_SIZE });
+    if (!first || typeof first !== 'object') return null;
+    const contract = first._readContract || {};
+    if (!contract.nextCursor) {
+      // Store pequena ou servidor sem o contrato: já é a store completa.
+      state.store = first;
+      state.analytics = computeAnalytics(first);
+      writeStoredCache(first);
+      global.PlanGuard?.syncFromStore?.(first);
+      return first;
+    }
+    const allTransactions = Array.isArray(first.transactions) ? [...first.transactions] : [];
+    let cursor = contract.nextCursor;
+    while (cursor) {
+      const page = await fetchStoreReadPage({ txLimit: STORE_READ_PAGE_SIZE, txCursor: cursor });
+      if (Array.isArray(page?.transactions)) allTransactions.push(...page.transactions);
+      cursor = page?._readContract?.nextCursor || null;
+    }
+    const store = { ...first, transactions: allTransactions };
+    delete store._readContract;
+    state.store = store;
+    state.analytics = computeAnalytics(store);
+    writeStoredCache(store);
+    global.PlanGuard?.syncFromStore?.(store);
+    return store;
+  }
+
+  global.FiFlowStoreRead = {
+    version: 1,
+    isEnabled: isIncrementalReadEnabled,
+    fetchSummary: () => fetchStoreReadPage({ view: 'summary' }),
+    fetchTransactionsPage: (txCursor = null, txLimit = STORE_READ_PAGE_SIZE) =>
+      fetchStoreReadPage({ txLimit, txCursor }),
+    fetchStoreIncremental
+  };
 
   async function saveStoreMutation(updatedStore) {
     const cleanStore = { ...updatedStore };
