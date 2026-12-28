@@ -47,10 +47,15 @@
         Antes de aplicar ou apagar, baixe seu export de dados (LGPD) em Configurações.
       </p>
       <div class="mt-4 flex flex-wrap gap-2">
-        <button type="button" id="fso-preview-recat" class="rounded-lg bg-success-300 px-4 py-2 text-sm font-semibold text-white">Prévia: recategorizar específicas</button>
-        <button type="button" id="fso-preview-delete" class="rounded-lg border border-bgray-300 px-4 py-2 text-sm font-semibold dark:border-darkblack-400">Prévia: limpar criados manualmente</button>
-        <button type="button" id="fso-list-batches" class="rounded-lg border border-bgray-300 px-4 py-2 text-sm font-semibold dark:border-darkblack-400">Lotes e restauração</button>
+        <button type="button" id="fso-preview-recat" class="rounded-lg bg-success-300 px-4 py-2 text-sm font-semibold text-white">Recategorizar específicas — ver prévia</button>
+        <button type="button" id="fso-preview-delete" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600 dark:border-red-400">Apagar lançamentos manuais — ver prévia</button>
+        <button type="button" id="fso-list-batches" class="rounded-lg border border-bgray-300 px-4 py-2 text-sm font-semibold dark:border-darkblack-400">Histórico de lotes e restauração</button>
       </div>
+      <p class="mt-2 text-xs text-bgray-500 dark:text-bgray-50">
+        Ferramentas avançadas — você não precisa delas para começar. "Apagar" é sempre
+        soft-delete restaurável por lote e nunca inclui lançamentos vindos do Open Finance.
+        Nada acontece sem a prévia e a sua confirmação digitada.
+      </p>
       <div id="fso-output" class="mt-4 text-sm" aria-live="polite"></div>`;
     main.appendChild(section);
 
@@ -124,7 +129,7 @@
               suggestionIds
             });
             out.innerHTML = `<p class="font-semibold">Aplicado: ${num(r.appliedCount)} lançamento(s). ` +
-              `Lote <code>${esc(r.batchId || '-')}</code> guardado para restauração em "Lotes e restauração". ` +
+              `Lote <code>${esc(r.batchId || '-')}</code> guardado para restauração em "Histórico de lotes e restauração". ` +
               `Recarregue a página para ver os novos números.</p>`;
           } catch (err) { fail(err); }
         });
@@ -185,7 +190,7 @@
               buckets
             });
             out.innerHTML = `<p class="font-semibold">Soft-delete feito: ${num(r.deletedCount)} lançamento(s). ` +
-              `Lote <code>${esc(r.batchId || '-')}</code> restaurável em "Lotes e restauração". ` +
+              `Lote <code>${esc(r.batchId || '-')}</code> restaurável em "Histórico de lotes e restauração". ` +
               `Recarregue a página para ver os novos números.</p>`;
           } catch (err) { fail(err); }
         });

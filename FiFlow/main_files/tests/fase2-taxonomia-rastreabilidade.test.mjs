@@ -66,7 +66,9 @@ test('regra e IA não inventam categoria fora da taxonomia', () => {
 
 test('UI recolhe zeradas e oferece prévia sem executar', () => {
   assert.match(dataSrc, /sem movimento no período recolhida/);
-  assert.match(dataSrc, /Prévia retroativa do motor \(não executada\)/);
+  // Renomeado em 2026-12-27 (conta nova): "Prévia de recategorização
+  // (nada foi aplicado)" — mesmo comportamento, nome compreensível.
+  assert.match(dataSrc, /Prévia de recategorização \(nada foi aplicado\)/);
   assert.match(dataSrc, /Dicionário:/);
   assert.match(dataSrc, /Palavra-chave:/);
 });
