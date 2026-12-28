@@ -85,7 +85,7 @@ test('vip_lifetime comum não ganha cotas ilimitadas', () => {
 
   const openFinance = checkOpenFinanceConnectionAllowance(store, 'user-test', 6, now);
   assert.equal(openFinance.allowed, false);
-  assert.equal(openFinance.limit, 6);
+  assert.equal(openFinance.limit, 2); // Missão Malvo 28/12/2026: Pro = até 2 conexões
 
   const ai = checkAiRequestAllowance(store, 'user-test', now);
   assert.equal(ai.allowed, false);
