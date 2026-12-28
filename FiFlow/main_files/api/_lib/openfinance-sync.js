@@ -28,6 +28,7 @@ import {
   AccountOwnershipConflictError,
   ManualOpenFinanceConflictError
 } from './account-ownership-guard.js';
+import { checkOpenFinanceSyncAllowanceForUser } from './plans-entitlements.js';
 
 function round2(val) {
   return Math.round((Number(val) || 0) * 100) / 100;
@@ -369,6 +370,33 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
   const todayIso = getTodayBrazilIso();
 
   let currentStore = normalizeStoreShape(await getUserStore(userId), userId);
+
+  // Gate de plano da SINCRONIZAÇÃO Open Finance (regra 28/12/2026):
+  // sync automático/manual só a partir do Premium (até 3 conexões) e Pro
+  // (até 6); Freemium não sincroniza mesmo com conexões ativas guardadas
+  // (downgrade) — os dados ficam preservados, apenas não atualizam. Este
+  // motor é o ponto único por onde passam cron, fila, webhooks, sync
+  // manual, pós-login e auto-recuperação, então o gate aqui cobre todos.
+  const syncAllowance = await checkOpenFinanceSyncAllowanceForUser(
+    currentStore,
+    { id: userId, email: currentStore.userProfile?.email || null }
+  ).catch(() => null);
+  if (syncAllowance && !syncAllowance.allowed) {
+    console.log(`[OpenFinance Sync] Sync bloqueado pelo plano (${syncAllowance.plan}) para o usuário ${userId}: ${syncAllowance.code}`);
+    return {
+      syncedItemsCount: 0,
+      accountsCount: 0,
+      transactionsCount: 0,
+      newTransactionsCount: 0,
+      categorizationPassCount: 0,
+      bankNames: [],
+      mode: incremental ? 'incremental' : 'full',
+      durationMs: Date.now() - syncStartMs,
+      store: currentStore,
+      planBlocked: true,
+      syncAllowance
+    };
+  }
 
   // Remover contas/transações de demonstração caso existissem
   currentStore.accounts = currentStore.accounts.filter(a => !a?.isDemo);
