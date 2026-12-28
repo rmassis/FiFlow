@@ -31,7 +31,7 @@
       monthlyPrice: 14.9,
       annualMonthlyEquivalent: 9.9,
       annualTotal: 118.8,
-      maxBankConnections: 3,
+      maxBankConnections: 1,
       maxMonthlyTransactions: null,
       aiMonthlyQuota: 0,
       byokEnabled: false,
@@ -42,7 +42,7 @@
       highlights: [
         'Tudo do plano Freemium',
         'Importação de extratos (OFX/CSV) ilimitada',
-        'Open Finance automatizado (até 3 conexões)',
+        'Conexão automática via Open Finance (1 banco)',
         'Indicadores econômicos públicos (IPCA, Selic, CDI)'
       ]
     }),
@@ -53,7 +53,7 @@
       monthlyPrice: 24.9,
       annualMonthlyEquivalent: 16.58,
       annualTotal: 199.0,
-      maxBankConnections: 6,
+      maxBankConnections: 2,
       maxMonthlyTransactions: null,
       aiMonthlyQuota: 100,
       byokEnabled: true,
@@ -62,7 +62,7 @@
       hasAiConsultant: true,
       hasAdvancedSimulators: true,
       highlights: [
-        'Tudo do plano Premium (até 6 conexões Open Finance)',
+        'Tudo do plano Premium (até 2 bancos via Open Finance)',
         'Consultor IA gerenciado (100 req/mês) ou ilimitado via BYOK',
         'Suporte BYOK: OpenAI, Anthropic, Gemini ou Ollama local',
         'Simuladores Avançados: Waterfall, Termômetro de Dívidas, Poder de Compra e Rentabilidade Real'
@@ -321,7 +321,7 @@
           plan: planId,
           limit: 0,
           current: 0,
-          reason: 'O Open Finance automatizado está disponível a partir do plano Premium (até 3 conexões) e Pro (até 6 conexões).'
+          reason: 'A conexão automática via Open Finance está disponível a partir do plano Premium (1 banco) e Pro (até 2 bancos).'
         };
       }
       const activeCount = Number(
@@ -338,7 +338,7 @@
           current: activeCount,
           reason:
             planId === 'premium'
-              ? `Você atingiu o limite de ${cfg.maxBankConnections} conexões bancárias do plano Premium. Faça upgrade para o Pro e conecte até 6 instituições.`
+              ? `Você atingiu o limite de ${cfg.maxBankConnections} conexão bancária do plano Premium. Faça upgrade para o Pro e conecte até 2 instituições.`
               : `Você atingiu o teto máximo de ${cfg.maxBankConnections} conexões bancárias ativas do plano Pro.`
         };
       }
