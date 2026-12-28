@@ -212,6 +212,6 @@ test('P0 ficha: regras de edição não mudam — update continua só com catego
 // ---------- Asset ----------
 
 test('P0: asset bump 3.31 no build', () => {
-  // Pin atualizado a cada bump subsequente (3.35 na P2; 3.34 foi da correção da corrida; 3.33 foi do Sync Malvo), como a P0 fez com o da Fase C.
-  assert.ok(read('build-vercel.mjs').includes("ASSET_VERSION = '3.35'"));
+  // Pin atualizado a cada bump subsequente (3.36 na P2; 3.35 foi da guarda Sandbox da Malvo; 3.34 foi da correção da corrida; 3.33 foi do Sync Malvo), como a P0 fez com o da Fase C.
+  assert.ok(read('build-vercel.mjs').includes("ASSET_VERSION = '3.36'"));
 });

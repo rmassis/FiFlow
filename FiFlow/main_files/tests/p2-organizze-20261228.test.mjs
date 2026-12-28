@@ -1,5 +1,5 @@
-// P2 Organizze→FiFlow (28/12/2026, asset 3.35): subcategorias.
-// (3.35 porque a 3.34 foi usada pela correção da corrida entre syncs e a 3.33 pelo Sync Malvo, mergeados na main
+// P2 Organizze→FiFlow (28/12/2026, asset 3.36): subcategorias.
+// (3.36 porque a 3.35 foi usada pela guarda Sandbox da Malvo, a 3.34 pela correção da corrida entre syncs e a 3.33 pelo Sync Malvo, mergeados na main
 // durante a execução da P2 — a tarefa partiu da main em 3.32.)
 // Modelo aditivo e retrocompatível: categoria ganha `parentName` opcional
 // (o FiFlow referencia categorias POR NOME em transações, regras e
@@ -191,8 +191,8 @@ test('P2 servidor: API valida o vínculo, bloqueia arquivar pai com filhas e pro
   assert.ok(handler.includes('parentName,'), 'registro salvo carrega parentName');
 });
 
-test('P2 build/migração: asset 3.35, módulo injetado e migração aditiva com rollback', () => {
-  assert.ok(build.includes("const ASSET_VERSION = '3.35'"), 'asset bump 3.35');
+test('P2 build/migração: asset 3.36, módulo injetado e migração aditiva com rollback', () => {
+  assert.ok(build.includes("const ASSET_VERSION = '3.36'"), 'asset bump 3.36');
   assert.ok(build.includes('fiflow-category-tree.js'), 'build injeta o módulo antes do fiflow-data.js');
   const mig = read('supabase/migrations/20261228_p2_subcategorias_parent.sql');
   assert.ok(mig.includes('add column if not exists parent_id'), 'migração aditiva parent_id');
