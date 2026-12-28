@@ -9,8 +9,11 @@
 //
 // Contrato (docs.malvo.io):
 // - POST /auth {clientId, clientSecret} -> {apiKey} (Bearer, ~2h de TTL)
-// - POST /connect-tokens {customerId, redirectUrl, scopes} -> connect token
-//   de uso único (~30 min) para abrir o Malvo Connect no navegador.
+// - POST /connect_token {clientUserId, webhookUrl, itemId?} -> {accessToken}
+//   Token de uso único (~30 min) para abrir o Malvo Connect no navegador.
+//   ATENÇÃO: o endpoint oficial é /connect_token (underscore), conforme o
+//   SDK @malvo/server e os SDKs de Connect; '/connect-tokens' NÃO existe
+//   na API e retorna 404 (bug corrigido em 2026-12-28).
 // - GET /items/{id}, /items/{id}/accounts, /items/{id}/transactions,
 //   /items/{id}/investments; DELETE /items/{id}.
 // - Erros: 401 renova a apiKey UMA vez e repete; 429 respeita o header
@@ -67,7 +70,8 @@ export function getMalvoConfig(env = process.env) {
     clientSecret,
     webhookSecret,
     baseUrl: resolveMalvoBaseUrl(env.MALVO_BASE_URL),
-    redirectUrl: String(env.MALVO_REDIRECT_URL || 'https://app.fiflow.com.br/').trim()
+    redirectUrl: String(env.MALVO_REDIRECT_URL || 'https://app.fiflow.com.br/').trim(),
+    webhookUrl: String(env.MALVO_WEBHOOK_URL || 'https://app.fiflow.com.br/api/webhooks/malvo').trim()
   };
 }
 
@@ -291,15 +295,16 @@ export function createMalvoClient({
     }
   }
 
-  async function createConnectToken(userId, { redirectUrl, itemId, scopes } = {}) {
+  async function createConnectToken(userId, { itemId, webhookUrl } = {}) {
     const cfg = getMalvoConfig(env);
+    // Payload no formato do SDK oficial (@malvo/server createConnectToken):
+    // { clientUserId, webhookUrl } e itemId no modo update.
     const payload = {
-      customerId: String(userId),
-      redirectUrl: String(redirectUrl || cfg.redirectUrl),
-      scopes: Array.isArray(scopes) && scopes.length ? [...scopes] : [...MALVO_DEFAULT_SCOPES]
+      clientUserId: String(userId),
+      webhookUrl: String(webhookUrl || cfg.webhookUrl)
     };
     if (itemId) payload.itemId = String(itemId);
-    const data = await request('/connect-tokens', { method: 'POST', body: payload });
+    const data = await request('/connect_token', { method: 'POST', body: payload });
     const token = data?.accessToken || data?.connectToken || data?.token;
     if (!token) {
       throw new MalvoApiError('Resposta Malvo sem connect token.', { code: 'MALVO_CONNECT_TOKEN_EMPTY' });
