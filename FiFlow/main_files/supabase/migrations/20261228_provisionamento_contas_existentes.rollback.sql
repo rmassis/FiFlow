@@ -1,0 +1,25 @@
+-- Rollback conservador do backfill 20261228_provisionamento_contas_existentes.
+--
+-- NÃO execute um DELETE amplo: public.categories não tem marcador de origem
+-- do backfill e uma categoria canônica pode ter sido criada legitimamente
+-- por outro caminho. O rollback seguro é restaurar a partir dos snapshots
+-- pré-backfill preservados pela operação:
+--   * fiflow_stores.data (userProfile/userRules) — snapshot completo;
+--   * public.categories — lista de IDs/nomes pré-existentes;
+--   * public.categorization_rules — prioridades/origin pré-existentes.
+--
+-- Procedimento:
+-- 1. Interrompa deploys/escritas do app.
+-- 2. Exporte o estado pós-backfill para comparação.
+-- 3. Restaure fiflow_stores.data apenas dos usuários alterados pelo backfill.
+-- 4. Para categorization_rules, restaure priority/category_name/origin das
+--    linhas pré-existentes e apague somente IDs que não existiam no snapshot.
+-- 5. Para categories, apague somente IDs que não existiam no snapshot
+--    pré-backfill e que não sejam referenciados por transactions, budgets,
+--    financial_goals ou recurring_bills.
+-- 6. Revalide contagens por usuário contra o snapshot antes de reabrir.
+--
+-- Este arquivo é intencionalmente apenas documental: automatizar a restauração
+-- sem conferir os snapshots poderia apagar categorias personalizadas ou
+-- referenciadas criadas depois do backfill.
+select 'rollback manual documentado: nenhum comando destrutivo executado' as notice;

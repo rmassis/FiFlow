@@ -393,6 +393,70 @@ export async function ensureFullCategoryTaxonomy(userId) {
   return map;
 }
 
+const _existingStoreProvisioningCache = new Map();
+const EXISTING_STORE_PROVISIONING_TTL_MS = 10 * 60 * 1000;
+
+/**
+ * 2c. Reparo de provisionamento para stores que JÁ existem.
+ *
+ * A taxonomia completa e a projeção de regras só eram chamadas pelo caminho
+ * de PERSISTÊNCIA (POST/sync). Uma conta criada antes dessas correções podia
+ * fazer login e GETs indefinidamente sem nunca disparar o seed: o GET lia a
+ * store existente e só reconciliava contas/transações relacionais. O mesmo
+ * valia para o perfil: contas provisionadas antes do seed de perfil ficavam
+ * com userProfile em branco para sempre, embora meta.userName/Auth tivessem
+ * o nome. Este reparo roda no GET de store existente, é idempotente, tem
+ * cache por instância e nunca sobrescreve nome/e-mail já preenchidos.
+ */
+export async function ensureExistingStoreProvisioning(user, store) {
+  const userId = typeof user === 'string' ? user : user?.id;
+  if (!userId || !store || typeof store !== 'object') {
+    return { ok: false, profileRepaired: false };
+  }
+  const key = String(userId);
+  const hit = _existingStoreProvisioningCache.get(key);
+  if (hit && Date.now() - hit < EXISTING_STORE_PROVISIONING_TTL_MS) {
+    return { ok: true, skippedByCache: true, profileRepaired: false };
+  }
+  _existingStoreProvisioningCache.set(key, Date.now());
+
+  let profileRepaired = false;
+  const profile = store.userProfile && typeof store.userProfile === 'object'
+    ? store.userProfile
+    : {};
+  if (!String(profile.fname || '').trim() && !String(profile.email || '').trim()) {
+    const userObj = typeof user === 'object' && user !== null ? user : {};
+    const fullName = String(
+      store.meta?.userName ||
+      userObj.user_metadata?.full_name ||
+      userObj.user_metadata?.name ||
+      (userObj.email ? userObj.email.split('@')[0] : '') ||
+      ''
+    ).replace(/\s+/g, ' ').trim();
+    if (fullName || userObj.email) {
+      const parts = fullName.split(' ').filter(Boolean);
+      store.userProfile = {
+        ...profile,
+        fname: parts[0] || '',
+        lname: parts.slice(1).join(' '),
+        email: userObj.email || profile.email || ''
+      };
+      profileRepaired = true;
+      await saveUserStore(key, store).catch(() => false);
+    }
+  }
+
+  await Promise.all([
+    ensureFullCategoryTaxonomy(key),
+    syncCategorizationRules(key, Array.isArray(store.userRules) ? store.userRules : [])
+  ]);
+  return { ok: true, profileRepaired };
+}
+
+export function __resetExistingStoreProvisioningCacheForTests() {
+  _existingStoreProvisioningCache.clear();
+}
+
 /**
  * 3. Sincroniza regras pessoais de categorização (public.categorization_rules)
  * Preserva origin (system × user) e priority de cada regra: regra global do
