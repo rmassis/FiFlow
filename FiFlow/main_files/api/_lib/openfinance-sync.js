@@ -5,6 +5,8 @@ import { DEFAULT_USER_ID, supabaseRequest, getUserStore } from './supabase.js';
 import { getItem, syncItem, deleteItem, getAccounts, getItemIdentity, getAllTransactions, getCreditCardBills } from './pluggy.js';
 import {
   DEFAULT_USER_RULES,
+  GLOBAL_SYSTEM_RULES,
+  applyCategorizationPass,
   inferInstitutionBrand,
   normalizeHexColor,
   normalizePluggyTransaction,
@@ -255,10 +257,21 @@ export function normalizeStoreShape(rawStore, userId) {
   delete store.aiConfig;
   delete store.credentials;
 
+  // Seed de regras de conta nova: TODA conta sem regras próprias (e que
+  // nunca customizou) recebe as regras GLOBAIS do FiFlow — antes só o
+  // usuário padrão recebia regras (e eram as pessoais dele), então conta
+  // nova importava com userRules vazio e nada casava na primeira sync.
+  // As regras pessoais legadas continuam exclusivas do usuário padrão.
+  // Quem já tem regras ou marcou userRulesCustomized não é tocado; o
+  // pipeline aplica as globais mesmo assim (effectiveUserRules).
   if (!Array.isArray(store.userRules)) {
-    store.userRules = userId === DEFAULT_USER_ID ? [...DEFAULT_USER_RULES] : [];
-  } else if (userId === DEFAULT_USER_ID && store.userRules.length === 0 && !store.meta.userRulesCustomized) {
-    store.userRules = [...DEFAULT_USER_RULES];
+    store.userRules = userId === DEFAULT_USER_ID
+      ? [...DEFAULT_USER_RULES, ...GLOBAL_SYSTEM_RULES]
+      : [...GLOBAL_SYSTEM_RULES];
+  } else if (store.userRules.length === 0 && !store.meta.userRulesCustomized) {
+    store.userRules = userId === DEFAULT_USER_ID
+      ? [...DEFAULT_USER_RULES, ...GLOBAL_SYSTEM_RULES]
+      : [...GLOBAL_SYSTEM_RULES];
   }
 
   // Deduplicação Bancária Inteligente defensiva
@@ -351,12 +364,36 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
     }
   }
 
+  // Passe de categorização no INÍCIO do sync: regras (usuário + globais) e
+  // motor com histórico sobre pendentes de importações anteriores — conta
+  // nova ou antiga, mesmo que este sync não traga nada novo. Preserva
+  // categoria manual e natureza estrutural (applyCategorizationPass).
+  let categorizationPassCount = 0;
+  const passAffectedById = new Map();
+  const runCategorizationPass = () => {
+    try {
+      const pass = applyCategorizationPass(currentStore.transactions, currentStore.userRules || []);
+      if (pass.appliedCount > 0) {
+        categorizationPassCount += pass.appliedCount;
+        for (const tx of pass.affectedTransactions) passAffectedById.set(tx.id, tx);
+        console.log(`[OpenFinance Sync] Passe de categorização: ${pass.appliedCount} lançamento(s) categorizado(s) por ${JSON.stringify(pass.bySource)}.`);
+      }
+    } catch (e) {
+      console.warn('[OpenFinance Sync] Passe de categorização falhou (sync segue):', e?.message || e);
+    }
+  };
+  runCategorizationPass();
+
   if (targetItemIds.length === 0) {
+    if (categorizationPassCount > 0) {
+      await persistFullUserDataToSupabase({ id: userId }, currentStore, { connIdByItemId: new Map() });
+    }
     return {
       syncedItemsCount: 0,
       accountsCount: 0,
       transactionsCount: 0,
       newTransactionsCount: 0,
+      categorizationPassCount,
       bankNames: [],
       mode: incremental ? 'incremental' : 'full',
       durationMs: Date.now() - syncStartMs,
@@ -866,6 +903,14 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
     migrationVersion: 2
   };
 
+  // Segundo passe: cobre as transações recém-mergedas que o normalize não
+  // categorizou (agora com histórico da store completa, incluindo as
+  // categorizadas neste mesmo sync) e qualquer pendente restante.
+  runCategorizationPass();
+  for (const tx of passAffectedById.values()) {
+    if (!touchedTransactions.some((t) => t && t.id === tx.id)) touchedTransactions.push(tx);
+  }
+
   // Encontro de Contas automático: neutraliza faturas e transferências entre contas próprias
   reconcileInterAccountTransfers(currentStore);
   // IA de categorização é pós-sync e assíncrona: enfileira resíduo por
@@ -903,6 +948,7 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
     accountsCount: totalAccountsSynced,
     transactionsCount: totalTransactionsFetched,
     newTransactionsCount,
+    categorizationPassCount,
     bankNames: syncedBankNames,
     mode: incremental ? 'incremental' : 'full',
     durationMs: Date.now() - syncStartMs,

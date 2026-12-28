@@ -15,6 +15,36 @@ export const DEFAULT_USER_RULES = [
   // mesma titularidade), não pelo nome de um usuário específico.
 ];
 
+// Regras GLOBAIS do FiFlow: comerciantes/redes inequívocos que valem para
+// TODA conta, inclusive conta nova sem nenhuma regra própria. Ficam atrás
+// das regras do usuário (prioridade alta = avaliadas por último) e nunca
+// contêm dado pessoal de nenhum usuário. Sem esta camada, conta nova
+// importava com userRules vazio e comerciantes óbvios caíam em "Outros".
+export const GLOBAL_SYSTEM_RULES = [
+  { id: 'sys-sendas-supermercado', pattern: 'SENDAS DISTRIBUIDORA', cat: 'Supermercado', isRegex: false, isTransfer: false, origin: 'system', priority: 9001 },
+  { id: 'sys-linq-internet', pattern: 'LINQ TELECOMUNICACOES', cat: 'Internet / TV a Cabo', isRegex: false, isTransfer: false, origin: 'system', priority: 9002 },
+  { id: 'sys-samsung-eletronicos', pattern: 'SAMSUNG', cat: 'Eletrônicos', isRegex: false, isTransfer: false, origin: 'system', priority: 9003 }
+];
+
+export function isSystemRule(rule) {
+  return Boolean(rule && (rule.origin === 'system' || String(rule.id || '').startsWith('sys-')));
+}
+
+// Lista efetiva de regras de um usuário: as dele primeiro (prioridade
+// própria), depois as globais do sistema. Dedupe por id.
+export function effectiveUserRules(userRules = []) {
+  const seen = new Set();
+  const out = [];
+  for (const r of [...(Array.isArray(userRules) ? userRules : []), ...GLOBAL_SYSTEM_RULES]) {
+    if (!r || !r.pattern) continue;
+    const id = String(r.id || r.pattern);
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push(r);
+  }
+  return out;
+}
+
 export const VALID_CATEGORIES = new Set(categorizationEngine.VALID_CATEGORIES);
 export const CATEGORY_TAXONOMY = categorizationEngine.CATEGORY_TAXONOMY;
 
@@ -299,10 +329,16 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
   merchantKey = normalizedMerchant.merchantKey;
   merchantDisplayName = normalizedMerchant.displayName;
 
-  // 1. Regras do Usuário personalizadas (ordenadas por prioridade, com condições opcionais)
-  const orderedRules = [...(Array.isArray(userRules) ? userRules : [])]
+  // 1. Regras do usuário + regras globais do sistema. Regra do usuário
+  // SEMPRE vence a global (grupo do usuário primeiro; prioridade ordena
+  // dentro de cada grupo) — sem isso, uma regra pessoal sem prioridade
+  // explícita (default 9999) perderia para a global (9001+).
+  // Conta nova tem userRules vazio, mas as globais rodam desde a primeira
+  // importação — regra é o INÍCIO do pipeline, não um retoque posterior.
+  const orderedRules = effectiveUserRules(userRules)
     .filter((r) => r && r.pattern)
-    .sort((a, b) => (Number(a.priority) || 9999) - (Number(b.priority) || 9999));
+    .sort((a, b) => (Number(isSystemRule(a)) - Number(isSystemRule(b))) ||
+      ((Number(a.priority) || 9999) - (Number(b.priority) || 9999)));
 
   const absAmount = Math.abs(rawAmount);
   const accIdStr = String(account?.id || '');
@@ -334,7 +370,9 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
       }
       categorySource = 'rule';
       categoryConfidence = 0.99;
-      categoryJustification = 'Regra manual do usuário.';
+      categoryJustification = isSystemRule(rule)
+        ? 'Regra global do FiFlow (vale para todas as contas).'
+        : 'Regra manual do usuário.';
       ruleAppliedId = rule.id || null;
       break;
     }
@@ -409,7 +447,13 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
 
   // 6. Categoria do banco só como evidência média, sem sobrescrever
   // identificação de pessoa física nem virar chute genérico.
-  if (!assignedCat && !needsIdentification && rawPluggyCat && PLUGGY_CATEGORY_MAP[rawPluggyCat]) {
+  // Correção conta nova (2026-12-27): o veto antigo era
+  // `!needsIdentification`, mas o motor marca needsIdentification para
+  // TODO resíduo sem categoria — o fallback do banco nunca rodava e até
+  // comerciante com categoria Pluggy mapeada (SENDAS → "Groceries")
+  // caía em "Outros" na primeira importação. O veto correto é apenas
+  // pessoa física (nome de pessoa não vira categoria de banco).
+  if (!assignedCat && !engineResult?.normalized?.isPersonLike && rawPluggyCat && PLUGGY_CATEGORY_MAP[rawPluggyCat]) {
     assignedCat = PLUGGY_CATEGORY_MAP[rawPluggyCat];
     if (INVESTMENT_CATEGORIES.has(assignedCat)) isInvestment = true;
     categorySource = 'bank';
@@ -503,6 +547,111 @@ export function normalizePluggyTransaction(rawTx, account, userRules = []) {
     installmentNumber: dto.installmentNumber,
     totalInstallments: dto.totalInstallments
   };
+}
+
+const PASS_GENERIC_CATEGORIES = new Set(['Outros', 'Outros Recebimentos', 'Serviços', 'Excepcional']);
+
+/**
+ * Passe de categorização no INÍCIO de todo sync/import (conta nova e
+ * pendentes antigos). O normalize da ingestão roda sem histórico e sem
+ * regras quando a conta é nova; este passe fecha o buraco sobre a store
+ * já montada:
+ *  1. regras do usuário + regras globais do sistema;
+ *  2. motor (dicionário/palavra-chave/histórico da própria store) com
+ *     aplicação só em ação "aplicar" (confiança ≥ 0,85).
+ * Preserva SEMPRE: categoria manual (userEditedCat), natureza estrutural
+ * (structuralNature), soft-delete e lançamentos de demonstração.
+ * Retorna { appliedCount, bySource, affectedTransactions }.
+ */
+export function applyCategorizationPass(transactions = [], userRules = []) {
+  const list = Array.isArray(transactions) ? transactions : [];
+  const rules = effectiveUserRules(userRules)
+    .filter((r) => r && r.pattern)
+    .sort((a, b) => (Number(isSystemRule(a)) - Number(isSystemRule(b))) ||
+      ((Number(a.priority) || 9999) - (Number(b.priority) || 9999)));
+  // Histórico congelado (cópia rasa) para a camada de histórico do motor:
+  // mutar a lista durante o passe não pode contaminar o índice.
+  const historySnapshot = list
+    .filter((t) => t && t.cat && !PASS_GENERIC_CATEGORIES.has(t.cat))
+    .map((t) => ({ description: t.description, cat: t.cat, userEditedCat: Boolean(t.userEditedCat), categorySource: t.categorySource }));
+
+  const affected = [];
+  const bySource = {};
+  const isPending = (t) => Boolean(
+    t.needsIdentification ||
+    t.categorySource === 'identification' ||
+    PASS_GENERIC_CATEGORIES.has(String(t.cat || 'Outros'))
+  );
+
+  for (const tx of list) {
+    if (!tx || tx.deletedAt || tx.isDemo || tx.userEditedCat || tx.structuralNature) continue;
+    if (!isPending(tx)) continue;
+    const desc = String(tx.description || '');
+    if (!desc) continue;
+    const normalizedFull = normalizeText([desc, tx.merchantDisplayName || ''].join(' '));
+    const absAmount = Math.abs(Number(tx.amount) || 0);
+
+    let applied = null;
+    for (const rule of rules) {
+      if (rule.accountId && tx.accountId && String(rule.accountId) !== String(tx.accountId)) continue;
+      if (rule.minAmount !== null && rule.minAmount !== undefined && rule.minAmount !== '' && absAmount < Number(rule.minAmount)) continue;
+      if (rule.maxAmount !== null && rule.maxAmount !== undefined && rule.maxAmount !== '' && absAmount > Number(rule.maxAmount)) continue;
+      let match = false;
+      if (rule.isRegex) {
+        try { match = new RegExp(rule.pattern, 'i').test(normalizedFull); } catch (e) { match = false; }
+      } else {
+        const needle = normalizeText(rule.pattern);
+        match = Boolean(needle) && normalizedFull.includes(needle);
+      }
+      const target = String(rule.cat || '').trim();
+      if (match && target && VALID_CATEGORIES.has(target) && target !== tx.cat) {
+        applied = {
+          cat: target, source: 'rule', confidence: 0.99,
+          justification: isSystemRule(rule)
+            ? 'Regra global do FiFlow (vale para todas as contas).'
+            : 'Regra manual do usuário.',
+          ruleAppliedId: rule.id || null,
+          isTransfer: Boolean(rule.isTransfer) || target === 'Pagamento de Fatura' || target === 'Mesada / Transferência Familiar',
+          isInvestment: INVESTMENT_CATEGORIES.has(target)
+        };
+        break;
+      }
+    }
+
+    if (!applied) {
+      const result = categorizationEngine.classifyTransaction(
+        { description: desc, amount: Number(tx.amount) || 0, accountType: tx.accountType || 'checking', direction: tx.direction },
+        { rules: [], historyTransactions: historySnapshot }
+      );
+      if (result && result.action === 'aplicar' && result.category &&
+          VALID_CATEGORIES.has(result.category) && !PASS_GENERIC_CATEGORIES.has(result.category) &&
+          result.category !== tx.cat) {
+        applied = {
+          cat: result.category, source: result.source, confidence: result.confidence,
+          justification: result.justification, ruleAppliedId: null,
+          isTransfer: result.category === 'Pagamento de Fatura' || result.category === 'Mesada / Transferência Familiar',
+          isInvestment: INVESTMENT_CATEGORIES.has(result.category)
+        };
+        tx.merchantKey = result.merchantKey || tx.merchantKey;
+        tx.merchantDisplayName = result.estabelecimento_normalizado || tx.merchantDisplayName;
+      }
+    }
+
+    if (!applied) continue;
+    tx.cat = applied.cat;
+    tx.categorySource = applied.source;
+    tx.categoryLayer = applied.source;
+    tx.categoryConfidence = applied.confidence;
+    tx.categoryJustification = applied.justification;
+    tx.ruleAppliedId = applied.ruleAppliedId;
+    tx.isTransfer = applied.isTransfer;
+    tx.isInvestment = applied.isInvestment;
+    tx.needsIdentification = false;
+    bySource[applied.source] = (bySource[applied.source] || 0) + 1;
+    affected.push(tx);
+  }
+
+  return { appliedCount: affected.length, bySource, affectedTransactions: affected };
 }
 
 /**

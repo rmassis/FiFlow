@@ -9980,7 +9980,7 @@ ${userName}`;
           <span>Banco: <strong>${formatCount(stats.bank)}</strong></span>
           <span>Identificar: <strong>${formatCount(stats.identification || 0)}</strong></span>
           <span>Automática antiga: <strong>${formatCount(stats.auto)}</strong></span>
-          <button type="button" id="fiflow-cat-preview-btn" class="rounded-lg border border-success-300 px-2.5 py-1 font-bold text-success-300 hover:bg-success-50">Prévia do motor</button>
+          <button type="button" id="fiflow-cat-preview-btn" class="rounded-lg border border-success-300 px-2.5 py-1 font-bold text-success-300 hover:bg-success-50">Prévia de recategorização</button>
         </div>
       `;
       const previewBtn = summaryBar.querySelector('#fiflow-cat-preview-btn');
@@ -9994,7 +9994,7 @@ ${userName}`;
           const preview = engine.buildCategorizationPreview(txs, { rules: store.userRules || [], history });
           const lines = preview.byFromTo.slice(0, 12).map((x) => `${x.from} → ${x.to}: ${formatCount(x.count)} (${formatBRL(x.total)})`).join('\n');
           await confirmActionDialog({
-            title: 'Prévia retroativa do motor (não executada)',
+            title: 'Prévia de recategorização (nada foi aplicado)',
             message: `${formatCount(preview.changeCount)} lançamento(s) mudariam de categoria; ${formatCount(preview.questionCount)} precisam de identificação; ${formatCount(preview.skippedManualCount)} manuais preservados.\n${lines || 'Nenhuma mudança proposta.'}\n\nNada foi aplicado. A aplicação em massa exige sua aprovação separada.`,
             confirmLabel: 'Entendi',
             cancelLabel: 'Fechar',
@@ -10199,7 +10199,32 @@ ${userName}`;
     syncFloatingFiltersUi();
     if (catGrid) {
       if (visibleCatalog.length === 0) {
-        catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">Nenhuma categoria encontrada para os filtros selecionados. Ajuste a busca ou clique em "+ Nova categoria".</div>`;
+        // Estado vazio honesto (conta nova, 2026-12-27): a grade é filtrada
+        // pelo período selecionado, mas a mensagem antiga culpava "filtros"
+        // que o usuário nunca tocou e sugeria criar categoria — quando na
+        // verdade as categorias padrão já existem e só não há movimento
+        // NESTE período. Diferencia busca sem resultado, movimento em
+        // outros períodos (com atalho) e conta ainda sem lançamentos.
+        const allPeriodTxCount = filterTransactionsByCategoryPeriod(analytics?.transactions || [], 'all').length;
+        if (state.categoriesSearch) {
+          catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">Nenhuma categoria encontrada para a busca "${escapeHtml(state.categoriesSearch)}". Limpe a busca para ver todas.</div>`;
+        } else if (allPeriodTxCount > 0) {
+          catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">
+            <p>Nenhuma categoria com movimento em <strong>${escapeHtml(periodLabel)}</strong>.</p>
+            <p class="mt-2">Você tem ${formatCount(allPeriodTxCount)} lançamento(s) em outros períodos. As categorias padrão do FiFlow já vêm prontas — nada foi apagado.</p>
+            <button type="button" id="fiflow-cat-show-all-periods" class="mt-4 rounded-lg bg-success-300 px-4 py-2 font-bold text-white hover:bg-success-400">Ver todos os períodos</button>
+          </div>`;
+          document.getElementById('fiflow-cat-show-all-periods')?.addEventListener('click', () => {
+            state.categoriesPeriod = 'all';
+            if (periodLbl) periodLbl.textContent = getCategoriesPeriodLabel('all');
+            hydrateCategoriesAndRulesPage(state.store, getEffectiveAnalytics(state.store, state.analytics));
+          });
+        } else {
+          catGrid.innerHTML = `<div class="rounded-lg border border-bgray-200 bg-bgray-50 p-8 text-center text-sm text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-bgray-50" style="grid-column: 1 / -1;">
+            <p><strong>Bem-vindo ao FiFlow.</strong> Suas categorias padrão já estão prontas — você não precisa criar nenhuma para começar.</p>
+            <p class="mt-2">Conecte um banco em Open Finance ou importe um extrato e os lançamentos aparecem aqui já categorizados pelas regras automáticas.</p>
+          </div>`;
+        }
       } else {
         catGrid.innerHTML = (hiddenZeroCount > 0 ? `<div class="rounded-lg border border-bgray-200 bg-white p-3 text-xs text-bgray-500 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-50" style="grid-column: 1 / -1;">${formatCount(hiddenZeroCount)} categoria(s) sem movimento no período recolhida(s). Busque pelo nome para ver ou editar; nada foi apagado.</div>` : '') + visibleCatalog.map((c) => {
           const isNeutral = c.grupo === 'neutras';
