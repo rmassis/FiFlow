@@ -70,6 +70,19 @@ export function createJobHandlers(deps = {}) {
     return deps;
   }
 
+  // Gate de plano do sync (regra 28/12/2026): o motor devolve
+  // planBlocked para Freemium — o job termina como skipped, sem erro
+  // nem retentativa, e nada é sincronizado.
+  function planBlockedResult(result) {
+    if (!result?.planBlocked) return null;
+    return {
+      skipped: true,
+      reason: 'open_finance_sync_locked',
+      plan: result.syncAllowance?.plan || null,
+      code: result.syncAllowance?.code || 'OPEN_FINANCE_SYNC_LOCKED'
+    };
+  }
+
   return {
     [JOB_TYPES.SYNC_USER]: async (job) => {
       const d = await loadDefaults();
@@ -79,6 +92,8 @@ export function createJobHandlers(deps = {}) {
         triggerPluggyRefresh: job.payload?.triggerPluggyRefresh !== false,
         ...(job.payload?.itemId ? { itemIds: [job.payload.itemId] } : {})
       });
+      const blockedSync = planBlockedResult(result);
+      if (blockedSync) return blockedSync;
       return {
         syncedItemsCount: result?.syncedItemsCount || 0,
         newTransactionsCount: result?.newTransactionsCount || 0
@@ -104,7 +119,15 @@ export function createJobHandlers(deps = {}) {
         // item/contas/transações na Malvo e ingere pelo mesmo pipeline
         // de merge/categorização/RAW da Pluggy.
         if (!itemId) throw new Error('webhook_reprocess malvo job without itemId');
-        const malvoResult = await d.syncMalvoItemForUser(userId, { itemId });
+        let malvoResult;
+        try {
+          malvoResult = await d.syncMalvoItemForUser(userId, { itemId });
+        } catch (malvoError) {
+          if (malvoError?.code === 'OPEN_FINANCE_SYNC_LOCKED') {
+            return { skipped: true, reason: 'open_finance_sync_locked', provider: 'malvo', code: malvoError.code };
+          }
+          throw malvoError;
+        }
         return {
           provider: 'malvo',
           syncedItemsCount: malvoResult?.syncedItemsCount || 0,
@@ -118,6 +141,8 @@ export function createJobHandlers(deps = {}) {
         incremental: true,
         fastPersist: true
       });
+      const blockedWebhook = planBlockedResult(result);
+      if (blockedWebhook) return blockedWebhook;
       return {
         syncedItemsCount: result?.syncedItemsCount || 0,
         newTransactionsCount: result?.newTransactionsCount || 0
@@ -135,6 +160,8 @@ export function createJobHandlers(deps = {}) {
         incremental: true,
         fastPersist: true
       });
+      const blockedImport = planBlockedResult(result);
+      if (blockedImport) return blockedImport;
       return {
         reprocessed: true,
         syncedItemsCount: result?.syncedItemsCount || 0,
