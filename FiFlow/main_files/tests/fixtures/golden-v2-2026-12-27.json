@@ -1,0 +1,167 @@
+{
+  "version": "golden-v2-2026-12-27",
+  "previousVersion": "golden-2026-12-27-v1",
+  "synthetic": true,
+  "dataPolicy": "Fixtures 100% sintéticos: nenhum lançamento, nome de pessoa, documento, conta ou valor real. Valores são redondos e inventados só para exercitar o motor.",
+  "taxonomyVersion": "taxonomy-2026-12-27",
+  "scoringPolicy": {
+    "labeled": "Entram no denominador de acurácia do determinístico e, quando comerciais, da Luna.",
+    "unlabeled_needs_adjudication": "Grupos sem resposta do Rodrigo: contam só em cobertura/abstenção, NUNCA como acerto ou erro.",
+    "labelSource": "labeled_manual_rule = decisão já dada pelo Rodrigo, convertida em regra do estabelecimento (mesma semântica de buildGoldenSet/buildGoldenV2)."
+  },
+  "labeled": [
+    {
+      "id": "sendas-supermercado",
+      "description": "SENDAS SUPERMERCADO SINTETICO",
+      "amount": -250.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "rule",
+      "rulePattern": "SENDAS",
+      "expected": { "category": "Alimentação", "subcategory": "Supermercado" }
+    },
+    {
+      "id": "assai-supermercado",
+      "description": "ASSAI ATACADISTA SINTETICO",
+      "amount": -320.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "rule",
+      "rulePattern": "ASSAI",
+      "note": "Decisão do Rodrigo prevalece sobre o keyword genérico de atacarejo para este estabelecimento.",
+      "expected": { "category": "Alimentação", "subcategory": "Supermercado" }
+    },
+    {
+      "id": "pilao-restaurante",
+      "description": "PILAO SINTETICO",
+      "amount": -60.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "rule",
+      "rulePattern": "PILAO",
+      "expected": { "category": "Alimentação", "subcategory": "Restaurante" }
+    },
+    {
+      "id": "google-touch-portal-assinatura",
+      "description": "GOOGLE TOUCH PORTAL SINTETICO",
+      "amount": -30.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "rule",
+      "rulePattern": "TOUCH PORTAL",
+      "note": "Rótulo do Rodrigo: 'Assinatura' = subcategoria Assinaturas Digitais da taxonomia vigente.",
+      "expected": { "category": "Telefonia e Digital", "subcategory": "Assinaturas Digitais" }
+    },
+    {
+      "id": "cacau-show-cafe-lanchonete",
+      "description": "CACAU SHOW SINTETICO",
+      "amount": -45.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "dictionary",
+      "expected": { "category": "Alimentação", "subcategory": "Café / Lanchonete" },
+      "forbiddenSubcategories": ["Cinema / Teatro / Shows"]
+    },
+    {
+      "id": "darf-ir",
+      "description": "DARF RECEITA FEDERAL SINTETICO",
+      "amount": -150.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "keyword",
+      "expected": { "category": "Impostos e Taxas", "subcategory": "IR / Imposto de Renda" },
+      "expectedIsTransfer": false,
+      "expectedFlowNature": "OPERATIONAL_EXPENSE"
+    },
+    {
+      "id": "pix-no-credito-emprestimo",
+      "description": "PIX NO CREDITO SINTETICO",
+      "amount": 5000.0,
+      "direction": "inflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "structural",
+      "expected": {
+        "structuralNature": "loan",
+        "structuralKind": "loan_disbursement",
+        "proposedCategory": "Empréstimo / Financiamento",
+        "gate": "structural_queue_preview_only"
+      }
+    },
+    {
+      "id": "resgate-fundo-investimento",
+      "description": "RESGATE FUNDO SINTETICO",
+      "amount": 8000.0,
+      "direction": "inflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "structural",
+      "expected": {
+        "structuralNature": "investment",
+        "structuralKind": "investment_redemption",
+        "proposedCategory": "Investimento / Aplicação",
+        "gate": "structural_queue_preview_only"
+      }
+    },
+    {
+      "id": "aplicacao-investimento-estrutural",
+      "description": "APLICACAO CDB SINTETICO",
+      "amount": -2000.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "structural_policy",
+      "deterministicBasis": "structural",
+      "expected": {
+        "structuralNature": "investment",
+        "structuralKind": "investment_application",
+        "proposedCategory": "Investimento / Aplicação",
+        "gate": "structural_queue_preview_only"
+      }
+    },
+    {
+      "id": "aeroporto-santa-estacionamento",
+      "description": "AEROPORTO SANTA ESTACIONAMENTO SINTETICO",
+      "amount": -25.0,
+      "direction": "outflow",
+      "scope": "Casa",
+      "adjudication": "rodrigo_decision",
+      "deterministicBasis": "rule",
+      "rulePattern": "AEROPORTO SANTA",
+      "note": "Estacionamento do aeroporto: a decisão do Rodrigo vence o keyword genérico AEROPORTO (Passagem Aérea).",
+      "expected": { "category": "Transporte", "subcategory": "Estacionamento" }
+    }
+  ],
+  "unlabeled_needs_adjudication": [
+    { "ref": 1, "lote": 2, "group": "C4 GESTAO EMPRESARIA", "status": "unlabeled_needs_adjudication" },
+    { "ref": 2, "lote": 2, "group": "C4 GESTAO EMPRESARI", "status": "unlabeled_needs_adjudication" },
+    { "ref": 3, "lote": 4, "group": "CP PARC SHOPPING INTER", "status": "unlabeled_needs_adjudication" },
+    { "ref": 4, "lote": 4, "group": "R A REPRESENTACOES", "status": "unlabeled_needs_adjudication" },
+    { "ref": 5, "lote": 3, "group": "VALORI J (INTERMEDIADOR)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 6, "lote": 3, "group": "JIM COM A (INTERMEDIADOR)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 7, "lote": 4, "group": "FORTEMARYS COM DE M", "status": "unlabeled_needs_adjudication" },
+    { "ref": 8, "lote": 4, "group": "LS CONSULTORIA E COMER", "status": "unlabeled_needs_adjudication" },
+    { "ref": 9, "lote": 3, "group": "JIM COM T (INTERMEDIADOR)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 10, "lote": 4, "group": "FELIS E SILVA COMER", "status": "unlabeled_needs_adjudication" },
+    { "ref": 11, "lote": 1, "group": "MAFADI COMERCIO DE PR", "status": "unlabeled_needs_adjudication" },
+    { "ref": 12, "lote": 1, "group": "MP BEIJOFRIO59", "status": "unlabeled_needs_adjudication" },
+    { "ref": 13, "lote": 5, "group": "PESSOA NAO IDENTIFICADA 13 (NOME REAL FORA DO FIXTURE)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 14, "lote": 5, "group": "PESSOA NAO IDENTIFICADA 14 (NOME REAL FORA DO FIXTURE)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 15, "lote": 4, "group": "ALIANCA FERREIRA E", "status": "unlabeled_needs_adjudication" },
+    { "ref": 16, "lote": 3, "group": "INFPAY AT (INTERMEDIADOR)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 17, "lote": 4, "group": "S O S MULT SERVICOS", "status": "unlabeled_needs_adjudication" },
+    { "ref": 18, "lote": 1, "group": "J L I COMERCIO DE ALIMENT", "status": "unlabeled_needs_adjudication" },
+    { "ref": 19, "lote": 4, "group": "AGS TRANSPORT E LOG", "status": "unlabeled_needs_adjudication" },
+    { "ref": 20, "lote": 4, "group": "GF4", "status": "unlabeled_needs_adjudication" },
+    { "ref": 21, "lote": 4, "group": "DISTRIBUIDORA NOVA", "status": "unlabeled_needs_adjudication" },
+    { "ref": 22, "lote": 4, "group": "ZIG ANH BIOBRAZIL 2", "status": "unlabeled_needs_adjudication" },
+    { "ref": 23, "lote": 5, "group": "PESSOA NAO IDENTIFICADA 23 (NOME REAL FORA DO FIXTURE)", "status": "unlabeled_needs_adjudication" },
+    { "ref": 24, "lote": 6, "group": "AJUSTE A DEBITO", "status": "unlabeled_needs_adjudication" },
+    { "ref": 25, "lote": 6, "group": "AJUSTE A CREDITO", "status": "unlabeled_needs_adjudication" }
+  ]
+}
