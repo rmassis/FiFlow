@@ -8,6 +8,7 @@ import { getSubroute } from './_lib/subroute.js';
 import { withObservability } from './_lib/observability.js';
 import pluggyWebhookHandler from './_lib/handlers/webhooks-pluggy.js';
 import asaasWebhookHandler from './_lib/handlers/webhooks-asaas.js';
+import malvoWebhookHandler from './_lib/handlers/webhooks-malvo.js';
 
 async function webhooksDispatcher(req, res) {
   const provider = getSubroute(req, 'webhooks');
@@ -15,6 +16,8 @@ async function webhooksDispatcher(req, res) {
   switch (provider) {
     case 'asaas':
       return asaasWebhookHandler(req, res);
+    case 'malvo':
+      return malvoWebhookHandler(req, res);
     case 'pluggy':
     default:
       return pluggyWebhookHandler(req, res);
