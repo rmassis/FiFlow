@@ -524,7 +524,7 @@ export default async function handler(req, res) {
     }
 
     const [connRes, ofCfg, aiCfg, mcpCfg] = await Promise.all([
-      supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(user.id)}&is_active=eq.true&select=id,item_id,bank_name,bank_code,connector_id,connection_status,last_sync_at,expires_at,error_message,metadata,created_at,updated_at&order=created_at.desc`).catch(() => null),
+      supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(user.id)}&is_active=eq.true&select=id,item_id,bank_name,bank_code,connector_id,connection_status,last_sync_at,expires_at,error_message,metadata,created_at,updated_at&order=created_at.desc&limit=1000`).catch(() => null),
       getSystemConfig('openfinance_provider').catch(() => null),
       getSystemConfig('ai_engine').catch(() => null),
       getSystemConfig('mcp_server').catch(() => null)

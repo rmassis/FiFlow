@@ -44,7 +44,7 @@ export default async function handler(req, res) {
     let connectionId = null;
     let connectionMetadata = {};
 
-    const connRes = await supabaseRequest(`/bank_connections?item_id=eq.${encodeURIComponent(itemId)}&select=id,user_id,metadata`);
+    const connRes = await supabaseRequest(`/bank_connections?item_id=eq.${encodeURIComponent(itemId)}&select=id,user_id,metadata&limit=10`);
     const connRows = connRes.ok ? await connRes.json() : [];
     if (connRows && connRows.length > 0) {
       connectionId = connRows[0].id;

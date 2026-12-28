@@ -305,7 +305,7 @@ export async function discoverActiveItemIds(userId, currentStore = null, options
     const hitAt = _emptyDiscoveryCache.get(String(userId));
     if (hitAt && Date.now() - hitAt < EMPTY_DISCOVERY_TTL_MS) return [];
   }
-  const connRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,is_active`);
+  const connRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,is_active&limit=1000`);
   const connRows = connRes.ok ? await connRes.json() : [];
 
   const disconnectedSet = new Set(
@@ -321,7 +321,7 @@ export async function discoverActiveItemIds(userId, currentStore = null, options
   );
 
   // Auto-recuperação a partir da tabela relacional accounts
-  const accRes = await supabaseRequest(`/accounts?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=item_id`);
+  const accRes = await supabaseRequest(`/accounts?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=item_id&limit=1000`);
   const accRows = accRes.ok ? await accRes.json() : [];
   for (const row of accRows || []) {
     if (row.item_id && !disconnectedSet.has(row.item_id)) {
@@ -425,7 +425,7 @@ export async function syncPluggyItemsForUser(userId, options = {}) {
     };
   }
 
-  const connListRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,connector_id,bank_name,metadata`);
+  const connListRes = await supabaseRequest(`/bank_connections?user_id=eq.${encodeURIComponent(userId)}&select=id,item_id,connector_id,bank_name,metadata&limit=1000`);
   const existingConnRows = (connListRes.ok ? await connListRes.json() : []) || [];
   const existingConnByItem = new Map(existingConnRows.map(c => [c.item_id, c.id]));
   const existingConnectorIdByItem = new Map(existingConnRows.map(c => [c.item_id, Number(c.connector_id) || null]));

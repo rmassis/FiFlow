@@ -4,6 +4,7 @@
 // financial_goals, budgets, accounts, transactions, synced_transactions e fiflow_stores.
 
 import { supabaseRequest, saveUserStore, hashStoreData } from './supabase.js';
+import { paginatedPath } from './pagination.js';
 import { normalizeHexColor, isSystemRule, VALID_CATEGORIES } from './categorizer.js';
 import { cleanBankDescription } from './oaas-engine.js';
 
@@ -476,13 +477,13 @@ export async function syncCategorizationRules(userId, userRules = []) {
     .filter(r => r.keyword && r.category_name);
 
   let res = await supabaseRequest(
-    `/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority,origin`
+    paginatedPath(`/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority,origin`, { order: null })
   );
   if (!res.ok) {
     // Fallback pré-migração (coluna origin ausente): lê sem origin em vez de
     // tratar tudo como vazio e duplicar as regras no insert.
     res = await supabaseRequest(
-      `/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority`
+      paginatedPath(`/categorization_rules?user_id=eq.${encodeURIComponent(userId)}&select=id,keyword,category_name,priority`, { order: null })
     );
   }
   const existing = res.ok ? (await res.json() || []) : [];
@@ -560,7 +561,7 @@ export async function syncFinancialGoals(userId, savingsGoals = []) {
   const goals = (Array.isArray(savingsGoals) ? savingsGoals : []).filter(g => g && g.name);
 
   const res = await supabaseRequest(
-    `/financial_goals?user_id=eq.${encodeURIComponent(userId)}&select=id,name,description,target_amount,current_amount,is_achieved`
+    paginatedPath(`/financial_goals?user_id=eq.${encodeURIComponent(userId)}&select=id,name,description,target_amount,current_amount,is_achieved`, { order: null })
   );
   const existing = res.ok ? (await res.json() || []) : [];
 
@@ -665,7 +666,7 @@ export async function syncBudgets(userId, budgetsObj = {}, categoryIdByName = ne
   const { month, year } = getBrazilMonthYear();
 
   const res = await supabaseRequest(
-    `/budgets?user_id=eq.${encodeURIComponent(userId)}&month=eq.${month}&year=eq.${year}&select=id,category_id,monthly_limit`
+    paginatedPath(`/budgets?user_id=eq.${encodeURIComponent(userId)}&month=eq.${month}&year=eq.${year}&select=id,category_id,monthly_limit`, { order: null })
   );
   const existing = res.ok ? (await res.json() || []) : [];
 
@@ -778,7 +779,7 @@ export async function syncAccountsRelational(userId, storeAccounts = [], storeTr
   const validAccounts = (Array.isArray(storeAccounts) ? storeAccounts : []).filter(a => a && !a.isDemo && a.id);
 
   const res = await supabaseRequest(
-    `/accounts?user_id=eq.${encodeURIComponent(userId)}&select=id,name,type,account_type,balance,credit_limit,is_active,item_id,pluggy_account_id`
+    paginatedPath(`/accounts?user_id=eq.${encodeURIComponent(userId)}&select=id,name,type,account_type,balance,credit_limit,is_active,item_id,pluggy_account_id`, { order: null })
   );
   const existing = res.ok ? (await res.json() || []) : [];
 
@@ -939,7 +940,7 @@ async function fetchAllUserDbTransactions(userId) {
 
   while (offset < 25000) {
     const res = await supabaseRequest(
-      `/transactions?user_id=eq.${encodeURIComponent(userId)}&select=id,pluggy_transaction_id,account_id,category_id,amount,description,transaction_date,is_transfer,is_investment&limit=${limit}&offset=${offset}`
+      paginatedPath(`/transactions?user_id=eq.${encodeURIComponent(userId)}&select=id,pluggy_transaction_id,account_id,category_id,amount,description,transaction_date,is_transfer,is_investment`, { limit, offset })
     );
     if (!res.ok) break;
     const rows = await res.json();
@@ -963,7 +964,7 @@ async function fetchUserDbTransactionsByExtKeys(userId, extKeys = []) {
     chunks.map(async (chunk) => {
       const quoted = chunk.map(k => `"${String(k).replace(/"/g, '\\"')}"`).join(',');
       const res = await supabaseRequest(
-        `/transactions?user_id=eq.${encodeURIComponent(userId)}&pluggy_transaction_id=in.(${encodeURIComponent(quoted)})&select=id,pluggy_transaction_id,account_id,category_id,amount,description,transaction_date,is_transfer,is_investment`
+        `/transactions?user_id=eq.${encodeURIComponent(userId)}&pluggy_transaction_id=in.(${encodeURIComponent(quoted)})&select=id,pluggy_transaction_id,account_id,category_id,amount,description,transaction_date,is_transfer,is_investment&limit=500`
       );
       if (!res.ok) return [];
       const rows = await res.json().catch(() => []);
@@ -1240,7 +1241,7 @@ export async function syncOpenFinanceAuditTransactions(
   let offset = 0;
   while (offset < 25000) {
     const res = await supabaseRequest(
-      `/synced_transactions?user_id=eq.${encodeURIComponent(userId)}&select=external_transaction_id&limit=1000&offset=${offset}`
+      paginatedPath(`/synced_transactions?user_id=eq.${encodeURIComponent(userId)}&select=external_transaction_id`, { limit: 1000, offset })
     );
     if (!res.ok) break;
     const rows = await res.json();
@@ -1647,7 +1648,7 @@ export async function reconcileStoreWithRelationalTables(userId, store) {
   store.transactions = Array.isArray(store.transactions) ? store.transactions : [];
 
   const accRes = await supabaseRequest(
-    `/accounts?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=id,name,type,account_type,balance,credit_limit,is_active,item_id,pluggy_account_id,account_subtype`
+    paginatedPath(`/accounts?user_id=eq.${encodeURIComponent(userId)}&is_active=eq.true&select=id,name,type,account_type,balance,credit_limit,is_active,item_id,pluggy_account_id,account_subtype`, { order: null })
   );
   const dbAccounts = accRes.ok ? (await accRes.json() || []) : [];
   if (!Array.isArray(dbAccounts) || dbAccounts.length === 0) return false;
