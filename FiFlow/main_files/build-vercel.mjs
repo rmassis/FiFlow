@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.31'; // 3.31: P0 Organizze→FiFlow — drill-down de lançamentos por categoria no card Eficiência do Painel (mesma base do motor), ficha do lançamento Open Finance com selo/cadeados e status por item (conta/cartão) com sincronizar/reconectar na tela de Integrações; 3.30: Fase C stack — observabilidade/rate-limit nas APIs (sem mudança visual) + scripts oficiais Vercel Analytics/Speed Insights injetados no build; 3.29: 3.29: Fase B stack — fila persistente background_jobs no Postgres + worker fatiado /api/jobs; cron de /api/sync só enfileira (sync_user por usuário + purge_standby) e webhooks Pluggy de dados enfileiram webhook_reprocess pós-resposta (sobre a 3.28 da Fase A: funções sfo1 + contrato incremental padrão)
+const ASSET_VERSION = '3.32'; // 3.32: P1 Organizze→FiFlow — Painel personalizável por usuário (store.preferences.dashboardCards, fallback todos ligados, Radar crítico sempre visível) e "Adicionar rápido" em linguagem natural em Transações (parser puro compartilhado assets/js/fiflow-quick-add.js, Copiloto delega parseBRL a ele; só prévia no modal de novo lançamento, nunca salva direto); 3.31: P0 Organizze→FiFlow — drill-down de lançamentos por categoria no card Eficiência do Painel (mesma base do motor), ficha do lançamento Open Finance com selo/cadeados e status por item (conta/cartão) com sincronizar/reconectar na tela de Integrações; 3.30: Fase C stack — observabilidade/rate-limit nas APIs (sem mudança visual) + scripts oficiais Vercel Analytics/Speed Insights injetados no build; 3.29: 3.29: Fase B stack — fila persistente background_jobs no Postgres + worker fatiado /api/jobs; cron de /api/sync só enfileira (sync_user por usuário + purge_standby) e webhooks Pluggy de dados enfileiram webhook_reprocess pós-resposta (sobre a 3.28 da Fase A: funções sfo1 + contrato incremental padrão)
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -248,6 +248,15 @@ for (const file of files) {
       content = content.replace(
         /(<script\s+src=(["'])\.\/assets\/js\/fiflow-data\.js(?:\?v=[^"']*)?\2><\/script>)/i,
         `<script src="./assets/js/fiflow-utils.js?v=${ASSET_VERSION}"></script>\n  $1`
+      );
+    }
+
+    // Garante carregamento de fiflow-quick-add.js antes de fiflow-data.js
+    // (parser puro do "Adicionar rápido" da P1, compartilhado com a API).
+    if (content.includes('fiflow-data.js') && !content.includes('fiflow-quick-add.js')) {
+      content = content.replace(
+        /(<script\s+src=(["'])\.\/assets\/js\/fiflow-data\.js(?:\?v=[^"']*)?\2><\/script>)/i,
+        `<script src="./assets/js/fiflow-quick-add.js?v=${ASSET_VERSION}"></script>\n  $1`
       );
     }
 

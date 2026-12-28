@@ -112,6 +112,19 @@
               <!--list table-->
               <div class="w-full rounded-lg bg-white px-[24px] py-[20px] dark:bg-darkblack-600">
                 <div class="flex flex-col space-y-5">
+                  <!-- P1: Adicionar rápido em linguagem natural (só prévia — abre o novo lançamento preenchido para confirmar) -->
+                  <form id="fiflow-quick-add-form" class="w-full rounded-lg border border-bgray-200 bg-bgray-50 px-4 py-3 dark:border-darkblack-400 dark:bg-darkblack-500">
+                    <label for="fiflow-quick-add-input" class="mb-1.5 block text-xs font-semibold text-bgray-700 dark:text-bgray-50">Adicionar rápido</label>
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                      <input type="text" id="fiflow-quick-add-input" autocomplete="off"
+                        placeholder="Ex.: almoço 45 · recebi 3000 salário · uber 32,90 no cartão"
+                        class="h-11 w-full flex-1 rounded-xl border border-bgray-300 bg-white px-3.5 text-sm font-medium text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-white" />
+                      <button type="submit" id="fiflow-quick-add-btn"
+                        class="h-11 shrink-0 rounded-xl bg-success-300 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-success-400">Pré-preencher lançamento</button>
+                    </div>
+                    <p id="fiflow-quick-add-error" class="mt-2 hidden text-xs font-semibold text-error-300" role="alert"></p>
+                    <p class="mt-1.5 text-[11px] text-bgray-500 dark:text-bgray-400">Nada é salvo direto: o lançamento abre preenchido para você revisar e confirmar.</p>
+                  </form>
                   <div class="h-[56px] w-full rounded-lg border border-transparent bg-bgray-100 px-[18px] focus-within:border-success-300 dark:bg-darkblack-500">
                     <div class="flex h-full w-full items-center space-x-[15px]">
                       <span>
@@ -606,6 +619,7 @@
   <script src="./assets/js/supabase.js?v=2.40"></script>
   <script src="./assets/js/fiflow-selectors.js?v=3.13"></script>
   <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
+  <script src="./assets/js/fiflow-quick-add.js"></script>
   <script src="./assets/js/fiflow-data.js?v=3.13"></script>
   <script src="./assets/js/fiflow-insights.js?v=2.40"></script>
   <script src="./assets/js/fiflow-ai-chat.js?v=3.12"></script>

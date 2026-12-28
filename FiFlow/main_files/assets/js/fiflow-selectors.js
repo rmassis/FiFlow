@@ -3758,6 +3758,53 @@
   // informado" e nenhuma ação, em vez de inventar um estado saudável.
   // action: 'reconnect' (widget Pluggy em modo update), 'sync'
   // (POST /api/pluggy/sync com itemId) ou null.
+  // ------------------------------------------------------------------
+  // P1 Organizze→FiFlow (28/12/2026): personalização do Painel.
+  // Registro dos cards REAIS do Painel (index.html), na ordem da tela.
+  // Persistência: store.preferences.dashboardCards = { <key>: boolean }
+  // (campo aditivo; ausência = padrão). Fallback é TODOS ligados.
+  //
+  // Card crítico: 'radar' é a superfície de ALERTAS proativos do Painel —
+  // os insights dele carregam severity 'danger'/'warning' (ex.:
+  // cash_flow_risk e burn_rate 'danger' em fiflow-insights.js). Esconder
+  // o Radar esconderia alertas de risco, então ele é marcado critical e
+  // NUNCA é desligado pela preferência (resolve força true e a UI mostra
+  // o toggle travado). Nenhum outro card do Painel carrega alerta de
+  // segurança/risco — KPIs, carteira, gráficos e Copiloto são informativos.
+  const DASHBOARD_CARDS = Object.freeze([
+    { key: 'radar', label: 'Radar Financeiro', critical: true },
+    { key: 'kpis', label: 'Receita, Despesa e Economia do mês', critical: false },
+    { key: 'carteira', label: 'Minha Carteira (contas e cartões)', critical: false },
+    { key: 'fluxo', label: 'Fluxo de Caixa Mensal', critical: false },
+    { key: 'eficiencia', label: 'Eficiência Financeira', critical: false },
+    { key: 'copiloto', label: 'Copiloto IA', critical: false }
+  ]);
+
+  // Sanitiza o mapa salvo: só chaves conhecidas, só booleanos. Crítico
+  // nunca é persistido como desligado.
+  function normalizeDashboardCards(input) {
+    const out = {};
+    if (!input || typeof input !== 'object') return out;
+    for (const card of DASHBOARD_CARDS) {
+      if (card.critical) continue;
+      if (typeof input[card.key] === 'boolean') out[card.key] = input[card.key];
+    }
+    return out;
+  }
+
+  // Mapa efetivo key->visível a partir de store.preferences (ou direto do
+  // mapa dashboardCards). Sem preferência válida = todos ligados.
+  function resolveDashboardCards(preferences) {
+    const saved = normalizeDashboardCards(
+      preferences && typeof preferences === 'object' ? preferences.dashboardCards : preferences
+    );
+    const out = {};
+    for (const card of DASHBOARD_CARDS) {
+      out[card.key] = card.critical ? true : (saved[card.key] !== undefined ? saved[card.key] : true);
+    }
+    return out;
+  }
+
   function resolvePluggyItemStatus(opts = {}) {
     const pluggy = String(opts.pluggyStatus || '').trim().toUpperCase();
     const conn = String(opts.connectionStatus || '').trim().toLowerCase();
@@ -4825,6 +4872,9 @@
     selectCategorySourceStats,
     resolveDataTrustState,
     resolvePluggyItemStatus,
+    DASHBOARD_CARDS,
+    normalizeDashboardCards,
+    resolveDashboardCards,
     formatCountBR,
     buildLancamentosCountLabel,
     percentOfTotal,
