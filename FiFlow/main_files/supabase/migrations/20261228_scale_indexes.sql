@@ -72,10 +72,13 @@ create index if not exists accounts_user_pluggy_idx
 --    Query: purgeExpiredStandbyConnections filtra
 --    metadata->>standby=eq.true & metadata->>purgeAfter=lte.<now> ordenando
 --    por id — sem índice, é seq scan na tabela inteira a cada cron diário.
---    ATENÇÃO: o cast exige purgeAfter ISO-8601 válido nas linhas em
---    standby (o app grava via standbyPurgeAfter(), sempre ISO).
+--    ATENÇÃO: índice sobre o TEXTO ISO-8601 de purgeAfter (o cast para
+--    timestamptz não é IMMUTABLE e o Postgres recusa em expressão de
+--    índice — erro 42P17 na primeira tentativa de aplicação, 28/12/2026).
+--    A comparação lexicográfica de ISO-8601 UTC equivale à cronológica,
+--    que é o formato que o app grava via standbyPurgeAfter().
 create index if not exists bank_connections_standby_purge_idx
-  on public.bank_connections (((metadata ->> 'purgeAfter')::timestamptz))
+  on public.bank_connections ((metadata ->> 'purgeAfter'))
   where metadata ->> 'standby' = 'true' and metadata ->> 'purgeAfter' is not null;
 
 -- 9) Retenção/limpeza de eventos de webhook por idade (idempotência já é
