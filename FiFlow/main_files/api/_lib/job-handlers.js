@@ -37,6 +37,22 @@ export function isDataSyncEvent(event) {
   return DATA_SYNC_EVENTS.has(String(event || ''));
 }
 
+// Eventos de dados do segundo provedor (Malvo). O reprocesso entra na
+// MESMA fila/tipo webhook_reprocess, com payload.provider = 'malvo'.
+export const MALVO_DATA_SYNC_EVENTS = new Set([
+  'item.ready',
+  'item.completed',
+  'sync.completed',
+  'transactions.created',
+  'transactions.updated',
+  'account.updated'
+]);
+
+export function isProviderDataSyncEvent(event, provider) {
+  if (provider === 'malvo') return MALVO_DATA_SYNC_EVENTS.has(String(event || ''));
+  return isDataSyncEvent(event);
+}
+
 export function createJobHandlers(deps = {}) {
   async function loadDefaults() {
     if (!deps.syncPluggyItemsForUser || !deps.purgeExpiredStandbyConnections) {
@@ -77,7 +93,14 @@ export function createJobHandlers(deps = {}) {
       const itemId = job.payload?.itemId;
       const event = job.payload?.event;
       if (!userId) throw new Error('webhook_reprocess job without user_id');
-      if (!isDataSyncEvent(event)) return { skipped: true, reason: 'not_data_sync_event' };
+      const provider = job.payload?.provider || 'pluggy';
+      if (!isProviderDataSyncEvent(event, provider)) return { skipped: true, reason: 'not_data_sync_event' };
+      if (provider === 'malvo') {
+        // O adapter Malvo já produz o DTO canônico, mas a ingestão no
+        // motor (sync) ainda não foi ligada: o job é reconhecido e
+        // encerrado como skipped até a fase de sync Malvo.
+        return { skipped: true, reason: 'malvo_sync_not_implemented', provider: 'malvo' };
+      }
       const result = await d.syncPluggyItemsForUser(userId, {
         ...(itemId ? { itemIds: [itemId] } : {}),
         triggerPluggyRefresh: false,

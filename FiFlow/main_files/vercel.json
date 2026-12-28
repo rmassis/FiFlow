@@ -90,6 +90,12 @@
       "regions": [
         "sfo1"
       ]
+    },
+    "api/malvo.js": {
+      "maxDuration": 30,
+      "regions": [
+        "sfo1"
+      ]
     }
   },
   "headers": [
@@ -164,6 +170,10 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/api/malvo/:action",
+      "destination": "/api/malvo?action=:action"
+    },
     {
       "source": "/api/openfinance/store",
       "destination": "/api/store"
