@@ -42,7 +42,7 @@ function resolveHtmlIncludes(html, depth = 0) {
 // Resíduo 3: bump obrigatório a cada mudança de JS/CSS — a versão estava
 // congelada em 2.75 desde antes dos PRs #11/#13, então clientes/proxies
 // podiam seguir servindo fiflow-selectors.js/fiflow-data.js antigos.
-const ASSET_VERSION = '3.26'; // 3.26: contrato incremental de leitura do store v1 (resumo leve + transações paginadas sob demanda, ETag por visão, fallback legado) e cliente FiFlowStoreRead opt-in no front
+const ASSET_VERSION = '3.27'; // 3.27: Fase 1 do fatiamento do fiflow-data.js — utilitários puros (formatCount/formatPercent/formatDateBR/escapeHtml/fingerprint de comerciante) extraídos para fiflow-utils.js, carregado antes pelo build; aliases locais mantêm os mesmos nomes
 
 const HASH_ROUTER_SCRIPT = `
   <!-- FiFlow V2 Hash Router e Limpeza de Service Workers Legados -->
@@ -221,6 +221,15 @@ for (const file of files) {
     
     // Remove qualquer tag de template não resolvida
     content = content.replace(/\{\{[A-Za-z0-9_]+\}\}/g, '');
+
+    // Garante carregamento de fiflow-utils.js antes de fiflow-data.js
+    // (utilitários puros extraídos na Fase 1 do fatiamento).
+    if (content.includes('fiflow-data.js') && !content.includes('fiflow-utils.js')) {
+      content = content.replace(
+        /(<script\s+src=(["'])\.\/assets\/js\/fiflow-data\.js(?:\?v=[^"']*)?\2><\/script>)/i,
+        `<script src="./assets/js/fiflow-utils.js?v=${ASSET_VERSION}"></script>\n  $1`
+      );
+    }
 
     // Garante carregamento de fiflow-plans.js antes de fiflow-data.js
     if (content.includes('fiflow-data.js') && !content.includes('fiflow-plans.js')) {
