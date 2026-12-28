@@ -678,11 +678,11 @@
       return ((curr - prev) / Math.abs(prev)) * 100;
     };
 
-    const categoriesSorted = Array.from(categoryExpenseMap.entries())
+    const categoriesSorted = Array.from(rollupCategoryMap(categoryExpenseMap, store).entries())
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
-    const incomeCategoriesSorted = Array.from(categoryIncomeMap.entries())
+    const incomeCategoriesSorted = Array.from(rollupCategoryMap(categoryIncomeMap, store).entries())
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
@@ -1122,11 +1122,11 @@
       netDeltaPct = pctDelta(currData.net, prevData.net);
     }
 
-    const categoriesSorted = Array.from(categoryExpenseMap.entries())
+    const categoriesSorted = Array.from(rollupCategoryMap(categoryExpenseMap, store).entries())
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
-    const incomeCategoriesSorted = Array.from(categoryIncomeMap.entries())
+    const incomeCategoriesSorted = Array.from(rollupCategoryMap(categoryIncomeMap, store).entries())
       .map(([name, value]) => ({ name, value }))
       .sort((a, b) => b.value - a.value);
 
@@ -2134,8 +2134,15 @@
     // transferência interna e sem excludedFromAnalytics). Clicar numa
     // categoria só expande essa lista; nenhum número novo é calculado.
     const effTxsByCat = new Map();
+    // P2 subcategorias: o card agrega pela categoria PAI (rollup) e o
+    // drill-down da raiz mostra também os lançamentos das subcategorias
+    // (cada lançamento continua exibindo sua subcategoria no detalhe).
+    const effCatalog = getCatalogCategories(state.store);
+    const effRootName = (t) => global.FiFlowCategoryTree
+      ? global.FiFlowCategoryTree.rootNameOf(effCatalog, t.cat || 'Outros')
+      : (t.cat || 'Outros');
     const pushEffTx = (t) => {
-      const catName = t.cat || 'Outros';
+      const catName = effRootName(t);
       if (!effTxsByCat.has(catName)) effTxsByCat.set(catName, []);
       effTxsByCat.get(catName).push(t);
     };
@@ -2149,7 +2156,7 @@
       for (const t of allTxs) {
         if (!t || t.status === 'previsto' || t.flowType !== 'expense' || t.isTransfer || t.excludedFromAnalytics) continue;
         if (targetPeriod && t.period !== targetPeriod) continue;
-        const catName = t.cat || 'Outros';
+        const catName = effRootName(t);
         byCat.set(catName, (byCat.get(catName) || 0) + Math.abs(Number(t.flowValue ?? t.valor ?? t.amount) || 0));
         pushEffTx(t);
       }
@@ -4763,7 +4770,8 @@
           grupo: defaultGrupo,
           sectionLabel: grp.group,
           archived: false,
-          isCustom: false
+          isCustom: false,
+          parentName: null
         });
       }
     }
@@ -4778,10 +4786,40 @@
         grupo: ['fixas', 'variaveis', 'lazer', 'receitas', 'neutras'].includes(uc.grupo) ? uc.grupo : (prev?.grupo || 'variaveis'),
         sectionLabel: prev?.sectionLabel || (uc.grupo === 'receitas' ? '💰 Receitas' : (uc.grupo === 'neutras' ? '🔄 Movimentações Neutras' : '📌 Personalizadas')),
         archived: Boolean(uc.archived),
-        isCustom: prev ? Boolean(uc.isCustom) : true
+        isCustom: prev ? Boolean(uc.isCustom) : true,
+        parentName: uc.parentName ? String(uc.parentName).trim() : null
       });
     }
-    return Array.from(map.values());
+    const catalogArr = Array.from(map.values());
+    // P2 subcategorias: leitura defensiva do vínculo. parentName que aponta
+    // para categoria inexistente, fecha ciclo ou criaria 3º nível é
+    // ignorado (a categoria se comporta como raiz) — dado legado ou editado
+    // à mão nunca quebra catálogo, tela ou agregação.
+    const tree = global.FiFlowCategoryTree;
+    if (tree) {
+      for (const c of catalogArr) {
+        if (c.parentName && !tree.parentOf(catalogArr, c.nome)) c.parentName = null;
+      }
+      for (const c of catalogArr) {
+        const p = c.parentName ? tree.findCategory(catalogArr, c.parentName) : null;
+        if (p && p.parentName) c.parentName = null;
+      }
+    }
+    return catalogArr;
+  }
+
+  // P2 subcategorias: dobra os totais das subcategorias na categoria pai
+  // (rollup) para as listas agregadas do Painel (categoriesSorted e
+  // incomeCategoriesSorted), cujos consumidores SOMAM a lista — manter
+  // pai + filha separados duplicaria o total. O detalhe por subcategoria
+  // continua na tela de Categorias e nos lançamentos (tx.cat = nome da
+  // subcategoria). Sem subcategoria no catálogo, devolve o mapa intacto.
+  function rollupCategoryMap(map, store) {
+    const tree = global.FiFlowCategoryTree;
+    if (!tree || !map || map.size === 0) return map;
+    const catalog = getCatalogCategories(store);
+    if (!catalog.some((c) => c.parentName)) return map;
+    return tree.rollupEntries(map.entries(), catalog);
   }
 
   function buildCategorySelectOptionsHtml(selectedCat, store = state.store) {
@@ -4801,9 +4839,22 @@
     let html = '';
     for (const [sec, items] of bySection.entries()) {
       html += `<optgroup label="${escapeHtml(sec)}">`;
+      // P2 subcategorias: dentro da seção, a subcategoria aparece logo
+      // depois da categoria pai, com marcador "↳" — regras, orçamentos e
+      // lançamentos podem apontar direto para a subcategoria.
+      const itemKeys = new Set(items.map((c) => c.nome.toLowerCase()));
+      const ordered = [];
       for (const c of items) {
+        if (c.parentName && itemKeys.has(c.parentName.toLowerCase())) continue; // entra junto do pai
+        ordered.push(c);
+        for (const child of items) {
+          if (child.parentName && child.parentName.toLowerCase() === c.nome.toLowerCase()) ordered.push(child);
+        }
+      }
+      for (const c of ordered) {
         const isSel = c.nome.toLowerCase() === selLower;
-        html += `<option value="${escapeHtml(c.nome)}" ${isSel ? 'selected' : ''}>${escapeHtml(c.nome)}</option>`;
+        const label = c.parentName ? `↳ ${c.nome}` : c.nome;
+        html += `<option value="${escapeHtml(c.nome)}" ${isSel ? 'selected' : ''}>${escapeHtml(label)}</option>`;
       }
       html += '</optgroup>';
     }
@@ -9637,6 +9688,13 @@ ${userName}`;
               <option value="neutras">Movimentações neutras (fora de receitas/despesas)</option>
             </select>
           </div>
+          <div>
+            <label class="mb-1.5 block text-xs font-semibold text-bgray-700 dark:text-bgray-50">Categoria pai (opcional)</label>
+            <select id="fiflowUserCatParent" class="h-11 w-full rounded-xl border border-bgray-300 bg-white px-3.5 text-sm font-medium text-bgray-900 focus:border-success-300 focus:outline-none dark:border-darkblack-400 dark:bg-darkblack-500 dark:text-white">
+              <option value="">Nenhuma (categoria raiz)</option>
+            </select>
+            <p id="fiflowUserCatParentHint" class="mt-1 text-[11px] font-medium text-bgray-500 dark:text-bgray-50">Sem categoria pai, é uma categoria comum. Como subcategoria, os lançamentos somam na categoria pai nos relatórios e orçamentos.</p>
+          </div>
           <p id="fiflowUserCatError" class="hidden text-xs font-semibold text-error-300"></p>
           <div class="flex items-center gap-2.5 pt-2">
             <button type="button" id="fiflowUserCatCancel" class="flex-1 rounded-xl border border-bgray-300 py-2.5 text-sm font-semibold text-bgray-700 dark:border-darkblack-400 dark:text-white">Cancelar</button>
@@ -9660,11 +9718,44 @@ ${userName}`;
     const customEl = document.getElementById('fiflowUserCatIsCustom');
     const nameEl = document.getElementById('fiflowUserCatName');
     const groupEl = document.getElementById('fiflowUserCatGroup');
+    const parentEl = document.getElementById('fiflowUserCatParent');
+    const parentHintEl = document.getElementById('fiflowUserCatParentHint');
     const errEl = document.getElementById('fiflowUserCatError');
     const submitBtn = document.getElementById('fiflowUserCatSubmit');
 
     errEl.classList.add('hidden');
     submitBtn.disabled = false;
+
+    // P2 subcategorias: opções de pai = categorias RAIZ, ativas, da mesma
+    // direção do grupo escolhido (receitas × despesas × neutras), sem a
+    // própria categoria. Quem já tem subcategorias não pode virar
+    // subcategoria (evita 3º nível/ciclo): o campo fica desabilitado com
+    // a explicação.
+    const fillParentOptions = () => {
+      if (!parentEl) return;
+      const tree = global.FiFlowCategoryTree;
+      const catalog = getCatalogCategories(state.store);
+      const editingHasChildren = Boolean(existingCat && tree && tree.hasChildren(catalog, existingCat.nome, { includeArchived: true }));
+      const selfKey = (existingCat?.nome || '').trim().toLowerCase();
+      const opts = ['<option value="">Nenhuma (categoria raiz)</option>'];
+      if (!editingHasChildren) {
+        for (const c of catalog) {
+          if (c.archived || c.parentName) continue;
+          if (selfKey && c.nome.toLowerCase() === selfKey) continue;
+          if (tree && tree.directionOfGrupo(groupEl.value) !== tree.directionOfCategory(c)) continue;
+          opts.push(`<option value="${escapeHtml(c.nome)}">${escapeHtml(c.nome)}</option>`);
+        }
+      }
+      parentEl.innerHTML = opts.join('');
+      parentEl.disabled = editingHasChildren;
+      parentEl.value = editingHasChildren ? '' : (existingCat?.parentName || '');
+      if (parentHintEl) {
+        parentHintEl.textContent = editingHasChildren
+          ? 'Esta categoria já tem subcategorias. Promova as subcategorias a categoria raiz antes de torná-la subcategoria de outra.'
+          : 'Sem categoria pai, é uma categoria comum. Como subcategoria, os lançamentos somam na categoria pai nos relatórios e orçamentos.';
+      }
+    };
+    groupEl.onchange = fillParentOptions;
 
     if (existingCat) {
       titleEl.textContent = 'Editar categoria';
@@ -9681,6 +9772,7 @@ ${userName}`;
       nameEl.value = '';
       groupEl.value = 'variaveis';
     }
+    fillParentOptions();
 
     modal.classList.remove('hidden');
     modal.classList.add('flex');
@@ -9694,6 +9786,20 @@ ${userName}`;
         errEl.classList.remove('hidden');
         return;
       }
+      const parentName = parentEl && !parentEl.disabled ? (parentEl.value || null) : null;
+      const tree = global.FiFlowCategoryTree;
+      if (tree) {
+        const parentError = tree.validateParent(
+          getCatalogCategories(state.store),
+          { nome, grupo: groupEl.value },
+          parentName
+        );
+        if (parentError) {
+          errEl.textContent = parentError;
+          errEl.classList.remove('hidden');
+          return;
+        }
+      }
       submitBtn.disabled = true;
       try {
         const res = await fetch('/api/categories', {
@@ -9706,6 +9812,7 @@ ${userName}`;
               id: idEl.value || undefined,
               nome,
               grupo: groupEl.value,
+              parentName,
               isCustom: customEl.value === 'true'
             }
           })
@@ -10117,8 +10224,18 @@ ${userName}`;
     };
 
     const periodTxs = filterTransactionsByCategoryPeriod(analytics?.transactions || [], state.categoriesPeriod);
+    // P2 subcategorias: o detalhe da categoria PAI inclui os lançamentos
+    // das subcategorias (mesmo total do card, rollup); cada lançamento
+    // continua exibindo a própria subcategoria na lista.
+    const detailNames = new Set([catMeta.nome.toLowerCase()]);
+    const treeDetail = global.FiFlowCategoryTree;
+    if (treeDetail && !catMeta.parentName) {
+      for (const k of treeDetail.childrenOf(catalog, catMeta.nome, { includeArchived: true })) {
+        detailNames.add(k.nome.toLowerCase());
+      }
+    }
     const catTxs = periodTxs
-      .filter((t) => String(t.cat || 'Outros').trim().toLowerCase() === catMeta.nome.toLowerCase())
+      .filter((t) => detailNames.has(String(t.cat || 'Outros').trim().toLowerCase()))
       .sort((a, b) => String(b.dateStr || '').localeCompare(String(a.dateStr || '')));
 
     const signedSumRaw = catTxs.reduce((acc, t) => acc + (Number(t.signedDisplayAmount) || 0), 0);
@@ -10605,7 +10722,25 @@ ${userName}`;
         return true;
       })
       .map((c) => {
-        const entry = aggByCat.get(c.nome.toLowerCase()) || { txs: [], signedSum: 0 };
+        // P2 subcategorias: o card da categoria PAI mostra o total com as
+        // filhas somadas (rollup, a partir do catálogo completo, sem
+        // depender dos filtros da lista); o card da subcategoria mostra
+        // só o movimento dela.
+        const own = aggByCat.get(c.nome.toLowerCase()) || { txs: [], signedSum: 0 };
+        let entry = own;
+        const tree = global.FiFlowCategoryTree;
+        if (tree && !c.parentName) {
+          const kids = tree.childrenOf(getCatalogCategories(store), c.nome, { includeArchived: true });
+          if (kids.length > 0) {
+            let signedSum = own.signedSum;
+            let txs = own.txs;
+            for (const k of kids) {
+              const ke = aggByCat.get(k.nome.toLowerCase());
+              if (ke) { signedSum += ke.signedSum; txs = txs.concat(ke.txs); }
+            }
+            entry = { txs, signedSum };
+          }
+        }
         const signedSum = Math.abs(entry.signedSum) < 0.005 ? 0 : entry.signedSum;
         return {
           ...c,
@@ -10613,20 +10748,32 @@ ${userName}`;
           signedSum,
           absSum: Math.abs(signedSum)
         };
-      })
-      .sort((a, b) => {
-        const aNeutral = a.grupo === 'neutras' ? 1 : 0;
-        const bNeutral = b.grupo === 'neutras' ? 1 : 0;
-        if (aNeutral !== bNeutral) return aNeutral - bNeutral;
-        return (b.absSum - a.absSum) || a.nome.localeCompare(b.nome, 'pt-BR');
       });
+
+    // P2 subcategorias: raízes ordenadas pelo total (rollup), com as
+    // subcategorias encaixadas logo abaixo do pai (indentadas no card).
+    const catalogByKey = new Map(catalog.map((c) => [c.nome.toLowerCase(), c]));
+    const catalogRoots = catalog.filter((c) => !c.parentName || !catalogByKey.has(String(c.parentName).toLowerCase()));
+    catalogRoots.sort((a, b) => {
+      const aNeutral = a.grupo === 'neutras' ? 1 : 0;
+      const bNeutral = b.grupo === 'neutras' ? 1 : 0;
+      if (aNeutral !== bNeutral) return aNeutral - bNeutral;
+      return (b.absSum - a.absSum) || a.nome.localeCompare(b.nome, 'pt-BR');
+    });
+    const orderedCatalog = [];
+    for (const r of catalogRoots) {
+      orderedCatalog.push(r);
+      const kids = catalog.filter((c) => c.parentName && String(c.parentName).toLowerCase() === r.nome.toLowerCase());
+      kids.sort((a, b) => (b.absSum - a.absSum) || a.nome.localeCompare(b.nome, 'pt-BR'));
+      orderedCatalog.push(...kids);
+    }
 
     const catGrid = document.getElementById('fiflow-categories-grid');
     const periodLabel = getCategoriesPeriodLabel(state.categoriesPeriod);
     const statusModeForZero = state.categoriesStatusFilter || 'ativas';
     const hideZeroCategories = !state.categoriesSearch && statusModeForZero === 'ativas';
-    const visibleCatalog = hideZeroCategories ? catalog.filter((c) => c.txCount > 0) : catalog;
-    const hiddenZeroCount = catalog.length - visibleCatalog.length;
+    const visibleCatalog = hideZeroCategories ? orderedCatalog.filter((c) => c.txCount > 0) : orderedCatalog;
+    const hiddenZeroCount = orderedCatalog.length - visibleCatalog.length;
     syncFloatingFiltersUi();
     if (catGrid) {
       if (visibleCatalog.length === 0) {
@@ -10666,8 +10813,11 @@ ${userName}`;
           const archivedBadge = c.archived
             ? `<span class="rounded-full bg-bgray-200 px-2 py-0.5 text-xs font-bold text-bgray-700 dark:bg-darkblack-400 dark:text-bgray-50">Arquivada</span>`
             : '';
+          const subBadge = c.parentName
+            ? `<span class="rounded-full bg-success-50 px-2 py-0.5 text-xs font-bold text-success-300 dark:bg-success-300/10">Subcategoria de ${escapeHtml(c.parentName)}</span>`
+            : '';
           return `
-            <div data-cat-card="${escapeHtml(c.nome)}" role="button" tabindex="0"
+            <div data-cat-card="${escapeHtml(c.nome)}" role="button" tabindex="0" ${c.parentName ? 'style="margin-left: 1.25rem;"' : ''}
               class="flex cursor-pointer flex-col justify-between rounded-lg border border-bgray-200 bg-bgray-50 p-5 transition hover:border-success-300 dark:border-darkblack-400 dark:bg-darkblack-500">
               <div>
                 <div class="flex items-start justify-between gap-2">
@@ -10678,6 +10828,7 @@ ${userName}`;
                   <div class="flex flex-col items-end gap-1 shrink-0">
                     <span class="rounded-lg border border-bgray-200 bg-white px-2.5 py-1 text-xs font-semibold text-bgray-700 dark:border-darkblack-400 dark:bg-darkblack-600 dark:text-bgray-50">${escapeHtml(groupLabel)}</span>
                     ${archivedBadge}
+                    ${subBadge}
                   </div>
                 </div>
                 <div class="mt-4 mb-4">
@@ -10731,6 +10882,17 @@ ${userName}`;
             const found = getCatalogCategories(state.store).find((c) => c.nome === name);
             if (!found) return;
             if (!isArchived) {
+              // P2 subcategorias: arquivar um pai com subcategorias ATIVAS
+              // quebraria o vínculo delas. Bloqueia com a saída clara:
+              // promover as filhas a categoria raiz (editar → categoria
+              // pai "Nenhuma") antes de arquivar. O servidor impõe a
+              // mesma regra (catalog-categories.js).
+              const tree = global.FiFlowCategoryTree;
+              const activeKids = tree ? tree.childrenOf(getCatalogCategories(state.store), name) : [];
+              if (activeKids.length > 0) {
+                showToast(`"${name}" tem subcategoria(s) ativa(s): ${activeKids.map((k) => k.nome).join(', ')}. Promova as subcategorias a categoria raiz antes de arquivar.`, 'error');
+                return;
+              }
               const okArchive = await confirmActionDialog({
                 title: 'Arquivar esta categoria?',
                 message: `"${name}" sai das listas de seleção e dos orçamentos ativos. Os lançamentos já categorizados continuam existindo e você pode reativar a categoria depois.`,

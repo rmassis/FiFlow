@@ -1168,6 +1168,9 @@
       fourViews: computeFourViews(lancamentos),
       contasPagar,
       orcamentos,
+      // P2 subcategorias: o modelo carrega as categorias do usuário para
+      // o rollup de orçamentos (gasto da categoria pai soma as filhas).
+      userCategories: Array.isArray(store?.userCategories) ? store.userCategories : [],
       metas,
       notificationPrefs: normalizeNotificationPrefs(store?.notificationPrefs),
       notificationState: {
@@ -2495,12 +2498,24 @@
     const targetPeriod = (periodo && /^\d{4}-\d{2}$/.test(String(periodo))) ? String(periodo) : model.today.period;
     const cat = String(categoriaId || '').trim();
 
+    // P2 subcategorias: nesta fase o orçamento é por categoria PAI — o
+    // gasto da raiz soma os lançamentos apontados para as subcategorias
+    // dela (parentName). Orçamento criado direto numa subcategoria segue
+    // contando só ela (nenhuma categoria aponta para ela como pai).
+    const childNames = new Set();
+    for (const uc of Array.isArray(model?.userCategories) ? model.userCategories : []) {
+      if (uc && uc.parentName && String(uc.parentName).trim().toLowerCase() === cat.toLowerCase()) {
+        const childName = String(uc.nome || '').trim();
+        if (childName) childNames.add(childName);
+      }
+    }
+
     let gasto = 0;
     let previsto = 0;
     for (const l of model.lancamentos || []) {
       if (l.period !== targetPeriod) continue;
       if (l.tipo !== 'despesa') continue; // transferências e receitas excluídas
-      if (l.categoriaId !== cat) continue;
+      if (l.categoriaId !== cat && !childNames.has(l.categoriaId)) continue;
       if (l.status === 'efetivado') gasto += Number(l.valor) || 0;
       else if (l.status === 'previsto') previsto += Number(l.valor) || 0;
     }
