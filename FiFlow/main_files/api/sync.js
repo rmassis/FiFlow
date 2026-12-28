@@ -1,7 +1,8 @@
 // api/sync.js
 // Endpoint de sincronização Open Finance + Supabase (autenticado por usuário ou via Cron multitenant)
 
-import { getAuthenticatedUser, supabaseRequest } from './_lib/supabase.js';
+import { getAuthenticatedUser, getUserStore, supabaseRequest } from './_lib/supabase.js';
+import { checkOpenFinanceSyncAllowanceForUser } from './_lib/plans-entitlements.js';
 import { isCronAuthorized, sanitizeStoreForClient } from './_lib/security-gate0.js';
 import { syncPluggyItemsForUser } from './_lib/openfinance-sync.js';
 import { purgeExpiredStandbyConnections } from './_lib/standby-purge.js';
@@ -29,6 +30,15 @@ async function syncHandler(req, res) {
         triggerPluggyRefresh: true
       });
 
+      if (result.planBlocked) {
+        return res.status(403).json({
+          error: result.syncAllowance?.reason || 'Sincronização Open Finance não incluída no plano atual.',
+          code: result.syncAllowance?.code || 'OPEN_FINANCE_SYNC_LOCKED',
+          plan: result.syncAllowance?.plan || null,
+          requiredPlan: result.syncAllowance?.requiredPlan || 'premium'
+        });
+      }
+
       return res.status(200).json({
         status: 'success',
         success: true,
@@ -50,7 +60,24 @@ async function syncHandler(req, res) {
     // é o worker fatiado /api/jobs.
     const connRes = await supabaseRequest('/bank_connections?is_active=eq.true&select=user_id');
     const connRows = connRes.ok ? await connRes.json() : [];
-    const userIds = [...new Set((connRows || []).map(r => r.user_id).filter(Boolean))];
+    const candidateUserIds = [...new Set((connRows || []).map(r => r.user_id).filter(Boolean))];
+    // Gate de plano do cron (regra 28/12/2026): sync automático só a
+    // partir do Premium (até 3 conexões) e Pro (até 6). Freemium com
+    // conexão ativa guardada (downgrade) NÃO entra na fila; se a leitura
+    // do plano falhar de forma transitória, o usuário entra e o gate do
+    // motor decide com autoridade — nunca sincroniza sem passar por ele.
+    const userIds = [];
+    let usersBlockedByPlan = 0;
+    for (const uid of candidateUserIds) {
+      try {
+        const userStore = await getUserStore(uid);
+        const allowance = await checkOpenFinanceSyncAllowanceForUser(userStore || {}, { id: uid, email: userStore?.userProfile?.email || null });
+        if (allowance.allowed) userIds.push(uid);
+        else usersBlockedByPlan += 1;
+      } catch {
+        userIds.push(uid);
+      }
+    }
     const bucket = new Date().toISOString().slice(0, 10);
     const plan = buildSyncCronEnqueuePlan(userIds, bucket);
 
@@ -66,6 +93,7 @@ async function syncHandler(req, res) {
         success: true,
         mode: 'queued',
         usersEnqueued: userIds.length,
+        usersBlockedByPlan,
         jobsEnqueued: enqueued,
         jobsAlreadyQueued: alreadyQueued
       });
@@ -82,8 +110,10 @@ async function syncHandler(req, res) {
       }
       let totalSyncedItems = 0;
       let totalNewTransactions = 0;
+      let fallbackBlockedByPlan = 0;
       for (const uid of userIds) {
         const resSync = await syncPluggyItemsForUser(uid, { triggerPluggyRefresh: true });
+        if (resSync.planBlocked) { fallbackBlockedByPlan += 1; continue; }
         totalSyncedItems += resSync.syncedItemsCount;
         totalNewTransactions += resSync.newTransactionsCount;
       }
@@ -91,7 +121,8 @@ async function syncHandler(req, res) {
         status: 'success',
         success: true,
         mode: 'inline_fallback',
-        usersSynced: userIds.length,
+        usersSynced: userIds.length - fallbackBlockedByPlan,
+        usersBlockedByPlan: usersBlockedByPlan + fallbackBlockedByPlan,
         syncedItemsCount: totalSyncedItems,
         newTransactionsCount: totalNewTransactions,
         standbyPurged: standbyPurge.expiredCount
