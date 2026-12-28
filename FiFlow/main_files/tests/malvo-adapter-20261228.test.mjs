@@ -237,18 +237,26 @@ test('webhook: parse de evento e classificação de dados', () => {
   assert.equal(e.isDataSync, false);
 });
 
-test('fila: webhook_reprocess da Malvo é reconhecido e encerrado como skipped (sync pendente)', async () => {
+test('fila: webhook_reprocess da Malvo chama o sync Malvo (não é mais skipped)', async () => {
   assert.equal(isProviderDataSyncEvent('item.ready', 'malvo'), true);
   assert.equal(isProviderDataSyncEvent('item.ready', 'pluggy'), false);
   assert.equal(isProviderDataSyncEvent('item/updated', 'pluggy'), true);
+  const calls = [];
   const handlers = createJobHandlers({
     syncPluggyItemsForUser: async () => { throw new Error('não deve ser chamado para malvo'); },
-    purgeExpiredStandbyConnections: async () => ({ expiredCount: 0 })
+    purgeExpiredStandbyConnections: async () => ({ expiredCount: 0 }),
+    syncMalvoItemForUser: async (userId, opts) => {
+      calls.push([userId, opts]);
+      return { syncedItemsCount: 1, newTransactionsCount: 3, investmentsCount: 2 };
+    }
   });
   const out = await handlers.webhook_reprocess({
     user_id: 'user-1',
     payload: { itemId: 'item-1', event: 'sync.completed', provider: 'malvo' }
   });
-  assert.equal(out.skipped, true);
-  assert.equal(out.reason, 'malvo_sync_not_implemented');
+  assert.deepEqual(calls, [['user-1', { itemId: 'item-1' }]]);
+  assert.equal(out.provider, 'malvo');
+  assert.equal(out.syncedItemsCount, 1);
+  assert.equal(out.newTransactionsCount, 3);
+  assert.equal(out.investmentsCount, 2);
 });

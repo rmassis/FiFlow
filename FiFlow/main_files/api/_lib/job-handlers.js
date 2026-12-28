@@ -63,6 +63,10 @@ export function createJobHandlers(deps = {}) {
       deps.syncPluggyItemsForUser = deps.syncPluggyItemsForUser || syncMod.syncPluggyItemsForUser;
       deps.purgeExpiredStandbyConnections = deps.purgeExpiredStandbyConnections || purgeMod.purgeExpiredStandbyConnections;
     }
+    if (!deps.syncMalvoItemForUser) {
+      const malvoSyncMod = await import('./openfinance-malvo-sync.js');
+      deps.syncMalvoItemForUser = malvoSyncMod.syncMalvoItemForUser;
+    }
     return deps;
   }
 
@@ -96,10 +100,17 @@ export function createJobHandlers(deps = {}) {
       const provider = job.payload?.provider || 'pluggy';
       if (!isProviderDataSyncEvent(event, provider)) return { skipped: true, reason: 'not_data_sync_event' };
       if (provider === 'malvo') {
-        // O adapter Malvo já produz o DTO canônico, mas a ingestão no
-        // motor (sync) ainda não foi ligada: o job é reconhecido e
-        // encerrado como skipped até a fase de sync Malvo.
-        return { skipped: true, reason: 'malvo_sync_not_implemented', provider: 'malvo' };
+        // Sync Malvo ligado ao motor (openfinance-malvo-sync.js): busca
+        // item/contas/transações na Malvo e ingere pelo mesmo pipeline
+        // de merge/categorização/RAW da Pluggy.
+        if (!itemId) throw new Error('webhook_reprocess malvo job without itemId');
+        const malvoResult = await d.syncMalvoItemForUser(userId, { itemId });
+        return {
+          provider: 'malvo',
+          syncedItemsCount: malvoResult?.syncedItemsCount || 0,
+          newTransactionsCount: malvoResult?.newTransactionsCount || 0,
+          investmentsCount: malvoResult?.investmentsCount || 0
+        };
       }
       const result = await d.syncPluggyItemsForUser(userId, {
         ...(itemId ? { itemIds: [itemId] } : {}),

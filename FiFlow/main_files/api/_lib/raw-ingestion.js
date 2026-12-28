@@ -41,13 +41,21 @@ export function mapClassificationSource(categorySource) {
  * composta (user, conta, provider, external) é a chave de idempotência.
  */
 export function buildPluggyRawRecords({ userId, pluggyAccountId, rawTxs } = {}) {
+  return buildProviderRawRecords({ userId, providerAccountId: pluggyAccountId, provider: 'pluggy', rawTxs });
+}
+
+/**
+ * Registros RAW de um lote de transações de QUALQUER provedor (mesma
+ * identidade composta e append-only do caminho Pluggy).
+ */
+export function buildProviderRawRecords({ userId, providerAccountId, provider, rawTxs } = {}) {
   const records = [];
   for (const rawTx of Array.isArray(rawTxs) ? rawTxs : []) {
     if (!rawTx || !rawTx.id) continue;
     records.push(buildRawRecord({
       userId,
-      accountId: String(pluggyAccountId || ''),
-      provider: 'pluggy',
+      accountId: String(providerAccountId || ''),
+      provider: String(provider || ''),
       externalId: String(rawTx.id),
       rawDescription: rawTx.description || rawTx.descriptionRaw || null,
       rawAmountCents: toCents(rawTx.amount ?? 0),
@@ -56,6 +64,11 @@ export function buildPluggyRawRecords({ userId, pluggyAccountId, rawTxs } = {}) 
     }));
   }
   return flagPossibleDuplicates(records);
+}
+
+/** RAW append-only das transações Malvo (provider='malvo'). */
+export function buildMalvoRawRecords({ userId, malvoAccountId, rawTxs } = {}) {
+  return buildProviderRawRecords({ userId, providerAccountId: malvoAccountId, provider: 'malvo', rawTxs });
 }
 
 /**

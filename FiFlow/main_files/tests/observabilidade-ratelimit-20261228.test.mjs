@@ -197,7 +197,7 @@ test('fase C ligada: build injeta analytics, vercel.json conhece health, docs ex
   const build = read('build-vercel.mjs');
   assert.ok(build.includes('/_vercel/insights/script.js'));
   assert.ok(build.includes('/_vercel/speed-insights/script.js'));
-  assert.ok(build.includes("ASSET_VERSION = '3.32'"));
+  assert.ok(build.includes("ASSET_VERSION = '3.33'"));
   const vercel = JSON.parse(read('vercel.json'));
   assert.ok(vercel.functions['api/health.js']);
   assert.ok(fs.existsSync(path.join(ROOT, 'docs/runbook-observabilidade.md')));

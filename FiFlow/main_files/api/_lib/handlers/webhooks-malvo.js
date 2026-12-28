@@ -6,9 +6,8 @@
 // configurado o endpoint responde 503 (não processa nada às cegas).
 // Idempotência: checkAndRecordWebhookIdempotency (mesma tabela/chave do
 // Pluggy, com prefixo `malvo:` no eventKey). Eventos de dados enfileiram
-// webhook_reprocess na fila background_jobs existente; o worker atual
-// reconhece provider=malvo e marca o job como skipped até o sync Malvo
-// entrar no motor (ver job-handlers.js e docs/runbook-malvo.md).
+// webhook_reprocess na fila background_jobs existente; o worker roda o
+// sync Malvo no motor (openfinance-malvo-sync.js) para provider=malvo.
 
 import { supabaseRequest } from '..//supabase.js';
 import { defaultJobQueue, JOB_TYPES } from '..//background-jobs.js';
@@ -96,9 +95,9 @@ export default async function handler(req, res) {
           idempotencyKey: `webhook_reprocess:${eventKey}`
         });
       } catch (queueError) {
-        // Sem fallback inline: o sync Malvo ainda não entrou no motor.
-        // O evento já ficou registrado na idempotência; quando o sync
-        // Malvo for ligado, uma sincronização completa cobre o período.
+        // Sem fallback inline: o evento já ficou registrado na
+        // idempotência e uma sincronização manual/completa posterior
+        // cobre o período.
         console.warn('[Malvo Webhook] Fila indisponível:', queueError?.message || queueError);
       }
     } else if (connectionId && (event === 'item.error' || parsed.mappedStatus?.connectionStatus === 'error')) {
