@@ -1,0 +1,30 @@
+name: FiFlow CI
+
+on:
+  pull_request:
+    paths:
+      - 'FiFlow/main_files/**'
+      - 'FiFlow/.github/workflows/**'
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+    paths:
+      - 'FiFlow/main_files/**'
+      - 'FiFlow/.github/workflows/**'
+      - '.github/workflows/**'
+  workflow_dispatch:
+
+jobs:
+  node-tests:
+    name: Node tests (FiFlow/main_files)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: FiFlow/main_files
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: node --version
+      - run: node --test tests/*.test.mjs

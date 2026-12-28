@@ -81,9 +81,20 @@ export const DEFAULT_USER_ID = '75d64592-aac8-4098-b612-450a0bfde759';
 // handler degradar para uma resposta útil. Quem chama pode passar
 // `signal` próprio para sobrescrever.
 function defaultTimeoutSignal(ms) {
-  return (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
-    ? AbortSignal.timeout(ms)
-    : undefined;
+  // NÃO usar AbortSignal.timeout(): o timer interno dele é unref'd no Node,
+  // então uma chamada travada cuja única pendência é esse abort não segura o
+  // event loop — em teste (Node 20) o runner cancela com "Promise resolution
+  // is still pending but the event loop has already resolved" e, fora dele,
+  // o deadline pode nunca disparar. AbortController + setTimeout comum
+  // (ref'd) garante que o abort acontece; o timer é limpo no disparo e, se a
+  // resposta chega antes, ele só aborta um sinal já sem efeito prático.
+  if (typeof AbortController === 'undefined') return undefined;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  if (controller.signal && typeof controller.signal.addEventListener === 'function') {
+    controller.signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
+  }
+  return controller.signal;
 }
 
 /**

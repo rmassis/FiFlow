@@ -182,7 +182,12 @@ export async function dispatchAiRoute(req, res, importers = defaultImporters) {
   let timer = null;
   const deadline = new Promise((resolve) => {
     timer = setTimeout(() => resolve('timeout'), routeDeadlineMs());
-    if (typeof timer.unref === 'function') timer.unref();
+    // SEM unref: o deadline é a garantia de resposta quando o handler trava
+    // num fetch sem handles (promise que nunca resolve). Com unref, o timer
+    // não segura o event loop e o deadline pode nunca disparar — no Node 20
+    // o test runner cancela com "Promise resolution is still pending but
+    // the event loop has already resolved". O timer é limpo no finally
+    // quando o handler vence a corrida, então não há vazamento.
   });
 
   const run = (async () => {
