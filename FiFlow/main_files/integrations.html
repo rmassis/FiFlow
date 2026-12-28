@@ -66,8 +66,14 @@
                 </svg>
                 <span>+ Conectar Banco (200+)</span>
               </button>
+              <button type="button" id="fiflowMalvoTestBtn" hidden
+                class="flex items-center gap-2 rounded-xl border border-bgray-300 px-5 py-3 text-sm font-semibold text-bgray-800 transition hover:bg-bgray-50 dark:border-darkblack-400 dark:text-white dark:hover:bg-darkblack-500"
+                title="Teste de conexão Open Finance com o provedor Malvo (ambiente Sandbox)">
+                <span>Testar Malvo (Sandbox)</span>
+              </button>
             </div>
           </div>
+          <p id="fiflow-malvo-status" class="mb-6 hidden text-sm text-bgray-600 dark:text-bgray-50" role="status" aria-live="polite"></p>
 
           <!-- Seção 1: Instituições Conectadas -->
           <div class="mb-10">
@@ -144,6 +150,7 @@
   <script src="./assets/js/fiflow-selectors.js?v=3.13"></script>
   <script src="./assets/js/fiflow-plans.js?v=2.45"></script>
   <script src="./assets/js/fiflow-data.js?v=3.13"></script>
+  <script src="./assets/js/fiflow-malvo-connect.js?v=3.32"></script>
 </body>
 
 </html>

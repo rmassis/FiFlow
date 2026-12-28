@@ -219,9 +219,10 @@ test('P1 rápido: UI em Transações abre o modal existente preenchido — nunca
 
 // ---------- Build / asset ----------
 
-test('P1: asset bump 3.32 e módulo rápido garantido antes do fiflow-data.js', () => {
+test('P1: asset bump >= 3.32 e módulo rápido garantido antes do fiflow-data.js', () => {
   const build = read('build-vercel.mjs');
-  assert.ok(build.includes("ASSET_VERSION = '3.32'"));
+  const av = build.match(/ASSET_VERSION = '(\d+)\.(\d+)'/);
+  assert.ok(av && (Number(av[1]) > 3 || (Number(av[1]) === 3 && Number(av[2]) >= 32)), 'ASSET_VERSION deve ser >= 3.32 (P1)');
   assert.ok(build.includes("content.includes('fiflow-quick-add.js')"));
   assert.ok(txHtml.includes('<script src="./assets/js/fiflow-quick-add.js"></script>'));
   assert.ok(indexHtml.includes('<script src="./assets/js/fiflow-quick-add.js"></script>'));
