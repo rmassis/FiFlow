@@ -1,6 +1,6 @@
 # FiFlow — Controle Financeiro Pessoal Inteligente com IA e Open Finance
 
-> FiFlow é uma plataforma de inteligência financeira pessoal e familiar que transforma dados financeiros em informações, análises e orientações para ajudar pessoas e famílias a tomar decisões melhores sobre seu dinheiro (sem vínculo com o ativo cosmético Fiflow®, Finfloow ou pedágio Free Flow).
+> FiFlow é uma plataforma de inteligência financeira pessoal que transforma dados financeiros em informações, análises e orientações para ajudar pessoas a tomar decisões melhores sobre seu dinheiro (sem vínculo com o ativo cosmético Fiflow®, Finfloow ou pedágio Free Flow).
 
 Última atualização: 2026-12-20
 
@@ -15,7 +15,7 @@
 
 ## Planos e Preços (BRL)
 - **Freemium (R$ 0,00):** Lançamentos manuais ilimitados, importação de extratos do banco (até 200 lançamentos/mês), painel essencial e armazenamento seguro na nuvem.
-- **Premium (R$ 14,90/mês ou R$ 9,90/mês no plano anual = R$ 118,80/ano — Lote Fundador):** Tudo do Freemium, importação ilimitada de extratos, Open Finance automatizado via conta gratuita do Pluggy (até 3 bancos ou cartões conectados) e indicadores de inflação e juros em tempo real (IPCA, Selic, CDI). Preço acessível porque o usuário conecta sua conta gratuita do Pluggy diretamente, sem intermediários.
+- **Premium (R$ 14,90/mês ou R$ 9,90/mês no plano anual = R$ 118,80/ano — Lote Fundador):** Tudo do Freemium, importação ilimitada de extratos, Open Finance automatizado via conta gratuita do Pluggy (até 3 bancos ou cartões conectados) e indicadores de inflação e juros de referência (IPCA, Selic, CDI). Preço acessível porque o usuário conecta sua conta gratuita do Pluggy diretamente, sem intermediários.
 - **Pro (R$ 24,90/mês ou R$ 16,58/mês no plano anual = R$ 199,00/ano — Lote Fundador):** Tudo do Premium, até 6 bancos ou cartões conectados no Open Finance, Assistente Financeiro com IA (até 100 consultas/mês ou uso ilimitado conectando sua própria conta de IA) e 4 Simuladores (Mapa de Para Onde Vai seu Dinheiro, Termômetro de Dívidas, Poder de Compra contra a Inflação e Ganho Real dos Investimentos).
 
 ## Programa Indique e Ganhe
