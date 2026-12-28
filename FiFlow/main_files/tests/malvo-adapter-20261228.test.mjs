@@ -79,31 +79,29 @@ test('auth: cache expira perto do TTL e renova', async () => {
   assert.equal(calls.length, 2);
 });
 
-test('connect token: payload com customerId, redirectUrl e escopos padrão', async () => {
+test('connect token: POST /connect_token com clientUserId e webhookUrl (formato do SDK oficial)', async () => {
   const { fetchFn, calls } = mockFetch({
     'POST /auth': AUTH_OK,
-    'POST /connect-tokens': res({ json: { accessToken: 'ct-123' } })
+    'POST /connect_token': res({ json: { accessToken: 'ct-123' } })
   });
   const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
-  const token = await client.createConnectToken('user-42', { redirectUrl: 'https://app.fiflow.com.br/' });
+  const token = await client.createConnectToken('user-42', {});
   assert.equal(token, 'ct-123');
-  const call = calls.find((c) => c.key === 'POST /connect-tokens');
-  assert.equal(call.body.customerId, 'user-42');
-  assert.equal(call.body.redirectUrl, 'https://app.fiflow.com.br/');
-  assert.deepEqual(call.body.scopes, ['accounts', 'creditCards', 'transactions', 'investments']);
+  const call = calls.find((c) => c.key === 'POST /connect_token');
+  assert.equal(call.body.clientUserId, 'user-42');
+  assert.equal(call.body.webhookUrl, 'https://app.fiflow.com.br/api/webhooks/malvo');
   assert.equal(call.init.headers.Authorization, 'Bearer key-1');
 });
 
-test('connect token: modo update leva itemId e escopos customizados', async () => {
+test('connect token: modo update leva itemId', async () => {
   const { fetchFn, calls } = mockFetch({
     'POST /auth': AUTH_OK,
-    'POST /connect-tokens': res({ json: { connectToken: 'ct-up' } })
+    'POST /connect_token': res({ json: { connectToken: 'ct-up' } })
   });
   const client = createMalvoClient({ fetchFn, env: ENV, sleep: noSleep });
-  assert.equal(await client.createConnectToken('user-1', { itemId: 'item-9', scopes: ['accounts'] }), 'ct-up');
-  const call = calls.find((c) => c.key === 'POST /connect-tokens');
+  assert.equal(await client.createConnectToken('user-1', { itemId: 'item-9' }), 'ct-up');
+  const call = calls.find((c) => c.key === 'POST /connect_token');
   assert.equal(call.body.itemId, 'item-9');
-  assert.deepEqual(call.body.scopes, ['accounts']);
 });
 
 test('GET item/contas/transações/investimentos usam /items/{id}/... e desempacotam listas', async () => {
